@@ -1,5 +1,5 @@
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
-import type { Job, JobLineItem, ServiceType } from '@/types';
+import type { Job, JobLineItem, ServiceType, Invoice, InvoiceLineItem } from '@/types';
 
 const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE) || 6.78;
 
@@ -427,6 +427,157 @@ export function InvoicePDF({ job }: InvoicePDFProps) {
           <Text style={styles.paymentLabel}>Payment Instructions</Text>
           <Text style={styles.paymentText}>
             {'Please make payment within the specified due date.\nBank transfer details will be provided upon request.\nFor queries contact us at info@worldofstone.tt or WhatsApp.'}
+          </Text>
+        </View>
+
+        {/* Footer */}
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>{'Prices are in Trinidad & Tobago Dollars (TTD).\nExchange rate used: 1 USD ≈ ' + TTD_USD + ' TTD.\nThank you for choosing World of Stone.'}</Text>
+          <Text style={styles.footerBrand}>{'World of Stone\nworldofstone.tt'}</Text>
+        </View>
+      </Page>
+    </Document>
+  );
+}
+
+// ─── Invoice PDF (for standalone invoice records) ────────────────────────────
+
+function InvoiceLineItemRow({ item }: { item: InvoiceLineItem }) {
+  const qtyDesc = `${item.quantity} × TTD ${fmtTTD(item.unitPrice)}`;
+
+  const serviceLabel = item.serviceType ? SERVICE_LABELS[item.serviceType] : 'Service';
+
+  return (
+    <View style={styles.tableRow}>
+      <View style={styles.colDesc}>
+        <Text style={styles.descMain}>{item.description}</Text>
+        {item.materialName ? <Text style={styles.descSub}>{item.materialName}</Text> : null}
+        {item.notes ? <Text style={styles.descSub}>{item.notes}</Text> : null}
+        <Text style={styles.descService}>{serviceLabel}</Text>
+      </View>
+      <View style={styles.colQty}>
+        <Text style={styles.qtyText}>{qtyDesc}</Text>
+      </View>
+      <View style={styles.colAmount}>
+        <Text style={styles.amountTTD}>TTD {fmtTTD(item.lineTotal)}</Text>
+        <Text style={styles.amountUSD}>≈ USD {fmtUSD(item.lineTotal)}</Text>
+      </View>
+    </View>
+  );
+}
+
+interface InvoiceDocumentProps {
+  invoice: Invoice;
+}
+
+export function InvoiceDocument({ invoice }: InvoiceDocumentProps) {
+  const isPaid = invoice.status === 'paid';
+  const issuedDate = fmtDate(invoice.issuedAt);
+  const dueDate = fmtDate(invoice.dueAt);
+
+  return (
+    <Document title={`${invoice.invoiceNumber} — ${invoice.clientName}`} author='World of Stone'>
+      <Page size='A4' style={styles.page}>
+        {/* PAID watermark */}
+        {isPaid && <Text style={styles.watermark}>PAID</Text>}
+
+        {/* Header */}
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.brandName}>
+              World <Text style={styles.brandGold}>of Stone</Text>
+            </Text>
+            <Text style={styles.brandSub}>TRINIDAD & TOBAGO</Text>
+          </View>
+          <View style={styles.invoiceRef}>
+            <Text style={styles.invoiceLabel}>Invoice</Text>
+            <Text style={styles.invoiceNumber}>{invoice.invoiceNumber}</Text>
+            <Text style={styles.invoiceDate}>Issued: {issuedDate}</Text>
+            <Text style={styles.dueDateText}>Due: {dueDate}</Text>
+          </View>
+        </View>
+
+        {/* Client info */}
+        <View style={styles.infoRow}>
+          <View style={styles.infoBlock}>
+            <Text style={styles.infoLabel}>Bill To</Text>
+            <Text style={styles.infoValue}>{invoice.clientName}</Text>
+            <Text style={styles.infoSub}>{invoice.clientPhone}</Text>
+            {invoice.clientEmail ? <Text style={styles.infoSub}>{invoice.clientEmail}</Text> : null}
+            {invoice.clientAddress ? <Text style={styles.infoSub}>{invoice.clientAddress}</Text> : null}
+            {invoice.clientVAT ? <Text style={styles.infoSub}>VAT: {invoice.clientVAT}</Text> : null}
+          </View>
+          <View style={styles.infoBlock}>
+            <Text style={styles.infoLabel}>Status</Text>
+            <Text style={styles.infoValue}>{invoice.status.toUpperCase()}</Text>
+            {invoice.paymentMethod && <Text style={styles.infoSub}>{invoice.paymentMethod.replace('-', ' ')}</Text>}
+            {invoice.paymentReference && <Text style={styles.infoSub}>Ref: {invoice.paymentReference}</Text>}
+          </View>
+        </View>
+
+        {/* Line items table */}
+        <View style={styles.tableHeader}>
+          <Text style={[styles.tableHeaderText, styles.colDesc]}>Description</Text>
+          <Text style={[styles.tableHeaderText, styles.colQty, { paddingHorizontal: 8 }]}>Qty / Rate</Text>
+          <Text style={[styles.tableHeaderText, styles.colAmount]}>Amount</Text>
+        </View>
+
+        {invoice.lineItems.map((item) => (
+          <InvoiceLineItemRow key={item.id} item={item} />
+        ))}
+
+        {/* Totals */}
+        <View style={styles.totalsSection}>
+          {invoice.discountAmount && invoice.discountAmount > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Subtotal</Text>
+              <Text style={styles.totalSubtotal}>TTD {fmtTTD(invoice.subtotalTTD)}</Text>
+            </View>
+          )}
+          {invoice.taxAmount && invoice.taxAmount > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Tax/VAT</Text>
+              <Text style={styles.totalVat}>TTD {fmtTTD(invoice.taxAmount)}</Text>
+            </View>
+          )}
+          {invoice.discountAmount && invoice.discountAmount > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Discount</Text>
+              <Text style={styles.totalVat}>-TTD {fmtTTD(invoice.discountAmount)}</Text>
+            </View>
+          )}
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Total Due (TTD)</Text>
+            <Text style={styles.totalGrand}>TTD {fmtTTD(invoice.totalTTD)}</Text>
+          </View>
+          {invoice.totalUSD && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>USD equivalent</Text>
+              <Text style={styles.totalGrandUSD}>≈ USD {fmtUSD(invoice.totalTTD)}</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Terms & Notes */}
+        {invoice.paymentTerms && (
+          <View style={styles.notesSection}>
+            <Text style={styles.notesLabel}>Payment Terms</Text>
+            <Text style={styles.notesText}>{invoice.paymentTerms}</Text>
+          </View>
+        )}
+
+        {invoice.notes && (
+          <View style={styles.notesSection}>
+            <Text style={styles.notesLabel}>Notes</Text>
+            <Text style={styles.notesText}>{invoice.notes}</Text>
+          </View>
+        )}
+
+        {/* Payment instructions */}
+        <View style={styles.paymentSection}>
+          <Text style={styles.paymentLabel}>Payment Instructions</Text>
+          <Text style={styles.paymentText}>
+            {'Please make payment by the due date.\nBank transfer details will be provided upon request.\nFor queries contact us at info@worldofstone.tt or WhatsApp.'}
           </Text>
         </View>
 

@@ -47,8 +47,8 @@ function exportProductsCSV(products: Product[]) {
     p.pricePerSqFt?.toFixed(2) ?? '',
     p.pricePerSheet?.toFixed(2) ?? '',
     p.availability,
-    p.viewCount,
-    p.inquiryCount,
+    String(p.viewCount),
+    String(p.inquiryCount),
     p.featured ? 'Yes' : 'No',
     p.hidden ? 'Yes' : 'No',
   ]);
@@ -153,7 +153,8 @@ function ReportsContent() {
                 <YAxis tick={{ fill: 'var(--foreground-muted)', fontSize: 11 }} axisLine={false} tickLine={false} width={60} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
                 <Tooltip
                   contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--foreground)', fontSize: 12 }}
-                  formatter={(v: number) => [`TTD ${v.toLocaleString('en-TT', { minimumFractionDigits: 2 })}`, 'Revenue']}
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  formatter={(v: any) => (v ? [`TTD ${v.toLocaleString('en-TT', { minimumFractionDigits: 2 })}`, 'Revenue'] : ['', 'Revenue'])}
                 />
                 <Line type='monotone' dataKey='revenueTTD' stroke='var(--gold)' strokeWidth={2} dot={{ fill: 'var(--gold)', r: 3 }} activeDot={{ r: 5 }} />
               </LineChart>

@@ -4,7 +4,9 @@
 
 `C:\Users\zanem\OneDrive\Desktop\world-of-stone`
 
-## What Has Been Built (Phase 1 — Complete)
+## What Has Been Built
+
+### Phase 1 — Complete ✅
 
 A full-stack Next.js 16.2.6 business website for **World of Stone**, a South African stone materials supplier and installer. The site is a product catalog + lead-gen system with a Firebase-backed CMS
 admin panel.
@@ -79,15 +81,9 @@ src/
 
 ---
 
-## Remaining Tasks
+## Remaining Tasks to Ship
 
-### 1. Fix `contact/page.tsx` Metadata (High Priority)
-
-The contact page is `"use client"` but needs SEO metadata. Next.js 16 does not allow `export const metadata` in client components. **Fix**: Split into a thin server wrapper + client form component.
-
-Create `src/app/contact/ContactForm.tsx` (move all the form/client logic there), then replace `src/app/contact/page.tsx` with a server component that exports metadata and renders `<ContactForm />`.
-
-### 2. Firebase Project Setup (User Action Required)
+### 1. Firebase Project Setup (User Action Required) 🔑
 
 The user must:
 
@@ -96,9 +92,18 @@ The user must:
 3. Enable **Authentication** → Email/Password provider
 4. Enable **Storage**
 5. Create an admin user: Authentication → Add User
-6. Copy `.env.local.example` → `.env.local` and fill in all values
+6. Copy `.env.local.example` → `.env.local` and fill in all values:
+   - `NEXT_PUBLIC_FIREBASE_API_KEY`
+   - `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`
+   - `NEXT_PUBLIC_FIREBASE_PROJECT_ID`
+   - `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`
+   - `NEXT_PUBLIC_CLOUDFLARE_ACCOUNT_HASH` (for Images CDN)
+   - `CLOUDFLARE_API_TOKEN` (for backend image uploads)
+   - `CLOUDFLARE_ACCOUNT_ID`
+   - `NEXT_PUBLIC_TTD_USD_RATE` (e.g. `6.78`)
+   - `NEXT_PUBLIC_WHATSAPP_NUMBER` (optional, e.g. `27821234567`)
 
-### 3. Firestore Security Rules
+### 2. Firestore Security Rules
 
 After Firebase is set up, apply these rules:
 
@@ -122,22 +127,43 @@ service cloud.firestore {
 }
 ```
 
-### 4. Seed Initial Data (Optional but Recommended)
+### 3. Fix `contact/page.tsx` Metadata
 
-Create a seed script or manually add a few products via the admin panel at `/admin/products` after Firebase is connected. Products need: `name`, `slug` (auto-generated), `materialType`, `images[]`,
-`featured: true` for homepage display.
+The contact page is `"use client"` but needs SEO metadata. Next.js 16 does not allow `export const metadata` in client components. **Fix**: Split into a thin server wrapper + client form component.
 
-### 5. Optional: WhatsApp Number
+Create `src/app/contact/ContactForm.tsx` (move all the form/client logic there), then replace `src/app/contact/page.tsx` with a server component that exports metadata and renders `<ContactForm />`.
 
-Set `NEXT_PUBLIC_WHATSAPP_NUMBER` in `.env.local` to the actual business number in international format (e.g. `27821234567` for +27 82 123 4567).
+### 4. Seed Initial Data (Recommended)
 
-### 6. Phase 2 Features (Future)
+Create a few test products via the admin panel at `/admin/products` after Firebase is connected:
 
-- Firebase Storage image upload in admin (currently uses image URL input)
+- Name, material type, color, pricing (TTD per sq ft + per sheet)
+- Upload 1–3 images (first becomes featured)
+- Set featured=true for homepage display
+- Set display priority to control sort order
+
+### 5. Testing Checklist Before Launch
+
+- [ ] Login works at `/admin/login` with test admin account
+- [ ] Add product modal opens/closes smoothly, forms validate
+- [ ] Image upload, replace, set-main, and remove all work
+- [ ] Product appears on catalog after save
+- [ ] Product detail page loads with correct metadata & JSON-LD
+- [ ] WhatsApp inquiry link sends correct pre-filled message
+- [ ] Homepage displays featured products
+- [ ] Mobile responsiveness on all pages (Navbar, Hero, Cards, Footer)
+- [ ] Analytics tracking fires on product views
+- [ ] PDF quote generation works if quote system is enabled
+
+### 6. Phase 3+ Features (Future)
+
+- Email inquiry form with backend (e.g. Resend or Nodemailer) to send inquiries directly to admin inbox
 - Product view/inquiry analytics charts on admin dashboard
-- Email inquiry form with backend (e.g. Resend or Nodemailer)
 - Sitemap generation using live Firestore product slugs
 - ISR on-demand revalidation via `/api/revalidate` route
+- Admin role-based access (e.g. salesperson view vs. manager view)
+- Inventory/stock tracking per product
+- Bulk CSV import for products
 
 ---
 
@@ -148,7 +174,7 @@ cd "C:\Users\zanem\OneDrive\Desktop\world-of-stone"
 npm run dev
 ```
 
-Open http://localhost:3000
+Open http://localhost:3000 — then navigate to `/admin/login` to test the admin panel
 
 TypeScript check: `npx tsc --noEmit` (currently passes with zero errors)
 
@@ -157,3 +183,28 @@ TypeScript check: `npx tsc --noEmit` (currently passes with zero errors)
 - `products` — stone material listings
 - `projects` — completed installation portfolio
 - `promotions` — banner/badge/popup announcements
+
+---
+
+### Phase 2 — Admin UI & Image Management (Complete) ✅
+
+**Completed in current session:**
+
+1. **Material Types Expanded** — Added quartzite, coral stone, flagstone, onyx to the 12-type lineup with human-readable labels
+2. **ImageUploader Component Rewrite** (`src/components/ImageUploader.tsx`)
+   - Larger `aspect-video` preview grid (2–3 columns on mobile/desktop)
+   - **Set Main** button — reorder array so chosen image becomes index 0 (featured image)
+   - **Change** button — upload replacement image in-place, auto-deletes old Cloudflare image in background
+   - **Remove** button — delete image from product
+   - First image badge and gold border ring to indicate featured status
+   - Smooth action bar slides up on hover with spinner overlay during replacement uploads
+   - Improved drag-and-drop zone with rounded corners and icon animation
+3. **FormSelect Component** — Reusable select wrapper with custom chevron arrow (no browser default)
+   - Applied to Material Type, Availability, and filter bar selects in admin/products
+   - Styled with `appearance-none` to prevent double arrows
+4. **Product Modal Polish**
+   - Sectioned layout: Basic Details, Pricing (TTD), Visibility & Display Priority, Images
+   - Gold shimmer line at top, card-style groupings with rounded corners
+   - Display Priority field has inline explanation: "Controls sort order in catalog. Lower number = earlier. Set 1 to pin to top."
+   - Description field is now optional (no asterisk)
+5. **Admin Dashboard Styling** — Enhanced dashboard cards with hover effects, stat formatting, icon backgrounds

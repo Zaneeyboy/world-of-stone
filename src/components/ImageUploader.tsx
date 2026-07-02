@@ -128,17 +128,9 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
           {value.map((url, idx) => (
             <div
               key={url}
-              className={`relative group aspect-video rounded-xl overflow-hidden border transition-all duration-300 ${
-                idx === 0 ? 'border-gold/70 ring-2 ring-gold/15' : 'border-border/60'
-              }`}
+              className={`relative group aspect-video rounded-xl overflow-hidden border transition-all duration-300 ${idx === 0 ? 'border-gold/70 ring-2 ring-gold/15' : 'border-border/60'}`}
             >
-              <Image
-                src={url}
-                alt={`Product image ${idx + 1}`}
-                fill
-                className='object-cover transition-transform duration-500 group-hover:scale-105'
-                sizes='(max-width: 640px) 50vw, 300px'
-              />
+              <Image src={url} alt={`Product image ${idx + 1}`} fill className='object-cover transition-transform duration-500 group-hover:scale-105' sizes='(max-width: 640px) 50vw, 300px' />
 
               {/* Main badge */}
               {idx === 0 && (
@@ -199,12 +191,7 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
       {uploading.length > 0 && (
         <div className='grid grid-cols-2 sm:grid-cols-3 gap-3'>
           {uploading.map((u, i) => (
-            <div
-              key={i}
-              className={`relative aspect-video rounded-xl overflow-hidden border ${
-                u.progress === 'error' ? 'border-red-800/70 bg-red-900/10' : 'border-border/60'
-              }`}
-            >
+            <div key={i} className={`relative aspect-video rounded-xl overflow-hidden border ${u.progress === 'error' ? 'border-red-800/70 bg-red-900/10' : 'border-border/60'}`}>
               <Image src={u.preview} alt='Uploading' fill className='object-cover opacity-35' sizes='300px' />
               <div className='absolute inset-0 flex flex-col items-center justify-center gap-2'>
                 {u.progress === 'uploading' && (
@@ -213,9 +200,7 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
                     <p className='text-[10px] text-foreground-muted'>Uploading…</p>
                   </>
                 )}
-                {u.progress === 'error' && (
-                  <p className='text-[11px] text-red-300 font-semibold px-3 text-center'>Upload failed</p>
-                )}
+                {u.progress === 'error' && <p className='text-[11px] text-red-300 font-semibold px-3 text-center'>Upload failed</p>}
               </div>
             </div>
           ))}
@@ -232,9 +217,16 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
           }`}
           onClick={() => inputRef.current?.click()}
           onKeyDown={(e) => e.key === 'Enter' && inputRef.current?.click()}
-          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
           onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => { e.preventDefault(); setDragOver(false); handleFiles(e.dataTransfer.files); }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            handleFiles(e.dataTransfer.files);
+          }}
         >
           <div className='flex flex-col items-center gap-3 py-8 px-4 text-center pointer-events-none select-none'>
             <div className={`w-11 h-11 flex items-center justify-center rounded-xl transition-all duration-200 ${dragOver ? 'bg-gold/20 scale-110' : 'bg-white/5'}`}>
@@ -247,9 +239,7 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
               <p className='text-[11px] text-foreground-muted mt-1'>
                 PNG · JPG · WEBP &nbsp;·&nbsp; {maxImages - value.length} slot{maxImages - value.length !== 1 ? 's' : ''} remaining
               </p>
-              {value.length === 0 && maxImages > 1 && (
-                <p className='text-[11px] text-gold/60 mt-1'>First image uploaded becomes the main image</p>
-              )}
+              {value.length === 0 && maxImages > 1 && <p className='text-[11px] text-gold/60 mt-1'>First image uploaded becomes the main image</p>}
             </div>
           </div>
           <input ref={inputRef} type='file' accept='image/*' multiple className='hidden' onChange={(e) => handleFiles(e.target.files)} />

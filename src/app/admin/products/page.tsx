@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import AdminShell from '@/components/admin/AdminShell';
 import { getAllProductsAdmin, updateProduct, deleteProduct, createProduct, generateSlug } from '@/lib/firestore';
-import type { Product, MaterialType, AvailabilityStatus } from '@/types';
+import type { Product, MaterialType, AvailabilityStatus, ProductVisibility, ProductFinish, ProductTag } from '@/types';
 import { HiPencil, HiTrash, HiEye, HiEyeOff, HiPlus, HiX, HiSearch, HiChevronDown } from 'react-icons/hi';
 import ImageUploader from '@/components/ImageUploader';
 
@@ -25,15 +25,41 @@ const MATERIAL_LABELS: Record<MaterialType, string> = {
   other: 'Other',
 };
 
+const PRODUCT_CATEGORIES = ['kitchen-tops', 'walls', 'flooring', 'bathrooms', 'outdoor', 'stairs', 'fireplaces', 'decorative', 'other'];
+
+const CATEGORY_LABELS: Record<string, string> = {
+  'kitchen-tops': 'Kitchen Countertops',
+  walls: 'Wall Cladding',
+  flooring: 'Flooring',
+  bathrooms: 'Bathrooms',
+  outdoor: 'Outdoor/Exterior',
+  stairs: 'Stairs & Steps',
+  fireplaces: 'Fireplaces',
+  decorative: 'Decorative',
+  other: 'Other',
+};
+
+const PRODUCT_FINISHES: ProductFinish[] = ['polished', 'honed', 'brushed', 'flamed', 'riven', 'other'];
+
+const FINISH_LABELS: Record<ProductFinish, string> = {
+  polished: 'Polished (High Gloss)',
+  honed: 'Honed (Matte)',
+  brushed: 'Brushed (Textured)',
+  flamed: 'Flamed (Rough)',
+  riven: 'Riven (Split Face)',
+  other: 'Other',
+};
+
+const VISIBILITY_OPTIONS: Array<{ value: ProductVisibility; label: string; description: string }> = [
+  { value: 'public', label: 'Public', description: 'Live on catalog, visible to all' },
+  { value: 'draft', label: 'Draft', description: 'Work in progress, not visible' },
+  { value: 'coming-soon', label: 'Coming Soon', description: 'Available soon, shown as upcoming' },
+  { value: 'out-of-stock', label: 'Out of Stock', description: 'Temporarily unavailable' },
+  { value: 'hidden', label: 'Hidden', description: 'Archived or discontinued' },
+];
+
 /** Styled select with a custom chevron arrow */
-function FormSelect({
-  name, value, onChange, children,
-}: {
-  name: string;
-  value: string;
-  onChange: React.ChangeEventHandler<HTMLSelectElement>;
-  children: React.ReactNode;
-}) {
+function FormSelect({ name, value, onChange, children }: { name: string; value: string; onChange: React.ChangeEventHandler<HTMLSelectElement>; children: React.ReactNode }) {
   return (
     <div className='relative'>
       <select name={name} value={value} onChange={onChange} className='admin-input appearance-none pr-10 cursor-pointer'>
@@ -75,6 +101,25 @@ const emptyForm = {
   hidden: false,
   images: [] as string[],
   rankOrder: '0',
+
+  // Phase 3 new fields
+  visibility: 'public' as ProductVisibility,
+  categories: [] as string[],
+  tags: [] as ProductTag[],
+  finish: 'polished' as ProductFinish,
+  durabilityRating: '',
+  maintenanceNotes: '',
+  origin: '',
+
+  // Dimensions
+  dimensionLength: '',
+  dimensionWidth: '',
+  dimensionThickness: '',
+
+  // Availability details
+  restockDate: '',
+  leadTimeDays: '',
+  quantity: '',
 };
 
 type FormData = typeof emptyForm;
@@ -173,6 +218,25 @@ function ProductsContent() {
       hidden: product.hidden,
       images: product.images,
       rankOrder: product.rankOrder?.toString() ?? '0',
+
+      // Phase 3 fields
+      visibility: product.visibility ?? 'public',
+      categories: product.categories ?? [],
+      tags: product.tags ?? [],
+      finish: product.finish ?? 'polished',
+      durabilityRating: product.durabilityRating?.toString() ?? '',
+      maintenanceNotes: product.maintenanceNotes ?? '',
+      origin: product.origin ?? '',
+
+      // Dimensions
+      dimensionLength: product.dimensions?.length?.toString() ?? '',
+      dimensionWidth: product.dimensions?.width?.toString() ?? '',
+      dimensionThickness: product.dimensions?.thickness?.toString() ?? '',
+
+      // Availability details
+      restockDate: product.availabilityDetails?.restockDate ? new Date(product.availabilityDetails.restockDate).toISOString().split('T')[0] : '',
+      leadTimeDays: product.availabilityDetails?.leadTimeDays?.toString() ?? '',
+      quantity: product.availabilityDetails?.quantity?.toString() ?? '',
     });
     setEditingId(product.id);
     setFormOpen(true);
@@ -186,11 +250,41 @@ function ProductsContent() {
     }));
   };
 
+  const handleCategoryToggle = (category: string) => {
+    setForm((prev) => ({
+      ...prev,
+      categories: prev.categories.includes(category) ? prev.categories.filter((c) => c !== category) : [...prev.categories, category],
+    }));
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
       const slug = generateSlug(form.name);
+
+      // Build dimensions object if any values are provided
+      const dimensions =
+        form.dimensionLength || form.dimensionWidth || form.dimensionThickness
+          ? {
+              length: form.dimensionLength ? Number(form.dimensionLength) : undefined,
+              width: form.dimensionWidth ? Number(form.dimensionWidth) : undefined,
+              thickness: form.dimensionThickness ? Number(form.dimensionThickness) : undefined,
+              area: undefined,
+            }
+          : undefined;
+
+      // Build availability details object if any values are provided
+      const availabilityDetails =
+        form.restockDate || form.leadTimeDays || form.quantity
+          ? {
+              status: form.availability as AvailabilityStatus,
+              restockDate: form.restockDate ? new Date(form.restockDate).getTime() : undefined,
+              leadTimeDays: form.leadTimeDays ? Number(form.leadTimeDays) : undefined,
+              quantity: form.quantity ? Number(form.quantity) : undefined,
+            }
+          : undefined;
+
       const data = {
         name: form.name,
         slug,
@@ -215,6 +309,17 @@ function ProductsContent() {
         hidden: form.hidden,
         images: form.images,
         rankOrder: Number(form.rankOrder) || 0,
+
+        // Phase 3 fields
+        visibility: form.visibility,
+        categories: form.categories,
+        tags: form.tags,
+        finish: form.finish,
+        durabilityRating: form.durabilityRating ? Number(form.durabilityRating) : undefined,
+        maintenanceNotes: form.maintenanceNotes.trim() || undefined,
+        origin: form.origin.trim() || undefined,
+        dimensions,
+        availabilityDetails,
       };
 
       if (editingId) {
@@ -393,6 +498,101 @@ function ProductsContent() {
                 </div>
               </div>
 
+              {/* ── Visibility & Categories (NEW) ── */}
+              <div className='px-6 py-6 space-y-4'>
+                <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Visibility &amp; Categories</p>
+                <div className='bg-white/2 rounded-xl p-4 space-y-4'>
+                  <div>
+                    <label className='admin-label'>Visibility Status *</label>
+                    <FormSelect name='visibility' value={form.visibility} onChange={handleChange}>
+                      {VISIBILITY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label} — {opt.description}
+                        </option>
+                      ))}
+                    </FormSelect>
+                  </div>
+                  <div>
+                    <label className='admin-label mb-2 block'>Product Categories</label>
+                    <div className='grid grid-cols-2 sm:grid-cols-3 gap-3'>
+                      {PRODUCT_CATEGORIES.map((cat) => (
+                        <label key={cat} className='flex items-center gap-2 cursor-pointer select-none'>
+                          <input type='checkbox' checked={form.categories.includes(cat)} onChange={() => handleCategoryToggle(cat)} className='accent-gold w-4 h-4 rounded' />
+                          <span className='text-sm'>{CATEGORY_LABELS[cat]}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* ── Product Specifications (NEW) ── */}
+              <div className='px-6 py-6 space-y-4'>
+                <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Product Specifications</p>
+                <div className='bg-white/2 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-4'>
+                  <div>
+                    <label className='admin-label'>Finish Type</label>
+                    <FormSelect name='finish' value={form.finish} onChange={handleChange}>
+                      {PRODUCT_FINISHES.map((f) => (
+                        <option key={f} value={f}>
+                          {FINISH_LABELS[f]}
+                        </option>
+                      ))}
+                    </FormSelect>
+                  </div>
+                  <div>
+                    <label className='admin-label'>Durability Rating (1-10, Mohs)</label>
+                    <input type='number' name='durabilityRating' value={form.durabilityRating} onChange={handleChange} className='admin-input' placeholder='7' min='1' max='10' />
+                  </div>
+                  <div>
+                    <label className='admin-label'>Origin / Source</label>
+                    <input name='origin' value={form.origin} onChange={handleChange} className='admin-input' placeholder='e.g., Italy, India, Brazil' />
+                  </div>
+                  <div>
+                    <label className='admin-label'>Maintenance Notes</label>
+                    <input name='maintenanceNotes' value={form.maintenanceNotes} onChange={handleChange} className='admin-input' placeholder='e.g., Seal annually, avoid acidic cleaners' />
+                  </div>
+                </div>
+              </div>
+
+              {/* ── Dimensions (NEW) ── */}
+              <div className='px-6 py-6 space-y-4'>
+                <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Dimensions (Optional)</p>
+                <div className='bg-white/2 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-4'>
+                  <div>
+                    <label className='admin-label'>Length (mm)</label>
+                    <input type='number' name='dimensionLength' value={form.dimensionLength} onChange={handleChange} className='admin-input' placeholder='2000' />
+                  </div>
+                  <div>
+                    <label className='admin-label'>Width (mm)</label>
+                    <input type='number' name='dimensionWidth' value={form.dimensionWidth} onChange={handleChange} className='admin-input' placeholder='1000' />
+                  </div>
+                  <div>
+                    <label className='admin-label'>Thickness (mm)</label>
+                    <input type='number' name='dimensionThickness' value={form.dimensionThickness} onChange={handleChange} className='admin-input' placeholder='30' />
+                  </div>
+                </div>
+              </div>
+
+              {/* ── Availability Details (NEW) ── */}
+              <div className='px-6 py-6 space-y-4'>
+                <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Availability Details (Optional)</p>
+                <div className='bg-white/2 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-4'>
+                  <div>
+                    <label className='admin-label'>Restock Date</label>
+                    <input type='date' name='restockDate' value={form.restockDate} onChange={handleChange} className='admin-input' />
+                  </div>
+                  <div>
+                    <label className='admin-label'>Lead Time (days)</label>
+                    <input type='number' name='leadTimeDays' value={form.leadTimeDays} onChange={handleChange} className='admin-input' placeholder='14' />
+                  </div>
+                  <div>
+                    <label className='admin-label'>Quantity Available</label>
+                    <input type='number' name='quantity' value={form.quantity} onChange={handleChange} className='admin-input' placeholder='5' />
+                  </div>
+                </div>
+              </div>
+
               {/* ── Visibility & Display Priority ── */}
               <div className='px-6 py-6 space-y-4'>
                 <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Visibility &amp; Display Priority</p>
@@ -464,17 +664,17 @@ function ProductsContent() {
           <input className='admin-input pl-8' placeholder='Search products…' value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <div className='relative'>
-        <select className='admin-input w-auto appearance-none pr-8 cursor-pointer' value={filterMaterial} onChange={(e) => setFilterMaterial(e.target.value as MaterialType | '')}>
-          <option value=''>All materials</option>
-          {MATERIAL_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {MATERIAL_LABELS[t]}
-            </option>
-          ))}
-        </select>
-        <div className='pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted'>
-          <HiChevronDown size={13} />
-        </div>
+          <select className='admin-input w-auto appearance-none pr-8 cursor-pointer' value={filterMaterial} onChange={(e) => setFilterMaterial(e.target.value as MaterialType | '')}>
+            <option value=''>All materials</option>
+            {MATERIAL_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {MATERIAL_LABELS[t]}
+              </option>
+            ))}
+          </select>
+          <div className='pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted'>
+            <HiChevronDown size={13} />
+          </div>
         </div>
         <div className='flex border border-border rounded overflow-hidden text-xs'>
           {(['all', 'visible', 'hidden'] as const).map((v) => (

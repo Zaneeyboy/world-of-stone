@@ -17,7 +17,8 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import type { Product, Project, Promotion, FilterState, SortOption, Job, JobStatus, Client } from '@/types';
+import type { Product, Project, Promotion, FilterState, SortOption, Job, JobStatus, Client, Lead, LeadStatus, LeadSource, Invoice, InvoiceStatus } from '@/types';
+import { cleanupOrphanedImages, cleanupProductImages } from './imageCleanup';
 
 // ─── Collections ───────────────────────────────────────────────────────────
 const PRODUCTS = 'products';
@@ -45,6 +46,10 @@ function mapProduct(id: string, data: any): Product {
     inquiryCount: data.inquiryCount ?? 0,
     hidden: data.hidden ?? false,
     featured: data.featured ?? false,
+    visibility: data.visibility ?? 'public', // Default to public for backward compat
+    categories: data.categories ?? [],
+    tags: data.tags ?? [],
+    images: data.images ?? [],
   } as Product;
 }
 
@@ -60,7 +65,11 @@ function mapProject(id: string, data: any): Project {
 
 // ─── Products ──────────────────────────────────────────────────────────────────
 export async function getProducts(filters?: Partial<FilterState>, sort: SortOption = 'newest', limitCount = 24): Promise<Product[]> {
-  const constraints: QueryConstraint[] = [where('hidden', '==', false)];
+  const constraints: QueryConstraint[] = [];
+
+  // Filter for public visibility (or hidden=false for backward compat)
+  // Note: Eventually migrate all products to use `visibility` field
+  constraints.push(where('hidden', '==', false));
 
   if (filters?.materialType) {
     constraints.push(where('materialType', '==', filters.materialType));
@@ -99,6 +108,42 @@ export async function getFeaturedProducts(count = 6): Promise<Product[]> {
   return snap.docs.map((d) => mapProduct(d.id, d.data()));
 }
 
+/**
+ * Get products by visibility status
+ * Useful for coming-soon teaser pages, etc.
+ */
+export async function getProductsByVisibility(visibility: 'public' | 'draft' | 'hidden' | 'coming-soon' | 'out-of-stock', limitCount = 50): Promise<Product[]> {
+  const q = query(collection(db, PRODUCTS), where('visibility', '==', visibility), orderBy('createdAt', 'desc'), limit(limitCount));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => mapProduct(d.id, d.data()));
+}
+
+/**
+ * Get products by category
+ * Example: getProductsByCategory('kitchen-tops')
+ */
+export async function getProductsByCategory(category: string, limitCount = 50): Promise<Product[]> {
+  const q = query(collection(db, PRODUCTS), where('hidden', '==', false), where('categories', 'array-contains', category), orderBy('createdAt', 'desc'), limit(limitCount));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => mapProduct(d.id, d.data()));
+}
+
+/**
+ * Get all categories from products (for UI dropdowns)
+ */
+export async function getAllProductCategories(): Promise<string[]> {
+  const products = await getAllProductsAdmin();
+  const categoriesSet = new Set<string>();
+
+  for (const product of products) {
+    if (product.categories && Array.isArray(product.categories)) {
+      product.categories.forEach((cat) => categoriesSet.add(cat));
+    }
+  }
+
+  return Array.from(categoriesSet).sort();
+}
+
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   const q = query(collection(db, PRODUCTS), where('slug', '==', slug), where('hidden', '==', false), limit(1));
   const snap = await getDocs(q);
@@ -134,6 +179,7 @@ export async function getAllProductsAdmin(): Promise<Product[]> {
 export async function createProduct(data: Omit<Product, 'id' | 'createdAt' | 'updatedAt' | 'viewCount' | 'inquiryCount'>): Promise<string> {
   const ref = await addDoc(collection(db, PRODUCTS), {
     ...data,
+    visibility: data.visibility ?? 'public', // Ensure visibility is set
     viewCount: 0,
     inquiryCount: 0,
     createdAt: serverTimestamp(),
@@ -143,13 +189,39 @@ export async function createProduct(data: Omit<Product, 'id' | 'createdAt' | 'up
 }
 
 export async function updateProduct(id: string, data: Partial<Omit<Product, 'id' | 'createdAt'>>): Promise<void> {
+  // Fetch current product to check for image changes
+  const currentProduct = await getProductById(id);
+
+  // If images are being changed, clean up orphaned images from Cloudflare
+  if (currentProduct && data.images && currentProduct.images.length > 0) {
+    try {
+      await cleanupOrphanedImages(id, currentProduct.images, data.images);
+    } catch (err) {
+      // Log the error but don't let it block the product update
+      console.error(`Image cleanup failed for product ${id}:`, err);
+    }
+  }
+
   const ref = doc(db, PRODUCTS, id);
   await updateDoc(ref, { ...data, updatedAt: serverTimestamp() });
 }
 
 export async function deleteProduct(id: string): Promise<void> {
-  // Soft-delete: hide from all UI, preserve Firestore record for audit trail
-  await updateDoc(doc(db, PRODUCTS, id), { deleted: true, hidden: true, updatedAt: serverTimestamp() });
+  // Fetch product to get images
+  const product = await getProductById(id);
+
+  // Clean up all Cloudflare images before deleting
+  if (product && product.images && product.images.length > 0) {
+    try {
+      await cleanupProductImages(id, product.images);
+    } catch (err) {
+      // Log the error but don't let it block the soft-delete
+      console.error(`Image cleanup failed for deleted product ${id}:`, err);
+    }
+  }
+
+  // Soft-delete: mark as deleted and hidden
+  await updateDoc(doc(db, PRODUCTS, id), { deleted: true, hidden: true, visibility: 'out-of-stock', updatedAt: serverTimestamp() });
 }
 
 // ─── Projects ──────────────────────────────────────────────────────────────────
@@ -468,5 +540,190 @@ export async function getClientStats(clientId: string): Promise<{ jobCount: numb
     jobCount: jobs.length,
     totalRevenueTTD: paid.reduce((s, j) => s + j.totalAmountTTD, 0),
     pipelineTTD: pipeline.reduce((s, j) => s + j.totalAmountTTD, 0),
+  };
+}
+
+// ─── LEADS ────────────────────────────────────────────────────────────────────
+
+const LEADS = 'leads';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapLead(id: string, data: any): Lead {
+  return {
+    ...data,
+    id,
+    createdAt: tsToMs(data.createdAt),
+    lastContactedAt: data.lastContactedAt ? tsToMs(data.lastContactedAt) : undefined,
+    convertedAt: data.convertedAt ? tsToMs(data.convertedAt) : undefined,
+    productIds: data.productIds ?? [],
+    materialTypes: data.materialTypes ?? [],
+    categories: data.categories ?? [],
+    tags: data.tags ?? [],
+    linkedJobIds: data.linkedJobIds ?? [],
+    linkedProjectIds: data.linkedProjectIds ?? [],
+  } as Lead;
+}
+
+export async function getLeads(filters?: { status?: LeadStatus; source?: LeadSource }): Promise<Lead[]> {
+  const constraints: QueryConstraint[] = [orderBy('createdAt', 'desc')];
+
+  if (filters?.status) {
+    constraints.unshift(where('status', '==', filters.status));
+  }
+  if (filters?.source) {
+    constraints.unshift(where('source', '==', filters.source));
+  }
+
+  const q = query(collection(db, LEADS), ...constraints);
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => mapLead(d.id, d.data()));
+}
+
+export async function getLeadById(id: string): Promise<Lead | null> {
+  const snap = await getDoc(doc(db, LEADS, id));
+  if (!snap.exists()) return null;
+  return mapLead(snap.id, snap.data());
+}
+
+export async function getLeadByPhone(phone: string): Promise<Lead | null> {
+  const q = query(collection(db, LEADS), where('clientPhone', '==', phone), limit(1));
+  const snap = await getDocs(q);
+  if (snap.empty) return null;
+  return mapLead(snap.docs[0].id, snap.docs[0].data());
+}
+
+export async function createLead(data: Omit<Lead, 'id' | 'createdAt'>): Promise<string> {
+  const ref = await addDoc(collection(db, LEADS), {
+    ...data,
+    createdAt: serverTimestamp(),
+  });
+  return ref.id;
+}
+
+export async function updateLead(id: string, data: Partial<Omit<Lead, 'id' | 'createdAt'>>): Promise<void> {
+  await updateDoc(doc(db, LEADS, id), data);
+}
+
+export async function deleteLead(id: string): Promise<void> {
+  await deleteDoc(doc(db, LEADS, id));
+}
+
+export async function getLeadConversionStats(): Promise<{
+  totalLeads: number;
+  newLeads: number;
+  quoted: number;
+  won: number;
+  conversionRate: number;
+  leadsBySource: Record<string, number>;
+}> {
+  const leads = await getLeads();
+  const leadsBySource: Record<string, number> = {};
+
+  for (const lead of leads) {
+    leadsBySource[lead.source] = (leadsBySource[lead.source] ?? 0) + 1;
+  }
+
+  const quoted = leads.filter((l) => l.status === 'quoted' || l.status === 'won').length;
+  const won = leads.filter((l) => l.status === 'won').length;
+
+  return {
+    totalLeads: leads.length,
+    newLeads: leads.filter((l) => l.status === 'new').length,
+    quoted,
+    won,
+    conversionRate: leads.length > 0 ? (won / leads.length) * 100 : 0,
+    leadsBySource,
+  };
+}
+
+// ─── INVOICES ─────────────────────────────────────────────────────────────────
+
+const INVOICES = 'invoices';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapInvoice(id: string, data: any): Invoice {
+  return {
+    ...data,
+    id,
+    createdAt: tsToMs(data.createdAt),
+    updatedAt: tsToMs(data.updatedAt),
+    issuedAt: tsToMs(data.issuedAt),
+    dueAt: tsToMs(data.dueAt),
+    paidAt: data.paidAt ? tsToMs(data.paidAt) : undefined,
+    lineItems: data.lineItems ?? [],
+  } as Invoice;
+}
+
+export async function getInvoices(filters?: { status?: InvoiceStatus }): Promise<Invoice[]> {
+  const constraints: QueryConstraint[] = [orderBy('createdAt', 'desc')];
+
+  if (filters?.status) {
+    constraints.unshift(where('status', '==', filters.status));
+  }
+
+  const q = query(collection(db, INVOICES), ...constraints);
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => mapInvoice(d.id, d.data()));
+}
+
+export async function getInvoiceById(id: string): Promise<Invoice | null> {
+  const snap = await getDoc(doc(db, INVOICES, id));
+  if (!snap.exists()) return null;
+  return mapInvoice(snap.id, snap.data());
+}
+
+export async function createInvoice(data: Omit<Invoice, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
+  const ref = await addDoc(collection(db, INVOICES), {
+    ...data,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return ref.id;
+}
+
+export async function updateInvoice(id: string, data: Partial<Omit<Invoice, 'id' | 'createdAt'>>): Promise<void> {
+  await updateDoc(doc(db, INVOICES, id), { ...data, updatedAt: serverTimestamp() });
+}
+
+export async function deleteInvoice(id: string): Promise<void> {
+  await deleteDoc(doc(db, INVOICES, id));
+}
+
+export async function getInvoiceStats(): Promise<{
+  totalIssued: number;
+  totalPaid: number;
+  overdue: number;
+  pendingPayment: number;
+  avgPaymentTime: number;
+}> {
+  const invoices = await getInvoices();
+  const now = Date.now();
+
+  let totalPaid = 0;
+  let overdue = 0;
+  let pendingPayment = 0;
+  const paymentTimes: number[] = [];
+
+  for (const invoice of invoices) {
+    if (invoice.status === 'paid') {
+      totalPaid += invoice.totalTTD;
+      if (invoice.paidAt) {
+        paymentTimes.push(invoice.paidAt - invoice.issuedAt);
+      }
+    } else if (invoice.status === 'overdue' || (invoice.dueAt < now && invoice.status !== 'cancelled')) {
+      overdue += invoice.totalTTD;
+    } else if (['issued', 'partial'].includes(invoice.status)) {
+      pendingPayment += invoice.totalTTD;
+    }
+  }
+
+  const avgPaymentTime = paymentTimes.length > 0 ? paymentTimes.reduce((a, b) => a + b, 0) / paymentTimes.length / (1000 * 60 * 60 * 24) : 0;
+
+  return {
+    totalIssued: invoices.length,
+    totalPaid,
+    overdue,
+    pendingPayment,
+    avgPaymentTime: Math.round(avgPaymentTime),
   };
 }

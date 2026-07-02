@@ -13,10 +13,14 @@ const materialLabel: Record<Product['materialType'], string> = {
   granite: 'Granite',
   marble: 'Marble',
   quartz: 'Quartz',
+  quartzite: 'Quartzite',
   limestone: 'Limestone',
   travertine: 'Travertine',
   sandstone: 'Sandstone',
   slate: 'Slate',
+  onyx: 'Onyx',
+  coral_stone: 'Coral Stone',
+  flagstone: 'Flagstone',
   other: 'Other',
 };
 

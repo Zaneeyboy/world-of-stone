@@ -23,10 +23,14 @@ const materialLabel: Record<Product['materialType'], string> = {
   granite: 'Granite',
   marble: 'Marble',
   quartz: 'Quartz',
+  quartzite: 'Quartzite',
   limestone: 'Limestone',
   travertine: 'Travertine',
   sandstone: 'Sandstone',
   slate: 'Slate',
+  onyx: 'Onyx',
+  coral_stone: 'Coral Stone',
+  flagstone: 'Flagstone',
   other: 'Other',
 };
 
@@ -48,7 +52,8 @@ export default function ProductCard({ product, promotions = [] }: ProductCardPro
       return (
         <div>
           <p className='text-gold font-semibold text-sm'>
-            TTD {product.pricePerSqFt.toLocaleString()}<span className='text-foreground-muted font-normal text-xs'>/sq ft</span>
+            TTD {product.pricePerSqFt.toLocaleString()}
+            <span className='text-foreground-muted font-normal text-xs'>/sq ft</span>
           </p>
           <p className='text-foreground-muted text-[10px]'>≈ USD {(product.pricePerSqFt / TTD_USD).toFixed(2)}/sq ft</p>
         </div>
@@ -58,7 +63,8 @@ export default function ProductCard({ product, promotions = [] }: ProductCardPro
       return (
         <div>
           <p className='text-gold font-semibold text-sm'>
-            TTD {product.pricePerSheet.toLocaleString()}<span className='text-foreground-muted font-normal text-xs'>/sheet</span>
+            TTD {product.pricePerSheet.toLocaleString()}
+            <span className='text-foreground-muted font-normal text-xs'>/sheet</span>
           </p>
           <p className='text-foreground-muted text-[10px]'>≈ USD {(product.pricePerSheet / TTD_USD).toFixed(2)}/sheet</p>
         </div>

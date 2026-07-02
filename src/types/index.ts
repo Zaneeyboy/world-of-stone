@@ -2,6 +2,38 @@ export type MaterialType = 'granite' | 'marble' | 'quartz' | 'quartzite' | 'lime
 
 export type AvailabilityStatus = 'in_stock' | 'limited' | 'out_of_stock' | 'by_order';
 
+export type ProductVisibility = 'public' | 'draft' | 'hidden' | 'coming-soon' | 'out-of-stock';
+
+export type ProductFinish = 'polished' | 'honed' | 'brushed' | 'flamed' | 'riven' | 'other';
+
+export interface ProductTag {
+  id: string;
+  color: string; // hex code or name
+  finish: ProductFinish;
+  description?: string; // e.g. "Midnight Black Polished"
+}
+
+export interface AvailabilityDetails {
+  status: AvailabilityStatus;
+  restockDate?: number; // unix timestamp when item will be back
+  leadTimeDays?: number; // days to deliver if ordered
+  quantity?: number; // units in stock (optional)
+}
+
+export interface ProductDimensions {
+  length?: number; // mm
+  width?: number; // mm
+  thickness?: number; // mm
+  area?: number; // per unit, e.g. sq ft for a slab
+}
+
+export interface ProductImageMetadata {
+  [cloudflareId: string]: {
+    uploadedAt: number;
+    alternativeText?: string;
+  };
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -9,21 +41,53 @@ export interface Product {
   description: string;
   materialType: MaterialType;
   color: string;
-  colorTags: string[];
-  price?: number | null; // null = price on inquiry (kept for backward compat)
+  colorTags: string[]; // legacy: comma-separated colors
+
+  // ─── PRICING ──────────────────────────────────────────
+  price?: number | null; // null = price on inquiry (backward compat)
   pricePerSqFt?: number | null; // TTD per sq ft
   pricePerSheet?: number | null; // TTD per full slab/sheet
-  priceUnit?: string; // e.g. "per m²" (legacy)
-  images: string[];
+  priceUnit?: string; // legacy: "per m²"
+
+  // ─── IMAGES & METADATA ────────────────────────────────
+  images: string[]; // Cloudflare URLs
+  imageMetadata?: ProductImageMetadata; // track Cloudflare IDs for cleanup
+
+  // ─── VISIBILITY & CATEGORIZATION (NEW) ─────────────────
+  visibility: ProductVisibility; // public | draft | hidden | coming-soon | out-of-stock
+  categories: string[]; // e.g. ["kitchen-tops", "walls", "flooring"]
+  tags: ProductTag[]; // structured color + finish combos
+
+  // ─── AVAILABILITY (ENHANCED) ──────────────────────────
+  availability: AvailabilityStatus; // legacy field
+  availabilityDetails?: AvailabilityDetails; // new: restock date, lead time, qty
+
+  // ─── PRODUCT SPECIFICATIONS (NEW) ─────────────────────
+  dimensions?: ProductDimensions; // length, width, thickness, area per unit
+  weight?: number; // kg per sheet/unit
+  finish?: ProductFinish; // polished, honed, brushed, etc.
+  durabilityRating?: number; // 1-10 (Mohs scale for stone)
+  maintenanceNotes?: string; // care instructions
+  origin?: string; // country/region of sourcing
+
+  // ─── LEGACY & ADMIN ────────────────────────────────────
   featured: boolean;
-  hidden: boolean;
-  deleted?: boolean; // soft-delete flag — excluded from all UI queries
-  availability: AvailabilityStatus;
+  hidden: boolean; // legacy visibility (deprecated; use `visibility` instead)
+  deleted?: boolean; // soft-delete flag
   useCases: string[]; // e.g. ["kitchen", "flooring", "walls"]
-  countryOfOrigin?: string; // e.g. "Italy", "India", "Brazil"
+  countryOfOrigin?: string; // legacy (use `origin` instead)
+
+  // ─── ANALYTICS & LEAD CAPTURE ─────────────────────────
   viewCount: number;
   inquiryCount: number;
-  rankOrder?: number; // admin-defined ranking
+  leadCaptureEnabled?: boolean; // show inquiry form on product page
+  inquiryTemplate?: string; // pre-fill text for quote requests
+
+  // ─── ADMIN ────────────────────────────────────────────
+  rankOrder?: number; // admin-defined sorting
+  jsonLdData?: object; // pre-computed schema.org markup
+
+  // ─── TIMESTAMPS ───────────────────────────────────────
   createdAt: number; // unix timestamp
   updatedAt: number;
 }
@@ -131,6 +195,113 @@ export interface Client {
   email?: string;
   address?: string;
   notes?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+// ─── LEADS ────────────────────────────────────────────────────────────────────
+
+export type LeadStatus = 'new' | 'contacted' | 'quoted' | 'won' | 'lost';
+
+export type LeadSource = 'product-page' | 'quote-form' | 'contact-form' | 'whatsapp' | 'website-interaction';
+
+export interface Lead {
+  id: string;
+
+  // CLIENT INFO
+  clientName: string;
+  clientEmail?: string;
+  clientPhone: string;
+  clientCompany?: string;
+  clientAddress?: string;
+
+  // INTEREST
+  productIds: string[]; // Products they viewed/inquired about
+  materialTypes: string[]; // e.g., ["marble", "granite"]
+  categories: string[]; // e.g., ["kitchen-tops", "flooring"]
+
+  // SOURCE TRACKING
+  source: LeadSource;
+  sourceUrl?: string; // page they inquired from
+  referrer?: string; // utm_source, organic, etc.
+
+  // ENGAGEMENT
+  status: LeadStatus;
+  nextActionDate?: number; // unix timestamp
+  notes?: string;
+
+  // LIFECYCLE
+  createdAt: number;
+  lastContactedAt?: number;
+  convertedAt?: number; // when status → 'won'
+
+  // CRM SYNC
+  linkedJobIds?: string[]; // Associated quotes/jobs
+  linkedProjectIds?: string[]; // Completed projects from this lead
+
+  // MARKETING
+  tags: string[]; // "high-value", "recurring", "referral", etc.
+  estimatedLifetimeValue?: number; // TTD
+}
+
+// ─── INVOICES ─────────────────────────────────────────────────────────────────
+
+export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'overdue' | 'partial' | 'cancelled';
+
+export type PaymentMethod = 'bank-transfer' | 'cash' | 'check' | 'card' | 'other';
+
+export interface InvoiceLineItem {
+  id: string;
+  description: string;
+  serviceType?: ServiceType;
+  materialName?: string;
+  quantity: number;
+  unitPrice: number; // TTD
+  lineTotal: number; // quantity × unitPrice (TTD)
+  notes?: string;
+}
+
+export interface Invoice {
+  id: string;
+  invoiceNumber: string; // INV-2026-001
+
+  // LINKED TO JOB (or standalone)
+  linkedJobId?: string; // If created from an approved quote
+  linkedProjectId?: string; // Completed project ref
+
+  // CLIENT
+  clientName: string;
+  clientPhone: string;
+  clientEmail?: string;
+  clientAddress?: string;
+  clientVAT?: string; // Tax ID if applicable
+
+  // LINE ITEMS
+  lineItems: InvoiceLineItem[];
+
+  // DATES
+  issuedAt: number; // unix ms
+  dueAt: number; // payment due date
+  paidAt?: number; // when payment received
+
+  // TOTALS
+  subtotalTTD: number;
+  taxAmount?: number; // VAT/GST if applicable
+  discountAmount?: number;
+  totalTTD: number;
+  totalUSD?: number; // calculated from rate
+
+  // STATUS & PAYMENT
+  status: InvoiceStatus;
+  paymentMethod?: PaymentMethod;
+  paymentReference?: string; // Bank reference, check number, etc.
+
+  // TERMS & NOTES
+  paymentTerms?: string; // "Net 30", "Due on receipt", etc.
+  notes?: string;
+  internalNotes?: string; // Admin-only
+
+  // METADATA
   createdAt: number;
   updatedAt: number;
 }
