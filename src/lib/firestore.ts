@@ -17,7 +17,7 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import type { Product, Project, Promotion, FilterState, SortOption, Job, JobStatus, Client, Lead, LeadStatus, LeadSource, Invoice, InvoiceStatus } from '@/types';
+import type { Product, Project, Promotion, FilterState, SortOption, Job, JobStatus, Client, Lead, LeadStatus, LeadSource, Invoice, InvoiceStatus, Testimonial, TestimonialStatus } from '@/types';
 import { cleanupOrphanedImages, cleanupProductImages } from './imageCleanup';
 
 // ─── Collections ───────────────────────────────────────────────────────────
@@ -28,6 +28,7 @@ const JOBS = 'jobs';
 const CLIENTS = 'clients';
 const COUNTERS = 'counters';
 const ANALYTICS = 'analytics_events';
+const TESTIMONIALS = 'testimonials';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function tsToMs(ts: Timestamp | number): number {
@@ -44,8 +45,15 @@ function mapProduct(id: string, data: any): Product {
     updatedAt: tsToMs(data.updatedAt),
     viewCount: data.viewCount ?? 0,
     inquiryCount: data.inquiryCount ?? 0,
+    shareCount: data.shareCount ?? 0,
     hidden: data.hidden ?? false,
     featured: data.featured ?? false,
+    slug: data.slug ?? id,
+    name: data.name ?? 'Untitled Material',
+    description: data.description ?? '',
+    color: data.color ?? '',
+    colorTags: data.colorTags ?? [],
+    useCases: data.useCases ?? [],
     visibility: data.visibility ?? 'public', // Default to public for backward compat
     categories: data.categories ?? [],
     tags: data.tags ?? [],
@@ -58,6 +66,16 @@ function mapProject(id: string, data: any): Project {
   return {
     ...data,
     id,
+    title: data.title ?? 'Untitled Project',
+    description: data.description ?? '',
+    category: data.category ?? 'other',
+    images: data.images ?? [],
+    beforeImages: data.beforeImages ?? [],
+    linkedMaterialIds: data.linkedMaterialIds ?? [],
+    linkedMaterialNames: data.linkedMaterialNames ?? [],
+    materialTypes: data.materialTypes ?? [],
+    materialUses: data.materialUses ?? [],
+    colors: data.colors ?? [],
     createdAt: tsToMs(data.createdAt),
     completedAt: data.completedAt ? tsToMs(data.completedAt) : undefined,
   } as Project;
@@ -67,9 +85,8 @@ function mapProject(id: string, data: any): Project {
 export async function getProducts(filters?: Partial<FilterState>, sort: SortOption = 'newest', limitCount = 24): Promise<Product[]> {
   const constraints: QueryConstraint[] = [];
 
-  // Filter for public visibility (or hidden=false for backward compat)
-  // Note: Eventually migrate all products to use `visibility` field
-  constraints.push(where('hidden', '==', false));
+  // Filter for public visibility (show public products, and backward compat hidden=false)
+  constraints.push(where('visibility', '==', 'public'));
 
   if (filters?.materialType) {
     constraints.push(where('materialType', '==', filters.materialType));
@@ -97,13 +114,51 @@ export async function getProducts(filters?: Partial<FilterState>, sort: SortOpti
 
   constraints.push(limit(limitCount));
 
-  const q = query(collection(db, PRODUCTS), ...constraints);
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => mapProduct(d.id, d.data()));
+  try {
+    const q = query(collection(db, PRODUCTS), ...constraints);
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapProduct(d.id, d.data()));
+  } catch (err) {
+    const error = err as { code?: string };
+    // Graceful fallback when required composite index is not yet deployed.
+    if (error.code !== 'failed-precondition') {
+      throw err;
+    }
+
+    const fallbackQ = query(collection(db, PRODUCTS), where('visibility', '==', 'public'), limit(Math.max(limitCount * 3, 120)));
+    const snap = await getDocs(fallbackQ);
+    let items = snap.docs.map((d) => mapProduct(d.id, d.data()));
+
+    if (filters?.materialType) {
+      items = items.filter((p) => p.materialType === filters.materialType);
+    }
+    if (filters?.availability) {
+      items = items.filter((p) => p.availability === filters.availability);
+    }
+
+    switch (sort) {
+      case 'most_viewed':
+        items.sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0));
+        break;
+      case 'price_asc':
+        items.sort((a, b) => (a.price ?? Number.MAX_SAFE_INTEGER) - (b.price ?? Number.MAX_SAFE_INTEGER));
+        break;
+      case 'price_desc':
+        items.sort((a, b) => (b.price ?? 0) - (a.price ?? 0));
+        break;
+      case 'featured':
+        items.sort((a, b) => (a.rankOrder ?? Number.MAX_SAFE_INTEGER) - (b.rankOrder ?? Number.MAX_SAFE_INTEGER));
+        break;
+      default:
+        items.sort((a, b) => b.createdAt - a.createdAt);
+    }
+
+    return items.slice(0, limitCount);
+  }
 }
 
 export async function getFeaturedProducts(count = 6): Promise<Product[]> {
-  const q = query(collection(db, PRODUCTS), where('hidden', '==', false), where('featured', '==', true), orderBy('rankOrder', 'asc'), limit(count));
+  const q = query(collection(db, PRODUCTS), where('visibility', '==', 'public'), where('featured', '==', true), orderBy('rankOrder', 'asc'), limit(count));
   const snap = await getDocs(q);
   return snap.docs.map((d) => mapProduct(d.id, d.data()));
 }
@@ -145,11 +200,23 @@ export async function getAllProductCategories(): Promise<string[]> {
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | null> {
-  const q = query(collection(db, PRODUCTS), where('slug', '==', slug), where('hidden', '==', false), limit(1));
+  const normalized = (slug || '').trim();
+  if (!normalized) return null;
+
+  const q = query(collection(db, PRODUCTS), where('slug', '==', normalized), where('visibility', '==', 'public'), limit(1));
   const snap = await getDocs(q);
-  if (snap.empty) return null;
-  const d = snap.docs[0];
-  return mapProduct(d.id, d.data());
+  if (!snap.empty) {
+    const d = snap.docs[0];
+    return mapProduct(d.id, d.data());
+  }
+
+  // Legacy fallback: some links use product document ID when slug is missing.
+  const byId = await getProductById(normalized);
+  if (!byId) return null;
+  if (byId.deleted) return null;
+  if (byId.visibility !== 'public') return null;
+  if (byId.hidden) return null;
+  return byId;
 }
 
 export async function getProductById(id: string): Promise<Product | null> {
@@ -167,6 +234,11 @@ export async function incrementProductView(productId: string): Promise<void> {
 export async function incrementProductInquiry(productId: string): Promise<void> {
   const ref = doc(db, PRODUCTS, productId);
   await updateDoc(ref, { inquiryCount: increment(1) });
+}
+
+export async function incrementProductShare(productId: string): Promise<void> {
+  const ref = doc(db, PRODUCTS, productId);
+  await updateDoc(ref, { shareCount: increment(1) });
 }
 
 // ─── Admin: Products ───────────────────────────────────────────────────────────
@@ -233,6 +305,13 @@ export async function getProjects(featuredOnly = false): Promise<Project[]> {
   return snap.docs.map((d) => mapProject(d.id, d.data()));
 }
 
+export async function getProjectById(id: string): Promise<Project | null> {
+  const ref = doc(db, PROJECTS, id);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return null;
+  return mapProject(snap.id, snap.data());
+}
+
 export async function createProject(data: Omit<Project, 'id' | 'createdAt'>): Promise<string> {
   const ref = await addDoc(collection(db, PROJECTS), {
     ...data,
@@ -296,6 +375,20 @@ function mapJob(id: string, data: any): Job {
     completedAt: data.completedAt ? tsToMs(data.completedAt) : undefined,
     paidAt: data.paidAt ? tsToMs(data.paidAt) : undefined,
   } as Job;
+}
+
+export async function getNextJobNumber(): Promise<string> {
+  const counterRef = doc(db, COUNTERS, 'jobs');
+
+  const nextSeq = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(counterRef);
+    const data = snap.data() as { seq?: number } | undefined;
+    const seq = (data?.seq ?? -1) + 1;
+    tx.set(counterRef, { seq }, { merge: true });
+    return seq;
+  });
+
+  return String(nextSeq).padStart(6, '0');
 }
 
 export async function getJobs(): Promise<Job[]> {
@@ -409,17 +502,28 @@ export async function generateInvoice(jobId: string, options: GenerateInvoiceOpt
 
 // ─── Analytics ────────────────────────────────────────────────────────────────
 
-export type AnalyticsEventType = 'product_view' | 'product_inquiry' | 'quote_view';
+export type AnalyticsEventType =
+  | 'product_view'
+  | 'product_click'
+  | 'product_inquiry'
+  | 'product_share'
+  | 'product_whatsapp_click'
+  | 'product_contact_click'
+  | 'product_image_next'
+  | 'product_image_prev'
+  | 'product_image_select'
+  | 'quote_view';
 
 /**
  * Fire-and-forget analytics event tracking. Silently fails on error.
  */
-export function trackEvent(type: AnalyticsEventType, entityId: string): void {
+export function trackEvent(type: AnalyticsEventType, entityId: string, metadata?: Record<string, string | number | boolean>): void {
   const date = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
   addDoc(collection(db, ANALYTICS), {
     type,
     entityId,
     date,
+    ...(metadata ? { metadata } : {}),
     createdAt: serverTimestamp(),
   }).catch(() => {
     // Silent — analytics should never break UX
@@ -726,4 +830,113 @@ export async function getInvoiceStats(): Promise<{
     pendingPayment,
     avgPaymentTime: Math.round(avgPaymentTime),
   };
+}
+
+// --- TESTIMONIALS ----------------------------------------------------------
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapTestimonial(id: string, data: any): Testimonial {
+  return {
+    ...data,
+    id,
+    createdAt: tsToMs(data.createdAt),
+    approvedAt: data.approvedAt ? tsToMs(data.approvedAt) : undefined,
+  };
+}
+
+export async function createTestimonial(data: Omit<Testimonial, 'id' | 'createdAt'>): Promise<string> {
+  const ref = await addDoc(collection(db, TESTIMONIALS), {
+    ...data,
+    createdAt: serverTimestamp(),
+  });
+  return ref.id;
+}
+
+export async function checkTestimonialRateLimit(identity: string, maxSubmissions: number, windowMs: number): Promise<{ allowed: boolean; remaining: number; retryAfterMs: number }> {
+  const normalizedIdentity = identity.trim().toLowerCase();
+  if (!normalizedIdentity) {
+    return {
+      allowed: false,
+      remaining: 0,
+      retryAfterMs: windowMs,
+    };
+  }
+
+  const now = Date.now();
+  const windowStart = now - windowMs;
+
+  // Query only recent testimonials and then match identity client-side to avoid composite index requirements.
+  const q = query(collection(db, TESTIMONIALS), where('createdAt', '>=', Timestamp.fromMillis(windowStart)), limit(250));
+  const snap = await getDocs(q);
+
+  const recentMatches = snap.docs
+    .map((d) => d.data())
+    .filter((data) => {
+      const email = (data.clientEmail as string | undefined)?.trim().toLowerCase();
+      const name = (data.clientName as string | undefined)?.trim().toLowerCase();
+      return email === normalizedIdentity || name === normalizedIdentity;
+    });
+
+  const used = recentMatches.length;
+  const remaining = Math.max(0, maxSubmissions - used);
+
+  if (used < maxSubmissions) {
+    return {
+      allowed: true,
+      remaining,
+      retryAfterMs: 0,
+    };
+  }
+
+  let retryAfterMs = windowMs;
+  const oldestMatch = recentMatches.reduce<number | null>((oldest, item) => {
+    const createdAt = tsToMs(item.createdAt as Timestamp | number);
+    if (!oldest) return createdAt;
+    return Math.min(oldest, createdAt);
+  }, null);
+
+  if (oldestMatch) {
+    retryAfterMs = Math.max(0, oldestMatch + windowMs - now);
+  }
+
+  return {
+    allowed: false,
+    remaining,
+    retryAfterMs,
+  };
+}
+
+export async function getTestimonials(status?: TestimonialStatus, limitCount = 50): Promise<Testimonial[]> {
+  const constraints: QueryConstraint[] = [];
+  if (status) {
+    constraints.push(where('status', '==', status));
+  }
+  constraints.push(orderBy('createdAt', 'desc'));
+  constraints.push(limit(limitCount));
+
+  const q = query(collection(db, TESTIMONIALS), ...constraints);
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => mapTestimonial(d.id, d.data()));
+}
+
+export async function getApprovedTestimonials(limitCount = 20): Promise<Testimonial[]> {
+  const q = query(collection(db, TESTIMONIALS), where('status', '==', 'approved'), orderBy('approvedAt', 'desc'), limit(limitCount));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => mapTestimonial(d.id, d.data()));
+}
+
+export async function getPendingTestimonials(): Promise<Testimonial[]> {
+  return getTestimonials('pending');
+}
+
+export async function updateTestimonial(id: string, data: Partial<Omit<Testimonial, 'id' | 'createdAt'>>): Promise<void> {
+  const updates: Record<string, unknown> = { ...data };
+  if (data.status === 'approved' && data.approvedAt === undefined) {
+    updates.approvedAt = serverTimestamp();
+  }
+  await updateDoc(doc(db, TESTIMONIALS, id), updates);
+}
+
+export async function deleteTestimonial(id: string): Promise<void> {
+  await deleteDoc(doc(db, TESTIMONIALS, id));
 }

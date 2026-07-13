@@ -1,21 +1,15 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { ColumnDef } from '@tanstack/react-table';
 import AdminShell from '@/components/admin/AdminShell';
-import { getClients, createClient, updateClient, deleteClient, getJobs } from '@/lib/firestore';
-import type { Client, Job } from '@/types';
-import { HiPlus, HiPencil, HiTrash, HiX, HiUser, HiPhone, HiMail, HiLocationMarker, HiEye } from 'react-icons/hi';
-
-const emptyForm = {
-  name: '',
-  phone: '',
-  email: '',
-  address: '',
-  notes: '',
-};
-
-type ClientForm = typeof emptyForm;
+import { AdminDataTable } from '@/components/admin/AdminDataTable';
+import { getClients, updateClient, deleteClient } from '@/lib/firestore';
+import type { Client } from '@/types';
+import { HiPencil, HiTrash, HiPlus, HiX } from 'react-icons/hi';
+import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
+import { getCache, setCache, invalidateCache, CACHE_KEYS } from '@/lib/adminCache';
 
 export default function AdminClientsPage() {
   return (
@@ -26,248 +20,277 @@ export default function AdminClientsPage() {
 }
 
 function ClientsContent() {
-  const [clients, setClients] = useState<Client[]>([]);
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [clients, setClients] = useState<Client[]>(() => getCache<Client[]>(CACHE_KEYS.CLIENTS) ?? []);
+  const [loading, setLoading] = useState(() => !getCache(CACHE_KEYS.CLIENTS));
   const [formOpen, setFormOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<ClientForm>(emptyForm);
-  const [saving, setSaving] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    address: '',
+    notes: '',
+  });
+
+  const loadClients = async (force = false) => {
+    if (!force) {
+      const cached = getCache<Client[]>(CACHE_KEYS.CLIENTS);
+      if (cached) {
+        setClients(cached);
+        setLoading(false);
+        return;
+      }
+    }
     setLoading(true);
     try {
-      const [c, j] = await Promise.all([getClients(), getJobs()]);
-      setClients(c);
-      setJobs(j);
+      const data = await getClients();
+      const sorted = data.sort((a, b) => b.createdAt - a.createdAt);
+      setClients(sorted);
+      setCache(CACHE_KEYS.CLIENTS, sorted);
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  }, []);
+  };
 
   useEffect(() => {
-    load();
-  }, [load]);
+    loadClients();
+  }, []);
 
-  function jobsForClient(clientId: string) {
-    return jobs.filter((j) => j.clientId === clientId);
-  }
+  const columns = useMemo<ColumnDef<Client>[]>(
+    () => [
+      {
+        id: 'name',
+        accessorKey: 'name',
+        header: 'Client Name',
+        cell: ({ row }) => <span className='font-semibold text-admin-text-primary'>{row.original.name}</span>,
+      },
+      {
+        id: 'email',
+        accessorKey: 'email',
+        header: 'Email',
+        cell: ({ row }) => <span className='text-admin-text-secondary text-sm truncate max-w-50'>{row.original.email || '—'}</span>,
+      },
+      {
+        id: 'phone',
+        accessorKey: 'phone',
+        header: 'Phone',
+        cell: ({ row }) => <span className='text-admin-text-secondary'>{row.original.phone}</span>,
+      },
+      {
+        id: 'createdAt',
+        accessorKey: 'createdAt',
+        header: 'Added',
+        cell: ({ row }) => <span className='text-xs text-admin-text-muted'>{new Date(row.original.createdAt).toLocaleDateString()}</span>,
+      },
+      {
+        id: 'actions',
+        header: 'Actions',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <div className='flex items-center gap-2'>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                openEdit(row.original);
+              }}
+              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
+              title='Edit'
+            >
+              <HiPencil size={16} className='text-admin-text-muted hover:text-admin-accent-primary' />
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDelete(row.original.id);
+              }}
+              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
+              title='Delete'
+            >
+              <HiTrash size={16} className='text-admin-text-muted hover:text-admin-accent-danger' />
+            </button>
+          </div>
+        ),
+      },
+    ],
+    [],
+  );
 
-  function revenueForClient(clientId: string) {
-    return jobsForClient(clientId)
-      .filter((j) => j.status === 'paid' || j.status === 'invoiced')
-      .reduce((s, j) => s + j.totalAmountTTD, 0);
-  }
-
-  function openAdd() {
-    setForm(emptyForm);
+  const openNew = () => {
+    setForm({
+      name: '',
+      email: '',
+      phone: '',
+      address: '',
+      notes: '',
+    });
     setEditingId(null);
     setFormOpen(true);
-  }
+  };
 
-  function openEdit(c: Client) {
-    setForm({ name: c.name, phone: c.phone, email: c.email ?? '', address: c.address ?? '', notes: c.notes ?? '' });
-    setEditingId(c.id);
+  const openEdit = (client: Client) => {
+    setForm({
+      name: client.name,
+      email: client.email || '',
+      phone: client.phone,
+      address: client.address || '',
+      notes: client.notes || '',
+    });
+    setEditingId(client.id);
     setFormOpen(true);
-  }
+  };
 
-  async function handleSave() {
-    if (!form.name.trim() || !form.phone.trim()) return;
-    setSaving(true);
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
     try {
       const data = {
-        name: form.name.trim(),
-        phone: form.phone.trim(),
-        ...(form.email.trim() && { email: form.email.trim() }),
-        ...(form.address.trim() && { address: form.address.trim() }),
-        ...(form.notes.trim() && { notes: form.notes.trim() }),
+        name: form.name,
+        email: form.email || undefined,
+        phone: form.phone,
+        address: form.address || undefined,
+        notes: form.notes || undefined,
       };
+
       if (editingId) {
         await updateClient(editingId, data);
-      } else {
-        await createClient(data);
+        toast.success('Client updated successfully');
       }
-      setFormOpen(false);
-      await load();
+
+      invalidateCache(CACHE_KEYS.CLIENTS);
+      closeModal();
+      await loadClients(true);
     } catch (err) {
       console.error(err);
-    } finally {
-      setSaving(false);
+      toast.error('Failed to save client');
     }
-  }
+  };
 
-  async function handleDelete(id: string) {
+  const closeModal = () => {
+    setIsClosing(true);
+    setTimeout(() => {
+      setFormOpen(false);
+      setIsClosing(false);
+    }, 250);
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('Delete this client?')) return;
     try {
       await deleteClient(id);
-      setDeleteConfirm(null);
-      await load();
+      toast.success('Client deleted successfully');
+      invalidateCache(CACHE_KEYS.CLIENTS);
+      await loadClients(true);
     } catch (err) {
       console.error(err);
+      toast.error('Failed to delete client');
     }
-  }
-
-  const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE ?? '6.78');
+  };
 
   return (
-    <div className='p-6 space-y-6'>
-      {/* Header */}
+    <div className='space-y-6'>
       <div className='flex items-center justify-between'>
         <div>
-          <h2 className='text-lg font-semibold text-foreground'>All Clients</h2>
-          <p className='text-sm text-foreground-muted mt-0.5'>
-            {clients.length} client{clients.length !== 1 ? 's' : ''}
-          </p>
+          <h1 className='text-2xl font-bold text-admin-text-primary'>Clients</h1>
+          <p className='text-admin-text-secondary text-sm'>Manage all customer information and contacts.</p>
         </div>
-        <button onClick={openAdd} className='flex items-center gap-2 px-4 py-2 bg-gold text-black text-sm font-semibold rounded hover:bg-gold-light transition-colors'>
-          <HiPlus size={16} />
-          Add Client
+        <button
+          onClick={openNew}
+          className='flex items-center gap-2 px-4 py-2 bg-admin-accent-primary text-white text-xs font-semibold uppercase tracking-wider hover:bg-admin-accent-primary-hover transition-colors rounded-lg'
+        >
+          <HiPlus size={14} />
+          New Client
         </button>
       </div>
 
-      {/* Table */}
       {loading ? (
-        <div className='text-foreground-muted text-sm'>Loading…</div>
-      ) : clients.length === 0 ? (
-        <div className='text-foreground-muted text-sm'>No clients yet.</div>
+        <AdminTableSkeleton columns={5} />
       ) : (
-        <div className='overflow-x-auto rounded border border-border'>
-          <table className='w-full text-sm'>
-            <thead>
-              <tr className='border-b border-border bg-surface text-foreground-muted text-xs uppercase tracking-wider'>
-                <th className='text-left px-4 py-3'>Client</th>
-                <th className='text-left px-4 py-3'>Phone</th>
-                <th className='text-left px-4 py-3'>Email</th>
-                <th className='text-right px-4 py-3'>Jobs</th>
-                <th className='text-right px-4 py-3'>Revenue (TTD)</th>
-                <th className='text-right px-4 py-3'>Revenue (USD)</th>
-                <th className='px-4 py-3' />
-              </tr>
-            </thead>
-            <tbody>
-              {clients.map((c) => {
-                const clientJobs = jobsForClient(c.id);
-                const rev = revenueForClient(c.id);
-                return (
-                  <tr key={c.id} className='border-b border-border/50 hover:bg-surface/60 transition-colors'>
-                    <td className='px-4 py-3 font-medium text-foreground'>{c.name}</td>
-                    <td className='px-4 py-3 text-foreground-muted'>{c.phone}</td>
-                    <td className='px-4 py-3 text-foreground-muted'>{c.email ?? '—'}</td>
-                    <td className='px-4 py-3 text-right text-foreground-muted'>{clientJobs.length}</td>
-                    <td className='px-4 py-3 text-right text-foreground'>${rev.toLocaleString('en-TT', { minimumFractionDigits: 2 })}</td>
-                    <td className='px-4 py-3 text-right text-foreground-muted'>${(rev / TTD_USD).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
-                    <td className='px-4 py-3'>
-                      <div className='flex items-center justify-end gap-2'>
-                        <Link href={`/admin/clients/${c.id}`} className='p-1.5 text-foreground-muted hover:text-gold transition-colors' title='View client'>
-                          <HiEye size={16} />
-                        </Link>
-                        <button onClick={() => openEdit(c)} className='p-1.5 text-foreground-muted hover:text-gold transition-colors' title='Edit'>
-                          <HiPencil size={16} />
-                        </button>
-                        <button onClick={() => setDeleteConfirm(c.id)} className='p-1.5 text-foreground-muted hover:text-red-400 transition-colors' title='Delete'>
-                          <HiTrash size={16} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <AdminDataTable
+          columns={columns}
+          data={clients}
+          searchColumn='name'
+          searchPlaceholder='Search by name, email or phone…'
+          pageSize={15}
+          emptyState={
+            <div className='flex flex-col items-center gap-3'>
+              <p className='text-admin-text-muted text-sm'>No clients found.</p>
+              <button onClick={openNew} className='text-sm font-medium text-admin-accent-primary hover:text-admin-accent-primary-hover transition-colors'>
+                Add your first client →
+              </button>
+            </div>
+          }
+        />
       )}
 
-      {/* Add/Edit Modal */}
-      {formOpen && (
-        <div className='fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm'>
-          <div className='bg-surface border border-border rounded-lg w-full max-w-md mx-4 p-6 space-y-5'>
-            <div className='flex items-center justify-between'>
-              <h3 className='font-semibold text-foreground'>{editingId ? 'Edit Client' : 'Add Client'}</h3>
-              <button onClick={() => setFormOpen(false)} className='text-foreground-muted hover:text-foreground'>
-                <HiX size={20} />
-              </button>
+      {formOpen && <EditModal form={form} setForm={setForm} onSave={handleSave} onClose={closeModal} isClosing={isClosing} />}
+    </div>
+  );
+}
+
+function EditModal({ form, setForm, onSave, onClose, isClosing }: { form: any; setForm: (form: any) => void; onSave: (e: React.FormEvent) => void; onClose: () => void; isClosing: boolean }) {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    setForm({ ...form, [name]: value });
+  };
+
+  return (
+    <div className={`fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-admin-overlay-bg backdrop-blur-md p-4 ${isClosing ? 'animate-modal-backdrop-out' : ''}`}>
+      <div
+        className={`w-full max-w-2xl bg-admin-surface border border-admin-border-subtle rounded-xl shadow-lg max-h-[90vh] overflow-y-auto ${isClosing ? 'animate-modal-panel-out' : 'animate-modal-panel'}`}
+      >
+        <div className='flex items-center justify-between gap-3 px-6 py-5 border-b border-admin-border-subtle bg-admin-surface-2 sticky top-0'>
+          <div>
+            <h2 className='font-semibold text-admin-text-primary'>Client</h2>
+            <p className='text-xs text-admin-text-muted mt-0.5'>Manage client information</p>
+          </div>
+          <button onClick={onClose} className='p-1.5 hover:bg-admin-surface rounded-lg transition-colors'>
+            <HiX size={18} className='text-admin-text-secondary' />
+          </button>
+        </div>
+        <form onSubmit={onSave} className='px-6 py-6 space-y-4'>
+          <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
+            <div>
+              <label className='admin-label'>Name *</label>
+              <input type='text' name='name' value={form.name} onChange={handleChange} required className='admin-input' placeholder='Client name' />
             </div>
-
-            <div className='space-y-4'>
-              <div>
-                <label className='admin-label'>
-                  <HiUser size={13} className='inline mr-1' />
-                  Name <span className='text-red-400'>*</span>
-                </label>
-                <input className='admin-input' value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder='e.g. John Smith' />
-              </div>
-
-              <div>
-                <label className='admin-label'>
-                  <HiPhone size={13} className='inline mr-1' />
-                  Phone <span className='text-red-400'>*</span>
-                </label>
-                <input className='admin-input' value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder='e.g. +1-868-000-0000' />
-              </div>
-
-              <div>
-                <label className='admin-label'>
-                  <HiMail size={13} className='inline mr-1' />
-                  Email
-                </label>
-                <input type='email' className='admin-input' value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder='client@example.com' />
-              </div>
-
-              <div>
-                <label className='admin-label'>
-                  <HiLocationMarker size={13} className='inline mr-1' />
-                  Address
-                </label>
-                <input className='admin-input' value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} placeholder='Street, City' />
-              </div>
-
-              <div>
-                <label className='admin-label'>Notes</label>
-                <textarea className='admin-input resize-none' rows={3} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} placeholder='Internal notes…' />
-              </div>
+            <div>
+              <label className='admin-label'>Phone *</label>
+              <input type='tel' name='phone' value={form.phone} onChange={handleChange} required className='admin-input' placeholder='Phone number' />
             </div>
-
-            <div className='flex gap-3 pt-1'>
-              <button onClick={() => setFormOpen(false)} className='flex-1 py-2 border border-border text-foreground-muted rounded text-sm hover:border-foreground-muted transition-colors'>
-                Cancel
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={saving || !form.name.trim() || !form.phone.trim()}
-                className='flex-1 py-2 bg-gold text-black rounded text-sm font-semibold hover:bg-gold-light transition-colors disabled:opacity-50'
-              >
-                {saving ? 'Saving…' : editingId ? 'Save Changes' : 'Add Client'}
-              </button>
+            <div className='sm:col-span-2'>
+              <label className='admin-label'>Email</label>
+              <input type='email' name='email' value={form.email} onChange={handleChange} className='admin-input' placeholder='email@example.com' />
+            </div>
+            <div className='sm:col-span-2'>
+              <label className='admin-label'>Address</label>
+              <input type='text' name='address' value={form.address} onChange={handleChange} className='admin-input' placeholder='Street address' />
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Delete Confirm */}
-      {deleteConfirm && (
-        <div className='fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm'>
-          <div className='bg-surface border border-border rounded-lg w-full max-w-sm mx-4 p-6 space-y-4'>
-            <h3 className='font-semibold text-foreground'>Delete Client?</h3>
-            <p className='text-sm text-foreground-muted'>This only removes the client record. Their jobs will remain but will be unlinked.</p>
-            <div className='flex gap-3'>
-              <button onClick={() => setDeleteConfirm(null)} className='flex-1 py-2 border border-border text-foreground-muted rounded text-sm hover:border-foreground-muted transition-colors'>
-                Cancel
-              </button>
-              <button onClick={() => handleDelete(deleteConfirm)} className='flex-1 py-2 bg-red-600 text-white rounded text-sm font-semibold hover:bg-red-500 transition-colors'>
-                Delete
-              </button>
-            </div>
+          <div>
+            <label className='admin-label'>Notes</label>
+            <textarea name='notes' value={form.notes} onChange={handleChange} rows={3} className='admin-input resize-none' placeholder='Additional notes…' />
           </div>
-        </div>
-      )}
-
-      <style>{`
-        .admin-label { display:block; font-size:0.75rem; font-weight:500; color:var(--foreground-muted); margin-bottom:0.35rem; }
-        .admin-input { width:100%; background:var(--background); border:1px solid var(--border); color:var(--foreground); padding:0.5rem 0.75rem; border-radius:0.375rem; font-size:0.875rem; outline:none; }
-        .admin-input:focus { border-color:var(--gold); }
-      `}</style>
+          <div className='flex items-center justify-end gap-3 pt-4 border-t border-admin-border-subtle'>
+            <button type='button' onClick={onClose} className='px-4 py-2 text-sm font-medium text-admin-text-secondary hover:text-admin-text-primary transition-colors'>
+              Cancel
+            </button>
+            <button type='submit' className='px-6 py-2 text-sm font-semibold bg-admin-accent-primary text-white rounded-lg hover:bg-admin-accent-primary-hover transition-colors'>
+              Save Client
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

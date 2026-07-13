@@ -8,7 +8,7 @@
  */
 
 import { db } from '@/lib/firebase';
-import { collection, doc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { collection, doc, setDoc } from 'firebase/firestore';
 
 /**
  * Extract Cloudflare Image ID from a Cloudflare Images URL
@@ -40,6 +40,19 @@ export function extractCloudflareImageId(imageUrl: string): string | null {
  * - CLOUDFLARE_API_TOKEN (env var)
  */
 export async function deleteCloudflareImage(imageId: string): Promise<void> {
+  // Client-side calls cannot access server secrets; use internal API route.
+  if (typeof window !== 'undefined') {
+    const response = await fetch(`/api/upload?id=${encodeURIComponent(imageId)}`, {
+      method: 'DELETE',
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.text();
+      throw new Error(`Cloudflare delete via API failed (${response.status}): ${errorBody}`);
+    }
+    return;
+  }
+
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const apiToken = process.env.CLOUDFLARE_API_TOKEN;
 
@@ -71,6 +84,61 @@ export function getOrphanedImageUrls(oldImages: string[], newImages: string[]): 
 }
 
 /**
+ * Upload staged images (data URLs or files) to Cloudflare
+ * Staged images are new images that haven't been uploaded yet
+ * Returns array of committed Cloudflare URLs
+ *
+ * Mixed input: some may already be Cloudflare URLs (committed), others are data URLs or Files (staged)
+ */
+export async function uploadStagedImages(stagedImages: (string | File)[]): Promise<string[]> {
+  const results: string[] = [];
+  const accountHash = process.env.NEXT_PUBLIC_CLOUDFLARE_ACCOUNT_HASH ?? '';
+
+  for (const item of stagedImages) {
+    try {
+      // Skip if already a Cloudflare URL (committed image)
+      if (typeof item === 'string' && item.includes('imagedelivery.net')) {
+        results.push(item);
+        continue;
+      }
+
+      // If it's a data URL or file, upload it
+      let file: File;
+      if (typeof item === 'string') {
+        // Data URL - convert to File
+        const response = await fetch(item);
+        const blob = await response.blob();
+        file = new File([blob], 'image.jpg', { type: 'image/jpeg' });
+      } else {
+        // Already a File object
+        file = item;
+      }
+
+      // Get upload URL from API
+      const uploadRes = await fetch('/api/upload', { method: 'POST' });
+      if (!uploadRes.ok) throw new Error('Failed to get Cloudflare upload URL');
+      const { uploadURL, id } = (await uploadRes.json()) as { uploadURL: string; id: string };
+
+      // Upload file to Cloudflare
+      const form = new FormData();
+      form.append('file', file);
+      const cfRes = await fetch(uploadURL, { method: 'POST', body: form });
+      if (!cfRes.ok) throw new Error('Cloudflare upload failed');
+
+      // Build delivery URL
+      const deliveryUrl = `https://imagedelivery.net/${accountHash}/${id}/public`;
+      results.push(deliveryUrl);
+      console.log(`✅ Staged image uploaded to Cloudflare: ${id}`);
+    } catch (error) {
+      console.error('Error uploading staged image:', error);
+      throw error;
+    }
+  }
+
+  return results;
+}
+
+/**
  * Clean up orphaned images when product images are updated
  *
  * Async cleanup: errors are logged but don't block the product update
@@ -88,6 +156,12 @@ export async function cleanupOrphanedImages(productId: string, oldImages: string
   const failures: Array<{ imageUrl: string; imageId: string; error: string }> = [];
 
   for (const imageUrl of orphaned) {
+    // Skip non-Cloudflare URLs (e.g. external/Unsplash images)
+    if (!imageUrl.includes('imagedelivery.net')) {
+      console.log(`⏭️  Skipping non-Cloudflare URL: ${imageUrl}`);
+      continue;
+    }
+
     const imageId = extractCloudflareImageId(imageUrl);
 
     if (!imageId) {
@@ -130,6 +204,12 @@ export async function cleanupProductImages(productId: string, images: string[]):
   const failures: Array<{ imageUrl: string; imageId: string; error: string }> = [];
 
   for (const imageUrl of images) {
+    // Skip non-Cloudflare URLs (e.g. external/Unsplash images)
+    if (!imageUrl.includes('imagedelivery.net')) {
+      console.log(`⏭️  Skipping non-Cloudflare URL: ${imageUrl}`);
+      continue;
+    }
+
     const imageId = extractCloudflareImageId(imageUrl);
 
     if (!imageId) {
@@ -168,7 +248,7 @@ async function logImageCleanupFailures(productId: string, failures: Array<{ imag
     const failuresCol = collection(db, 'imagecleanupfailures');
     const failureDocRef = doc(failuresCol);
 
-    await updateDoc(failureDocRef, {
+    await setDoc(failureDocRef, {
       productId,
       failures,
       failedAt: new Date(),
@@ -177,8 +257,6 @@ async function logImageCleanupFailures(productId: string, failures: Array<{ imag
 
     console.log(`📋 Logged ${failures.length} cleanup failures to Firestore`);
   } catch (err) {
-    // If the doc doesn't exist yet, we'd need to use setDoc instead
-    // For now, just log—this is a secondary concern
     console.error('Could not log cleanup failures:', err);
   }
 }

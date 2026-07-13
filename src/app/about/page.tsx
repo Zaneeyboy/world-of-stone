@@ -1,8 +1,13 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
+import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import PageWrapper from '@/components/PageWrapper';
+import { FaInstagram } from 'react-icons/fa';
+import { SiTiktok } from 'react-icons/si';
+import { HiLocationMarker } from 'react-icons/hi';
 
 export const metadata: Metadata = {
   title: 'About Us',
@@ -16,6 +21,11 @@ const milestones = [
   { year: '2021', desc: 'Reached 500+ projects milestone across residential, hospitality, and commercial sectors.' },
   { year: '2025', desc: 'Launched online catalog and quote system for convenient island-wide supply and inquiry.' },
 ];
+
+const INSTAGRAM_URL = process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? '#';
+const TIKTOK_URL = process.env.NEXT_PUBLIC_TIKTOK_URL ?? '#';
+const MAPS_URL = process.env.NEXT_PUBLIC_MAPS_URL ?? 'https://maps.app.goo.gl/8q9uzZbqeAodc49x9';
+const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
 
 export default function AboutPage() {
   return (
@@ -58,13 +68,14 @@ export default function AboutPage() {
               </div>
 
               {/* Stats */}
-              <div className='grid grid-cols-3 gap-6 mt-10 pt-10 border-t border-border'>
+              <div className='grid grid-cols-2 md:grid-cols-4 gap-6 mt-10 pt-10 border-t border-border'>
                 {[
-                  { value: '500+', label: 'Projects' },
-                  { value: '20+', label: 'Years' },
-                  { value: '80+', label: 'Stone Varieties' },
+                  { value: '200+', label: 'Stone Varieties' },
+                  { value: '500+', label: 'Projects Completed' },
+                  { value: '20+', label: 'Years of Excellence' },
+                  { value: '100%', label: 'In-House Installation' },
                 ].map((stat) => (
-                  <div key={stat.label}>
+                  <div key={stat.label} className='col-span-1'>
                     <p className='font-display text-4xl font-semibold text-gold'>{stat.value}</p>
                     <p className='text-xs text-foreground-muted uppercase tracking-wider mt-1'>{stat.label}</p>
                   </div>
@@ -79,7 +90,7 @@ export default function AboutPage() {
                 {milestones.map((m, i) => (
                   <div key={m.year} className={`relative pb-8 ${i === milestones.length - 1 ? '' : ''}`}>
                     {/* Dot */}
-                    <div className='absolute -left-[25px] top-0 w-3 h-3 rounded-full bg-gold border-2 border-background' />
+                    <div className='absolute -left-6.25 top-0 w-3 h-3 rounded-full bg-gold border-2 border-background' />
                     <p className='text-xs font-semibold text-gold uppercase tracking-widest mb-1'>{m.year}</p>
                     <p className='text-sm text-foreground-muted leading-relaxed'>{m.desc}</p>
                   </div>
@@ -99,7 +110,10 @@ export default function AboutPage() {
                 </p>
                 <div className='space-y-2 text-sm text-foreground-muted'>
                   <p>
-                    <span className='text-foreground font-medium'>Location:</span> Trinidad & Tobago
+                    <span className='text-foreground font-medium'>Location:</span>{' '}
+                    <a href={MAPS_URL} target='_blank' rel='noopener noreferrer' className='hover:text-gold transition-colors'>
+                      106 Bejucal Road, Cunupia, Trinidad
+                    </a>
                   </p>
                   <p>
                     <span className='text-foreground font-medium'>Service Area:</span> Trinidad & Tobago
@@ -107,22 +121,78 @@ export default function AboutPage() {
                   <p>
                     <span className='text-foreground font-medium'>Hours:</span> Mon–Fri: 8am–5pm, Sat: 9am–1pm
                   </p>
+                  <p>
+                    <a href={MAPS_URL} target='_blank' rel='noopener noreferrer' className='inline-flex items-center gap-1.5 text-gold hover:text-gold-light transition-colors'>
+                      <HiLocationMarker size={16} />
+                      Open in Maps
+                    </a>
+                  </p>
                 </div>
               </div>
 
-              {/* Map */}
-              <div className='aspect-video border border-border overflow-hidden'>
-                <iframe
-                  src='https://maps.google.com/maps?q=10.5712466,-61.4061419&z=17&output=embed'
-                  width='100%'
-                  height='100%'
-                  style={{ border: 0 }}
-                  allowFullScreen
-                  loading='lazy'
-                  referrerPolicy='no-referrer-when-downgrade'
-                  title='World of Stone location'
+              {/* Location image */}
+              <div className='relative aspect-video border border-border overflow-hidden'>
+                <Image
+                  src='https://imagedelivery.net/ecdEo-DBm7G7aeUYmdFLBA/5c6edc12-e764-4174-df2d-2a5ce4f4ab00/w=1200'
+                  alt='World of Stone showroom and installation work'
+                  fill
+                  className='object-cover object-center'
+                  sizes='(max-width: 768px) 100vw, 50vw'
+                  quality={90}
                 />
+                <div className='absolute inset-0 bg-linear-to-t from-black/65 via-black/25 to-transparent' />
+                <div className='absolute bottom-0 left-0 right-0 p-4'>
+                  <p className='text-white text-xs tracking-widest uppercase font-semibold'>Visit Our Showroom</p>
+                </div>
               </div>
+            </div>
+          </div>
+
+          {/* Social links */}
+          <div className='mt-20 pt-16 border-t border-border'>
+            <div className='max-w-3xl'>
+              <h2 className='font-display text-3xl font-semibold mb-4'>Connect With Us</h2>
+              <p className='text-foreground-muted text-sm leading-relaxed mb-8'>Follow us and reach us quickly through the channels below.</p>
+            </div>
+
+            <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
+              <a href={POCKETCARD_URL} target='_blank' rel='noopener noreferrer' className='flex items-center gap-3 border border-border bg-surface p-4 hover:border-gold transition-colors'>
+                <div className='w-10 h-10 rounded-full border border-border flex items-center justify-center text-xs font-bold tracking-tight text-gold'>PC</div>
+                <div>
+                  <p className='text-sm font-semibold'>PocketCard</p>
+                  <p className='text-xs text-foreground-muted'>Connect with World of Stone</p>
+                </div>
+              </a>
+
+              <a href={MAPS_URL} target='_blank' rel='noopener noreferrer' className='flex items-center gap-3 border border-border bg-surface p-4 hover:border-gold transition-colors'>
+                <div className='w-10 h-10 rounded-full border border-border flex items-center justify-center text-foreground-muted'>
+                  <HiLocationMarker size={18} />
+                </div>
+                <div>
+                  <p className='text-sm font-semibold'>Maps</p>
+                  <p className='text-xs text-foreground-muted'>106 Bejucal Road, Cunupia</p>
+                </div>
+              </a>
+
+              <a href={INSTAGRAM_URL} target='_blank' rel='noopener noreferrer' className='flex items-center gap-3 border border-border bg-surface p-4 hover:border-gold transition-colors'>
+                <div className='w-10 h-10 rounded-full border border-border flex items-center justify-center text-foreground-muted'>
+                  <FaInstagram size={17} />
+                </div>
+                <div>
+                  <p className='text-sm font-semibold'>Instagram</p>
+                  <p className='text-xs text-foreground-muted'>Daily project highlights</p>
+                </div>
+              </a>
+
+              <a href={TIKTOK_URL} target='_blank' rel='noopener noreferrer' className='flex items-center gap-3 border border-border bg-surface p-4 hover:border-gold transition-colors'>
+                <div className='w-10 h-10 rounded-full border border-border flex items-center justify-center text-foreground-muted'>
+                  <SiTiktok size={16} />
+                </div>
+                <div>
+                  <p className='text-sm font-semibold'>TikTok</p>
+                  <p className='text-xs text-foreground-muted'>Behind-the-scenes installs</p>
+                </div>
+              </a>
             </div>
           </div>
         </div>

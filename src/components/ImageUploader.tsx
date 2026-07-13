@@ -20,6 +20,8 @@ interface ImageUploaderProps {
   onChange: (urls: string[]) => void;
   maxImages?: number;
   label?: string;
+  showUploadedImages?: boolean;
+  stagingMode?: boolean; // If true, use data URLs instead of uploading to Cloudflare
 }
 
 interface UploadingItem {
@@ -28,7 +30,7 @@ interface UploadingItem {
   progress: 'uploading' | 'done' | 'error';
 }
 
-export default function ImageUploader({ value, onChange, maxImages = 8, label = 'Images' }: ImageUploaderProps) {
+export default function ImageUploader({ value, onChange, maxImages = 8, label = 'Images', showUploadedImages = true, stagingMode = false }: ImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const replacingSlotRef = useRef<number | null>(null);
@@ -58,15 +60,36 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
     }));
     setUploading((prev) => [...prev, ...items]);
     const results: string[] = [];
-    for (let i = 0; i < items.length; i++) {
-      try {
-        const url = await uploadFile(items[i].file);
-        results.push(url);
-        setUploading((prev) => prev.map((u) => (u === items[i] ? { ...u, progress: 'done' as const } : u)));
-      } catch {
-        setUploading((prev) => prev.map((u) => (u === items[i] ? { ...u, progress: 'error' as const } : u)));
+
+    if (stagingMode) {
+      // In staging mode, use data URLs instead of uploading to Cloudflare
+      for (const item of items) {
+        try {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result as string);
+            reader.onerror = reject;
+            reader.readAsDataURL(item.file);
+          });
+          results.push(dataUrl);
+          setUploading((prev) => prev.map((u) => (u === item ? { ...u, progress: 'done' as const } : u)));
+        } catch {
+          setUploading((prev) => prev.map((u) => (u === item ? { ...u, progress: 'error' as const } : u)));
+        }
+      }
+    } else {
+      // Normal mode: upload to Cloudflare immediately
+      for (let i = 0; i < items.length; i++) {
+        try {
+          const url = await uploadFile(items[i].file);
+          results.push(url);
+          setUploading((prev) => prev.map((u) => (u === items[i] ? { ...u, progress: 'done' as const } : u)));
+        } catch {
+          setUploading((prev) => prev.map((u) => (u === items[i] ? { ...u, progress: 'error' as const } : u)));
+        }
       }
     }
+
     onChange([...value, ...results]);
     setTimeout(() => {
       items.forEach((u) => URL.revokeObjectURL(u.preview));
@@ -105,11 +128,26 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
     e.target.value = '';
     setReplacingIdx(slotIdx);
     try {
-      const newUrl = await uploadFile(file);
+      let newUrl: string;
+      if (stagingMode) {
+        // In staging mode, convert to data URL
+        newUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      } else {
+        // Normal mode: upload to Cloudflare
+        newUrl = await uploadFile(file);
+      }
       const next = [...value];
       next[slotIdx] = newUrl;
       onChange(next);
-      if (oldId) fetch(`/api/upload?id=${encodeURIComponent(oldId)}`, { method: 'DELETE' });
+      // Only delete from Cloudflare if not in staging mode and if old URL was from Cloudflare
+      if (!stagingMode && oldId) {
+        fetch(`/api/upload?id=${encodeURIComponent(oldId)}`, { method: 'DELETE' });
+      }
     } finally {
       setReplacingIdx(null);
       replacingSlotRef.current = null;
@@ -123,7 +161,7 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
       {label && <p className='admin-label'>{label}</p>}
 
       {/* ── Uploaded images ── */}
-      {value.length > 0 && (
+      {showUploadedImages && value.length > 0 && (
         <div className={`grid gap-3 ${value.length === 1 ? 'grid-cols-1 max-w-xs' : 'grid-cols-2 sm:grid-cols-3'}`}>
           {value.map((url, idx) => (
             <div

@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
-import { getAuth } from 'firebase/auth';
+import { browserLocalPersistence, getAuth, inMemoryPersistence, initializeAuth } from 'firebase/auth';
 import { getStorage } from 'firebase/storage';
 
 const firebaseConfig = {
@@ -20,7 +20,20 @@ export const storage = getStorage(app);
 // Guard auth initialization — getAuth() throws at module-eval time when the
 // API key is absent (e.g. Vercel build without env vars). Auth is only used
 // in client-side admin pages where NEXT_PUBLIC_* vars are always present.
+let authInstance: ReturnType<typeof getAuth> | null = null;
+
+if (process.env.NEXT_PUBLIC_FIREBASE_API_KEY && typeof window !== 'undefined') {
+  try {
+    // Initialize with local persistence first, with in-memory fallback when storage is blocked.
+    authInstance = initializeAuth(app, {
+      persistence: [browserLocalPersistence, inMemoryPersistence],
+    });
+  } catch {
+    authInstance = getAuth(app);
+  }
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const auth: ReturnType<typeof getAuth> = process.env.NEXT_PUBLIC_FIREBASE_API_KEY ? getAuth(app) : (null as any);
+export const auth: ReturnType<typeof getAuth> = (authInstance as any) ?? (null as any);
 
 export default app;

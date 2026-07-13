@@ -1,54 +1,63 @@
+'use client';
+
 import Link from 'next/link';
 import { FaWhatsapp } from 'react-icons/fa';
-import { HiArrowRight } from 'react-icons/hi';
+import { HiPhone } from 'react-icons/hi';
+import { motion } from 'framer-motion';
 
 const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '27000000000';
-const waMessage = encodeURIComponent('Hi, I would like to request a consultation for a stone project.');
+const DIRECT_PHONE_NUMBER = process.env.NEXT_PUBLIC_DIRECT_PHONE_NUMBER ?? WHATSAPP_NUMBER;
 
 export default function ContactBanner() {
   return (
-    <section className='relative bg-surface py-28 lg:py-36 overflow-hidden'>
-      {/* Warm gold radial glow */}
+    <section className='relative py-32 md:py-48 px-6 lg:px-8 bg-linear-to-b from-surface-2 to-surface overflow-hidden'>
+      {/* Subtle background accent */}
       <div className='absolute inset-0 flex items-center justify-center pointer-events-none'>
-        <div className='w-[700px] h-[400px] bg-gold opacity-[0.06] rounded-full blur-3xl' />
+        <div className='w-200 h-100 bg-gold/5 rounded-full blur-3xl' />
       </div>
 
-      {/* Top & bottom gold hairlines */}
-      <div className='absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-gold/40 to-transparent' />
-      <div className='absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-gold/40 to-transparent' />
+      <div className='relative max-w-4xl mx-auto text-center'>
+        <motion.div initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }} viewport={{ once: true }}>
+          <div className='inline-flex items-center gap-3 mb-8'>
+            <div className='w-2 h-2 rounded-full bg-gold' />
+            <span className='text-xs font-semibold tracking-widest uppercase text-stone'>Let's Talk</span>
+          </div>
 
-      <div className='relative max-w-4xl mx-auto px-6 lg:px-8 text-center'>
-        <div className='flex items-center gap-3 justify-center mb-6'>
-          <div className='h-px w-8 bg-gold' />
-          <span className='text-[11px] font-semibold tracking-[0.28em] uppercase text-gold'>Start Your Project</span>
-          <div className='h-px w-8 bg-gold' />
-        </div>
+          <h2 className='text-4xl md:text-5xl lg:text-6xl font-light text-foreground leading-[1.15] mb-6'>Ready to Elevate Your Space?</h2>
 
-        <h2 className='font-display text-4xl md:text-5xl lg:text-6xl font-light text-foreground leading-[1.08] mb-5'>
-          Ready to Transform
-          <br />
-          Your Space?
-        </h2>
+          <p className='text-lg text-foreground-muted max-w-2xl mx-auto leading-relaxed mb-12'>
+            From consultation to installation, our team is here to bring your vision to life. Contact us today for a personalized quote and expert guidance.
+          </p>
+        </motion.div>
 
-        <p className='text-foreground-muted text-[0.95rem] max-w-lg mx-auto leading-[1.8] mb-12'>
-          From material selection to professional installation — speak with our team today for a consultation and quote tailored to your project.
-        </p>
-
-        <div className='flex flex-col sm:flex-row items-center justify-center gap-4'>
-          <Link href='/contact' className='flex items-center gap-3 px-8 py-4 bg-gold hover:bg-gold-light text-black font-semibold transition-colors duration-200 text-sm tracking-[0.12em] uppercase'>
-            <span>Request Consultation</span>
-            <HiArrowRight size={15} />
-          </Link>
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, delay: 0.2 }}
+          viewport={{ once: true }}
+          className='flex flex-col sm:flex-row items-center justify-center gap-4'
+        >
           <a
-            href={`https://wa.me/${WHATSAPP_NUMBER}?text=${waMessage}`}
-            target='_blank'
-            rel='noopener noreferrer'
-            className='flex items-center gap-3 px-8 py-4 border border-border hover:border-gold/60 text-foreground-muted hover:text-foreground font-medium transition-all duration-200 text-sm tracking-[0.12em] uppercase'
+            href={`tel:${DIRECT_PHONE_NUMBER.replace(/\D/g, '')}`}
+            className='inline-flex items-center gap-2 px-10 py-4 bg-[#c7691f] hover:bg-[#b95f1d] text-white font-semibold rounded-lg transition-all duration-300 shadow-md hover:shadow-lg'
           >
-            <FaWhatsapp size={18} />
-            <span>Chat on WhatsApp</span>
+            <HiPhone size={20} />
+            Call Now
           </a>
-        </div>
+          <div className='relative'>
+            <motion.a
+              href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent('Hi, I would like to request a consultation for a stone project.')}`}
+              target='_blank'
+              rel='noopener noreferrer'
+              className='relative inline-flex items-center gap-2 px-10 py-4 bg-[#25D366] hover:bg-[#22c35e] text-white font-semibold rounded-lg transition-colors duration-300'
+              animate={{ scale: [1, 1.015, 1] }}
+              transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
+            >
+              <FaWhatsapp size={20} />
+              Chat with Us
+            </motion.a>
+          </div>
+        </motion.div>
       </div>
     </section>
   );

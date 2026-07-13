@@ -1,103 +1,132 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { ColumnDef } from '@tanstack/react-table';
+import { pdf } from '@react-pdf/renderer';
 import AdminShell from '@/components/admin/AdminShell';
-import { getJobs, createJob, updateJob, deleteJob, generateInvoice, getClients } from '@/lib/firestore';
-import type { Job, JobLineItem, JobStatus, ServiceType, Client } from '@/types';
-import { HiPlus, HiX, HiPencil, HiTrash, HiClipboardCopy, HiDownload, HiCheck, HiDocumentText, HiCurrencyDollar } from 'react-icons/hi';
+import { AdminDataTable } from '@/components/admin/AdminDataTable';
+import { getJobs, createJob, updateJob, deleteJob, getNextJobNumber, getClients } from '@/lib/firestore';
+import { QuotePDF } from '@/lib/quotePdf';
+import { DEFAULT_QUOTE_PAYMENT_TERM } from '@/lib/quoteTerms';
+import type { Job, JobStatus, JobLineItem, ServiceType, Client } from '@/types';
+import { HiPencil, HiTrash, HiPlus, HiX, HiDownload, HiChevronDown, HiSearch, HiChevronUp } from 'react-icons/hi';
+import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
+import { getCache, setCache, CACHE_KEYS } from '@/lib/adminCache';
 
-const STATUS_LABELS: Record<JobStatus, string> = {
-  quote: 'Quote',
-  accepted: 'Accepted',
-  in_progress: 'In Progress',
-  completed: 'Completed',
-  invoiced: 'Invoiced',
-  paid: 'Paid',
-  cancelled: 'Cancelled',
-};
+// ─── Constants ────────────────────────────────────────────────────────────────
 
-const STATUS_COLORS: Record<JobStatus, string> = {
-  quote: 'text-blue-400 border-blue-800',
-  accepted: 'text-teal-400 border-teal-800',
-  in_progress: 'text-amber-400 border-amber-800',
-  completed: 'text-emerald-400 border-emerald-800',
-  invoiced: 'text-purple-400 border-purple-800',
-  paid: 'text-green-400 border-green-800',
-  cancelled: 'text-red-400 border-red-900',
-};
+const JOB_STATUSES: Array<{ value: JobStatus; label: string }> = [
+  { value: 'quote', label: 'Quote' },
+  { value: 'accepted', label: 'Accepted' },
+  { value: 'in_progress', label: 'In Progress' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'invoiced', label: 'Invoiced' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
 
-const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
-  kitchen_top: 'Kitchen Top',
-  backsplash: 'Backsplash',
-  waterfall_edge: 'Waterfall Edge',
-  vanity: 'Vanity',
-  staircase: 'Staircase',
-  wall_cladding: 'Wall Cladding',
-  pool_edge: 'Pool Edge',
-  fountain: 'Fountain',
-  flooring: 'Flooring',
-  other: 'Other',
-};
+const SERVICE_TYPES: Array<{ value: ServiceType; label: string }> = [
+  { value: 'kitchen_top', label: 'Kitchen Top' },
+  { value: 'backsplash', label: 'Backsplash' },
+  { value: 'waterfall_edge', label: 'Waterfall Edge' },
+  { value: 'vanity', label: 'Vanity' },
+  { value: 'staircase', label: 'Staircase' },
+  { value: 'wall_cladding', label: 'Wall Cladding' },
+  { value: 'pool_edge', label: 'Pool Edge' },
+  { value: 'fountain', label: 'Fountain' },
+  { value: 'flooring', label: 'Flooring' },
+  { value: 'other', label: 'Other' },
+];
 
-const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE) || 6.78;
+type PricingMode = 'sqft' | 'sheet' | 'unit' | 'none';
 
-function generateJobNumber(): string {
-  const year = new Date().getFullYear();
-  const suffix = Date.now().toString().slice(-4);
-  return `WOS-${year}-${suffix}`;
+interface LineItemForm {
+  _key: string;
+  description: string;
+  serviceType: ServiceType;
+  materialName: string;
+  pricingMode: PricingMode;
+  sqft: string;
+  pricePerSqFt: string;
+  sheets: string;
+  pricePerSheet: string;
+  quantity: string;
+  unitPrice: string;
+  notes: string;
 }
 
-function generateToken(): string {
-  return crypto.randomUUID();
-}
-
-function calcLineTotal(item: Partial<JobLineItem>): number {
-  if (item.sqft && item.pricePerSqFt) return item.sqft * item.pricePerSqFt;
-  if (item.sheets && item.pricePerSheet) return item.sheets * item.pricePerSheet;
-  if (item.quantity && item.unitPrice) return item.quantity * item.unitPrice;
-  return 0;
-}
-
-const emptyLine = (): JobLineItem => ({
-  id: crypto.randomUUID(),
-  description: '',
-  serviceType: 'kitchen_top',
-  materialName: '',
-  sqft: undefined,
-  pricePerSqFt: undefined,
-  sheets: undefined,
-  pricePerSheet: undefined,
-  quantity: undefined,
-  unitPrice: undefined,
-  lineTotal: 0,
-  notes: '',
-});
-
-type JobForm = {
-  jobNumber: string;
+interface JobForm {
+  clientSearchQuery: string;
   clientId: string;
   clientName: string;
   clientPhone: string;
   clientEmail: string;
   clientAddress: string;
+  saveAsClient: boolean;
   title: string;
   status: JobStatus;
   notes: string;
-  lineItems: JobLineItem[];
-};
+  vatPercent: string;
+  paymentTerms: 'fifty_down_completion' | 'on_completion';
+  manualTotal: string;
+  useManualTotal: boolean;
+  lineItems: LineItemForm[];
+}
 
-const emptyJobForm = (): JobForm => ({
-  jobNumber: generateJobNumber(),
+function newLineItem(): LineItemForm {
+  return {
+    _key: `${Date.now()}-${Math.random()}`,
+    description: '',
+    serviceType: 'other',
+    materialName: '',
+    pricingMode: 'sqft',
+    sqft: '',
+    pricePerSqFt: '',
+    sheets: '',
+    pricePerSheet: '',
+    quantity: '1',
+    unitPrice: '',
+    notes: '',
+  };
+}
+
+function calcLineTotal(item: LineItemForm): number {
+  if (item.pricingMode === 'sqft') {
+    return (parseFloat(item.sqft) || 0) * (parseFloat(item.pricePerSqFt) || 0);
+  }
+  if (item.pricingMode === 'sheet') {
+    return (parseFloat(item.sheets) || 0) * (parseFloat(item.pricePerSheet) || 0);
+  }
+  if (item.pricingMode === 'unit') {
+    return (parseFloat(item.quantity) || 0) * (parseFloat(item.unitPrice) || 0);
+  }
+  return 0;
+}
+
+function fmtTTD(n: number) {
+  return 'TTD ' + n.toLocaleString('en-TT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+const EMPTY_FORM: JobForm = {
+  clientSearchQuery: '',
   clientId: '',
   clientName: '',
   clientPhone: '',
   clientEmail: '',
   clientAddress: '',
+  saveAsClient: false,
   title: '',
   status: 'quote',
   notes: '',
-  lineItems: [emptyLine()],
-});
+  vatPercent: '0',
+  paymentTerms: DEFAULT_QUOTE_PAYMENT_TERM,
+  manualTotal: '',
+  useManualTotal: false,
+  lineItems: [],
+};
+
+// ─── Page shell ──────────────────────────────────────────────────────────────
 
 export default function AdminJobsPage() {
   return (
@@ -107,560 +136,866 @@ export default function AdminJobsPage() {
   );
 }
 
+// ─── Main content ─────────────────────────────────────────────────────────────
+
 function JobsContent() {
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [clients, setClients] = useState<Client[]>([]);
-  const [clientSuggestions, setClientSuggestions] = useState<Client[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [jobs, setJobs] = useState<Job[]>(() => getCache<Job[]>(CACHE_KEYS.JOBS) ?? []);
+  const [clients, setClients] = useState<Client[]>(() => getCache<Client[]>(CACHE_KEYS.CLIENTS) ?? []);
+  const [loading, setLoading] = useState(() => !getCache(CACHE_KEYS.JOBS));
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<JobForm>(emptyJobForm());
-  const [saving, setSaving] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
-  const [invoiceModal, setInvoiceModal] = useState<string | null>(null); // jobId
-  const [invoiceTerms, setInvoiceTerms] = useState<7 | 14 | 30>(14);
-  const [invoiceVat, setInvoiceVat] = useState<number>(0);
-  const [invoicing, setInvoicing] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<JobStatus | ''>('');
+  const [form, setForm] = useState<JobForm>({ ...EMPTY_FORM, lineItems: [newLineItem()] });
 
-  const loadJobs = useCallback(async () => {
+  const loadData = async (force = false) => {
+    if (!force) {
+      const cachedJobs = getCache<Job[]>(CACHE_KEYS.JOBS);
+      const cachedClients = getCache<Client[]>(CACHE_KEYS.CLIENTS);
+      if (cachedJobs && cachedClients) {
+        setJobs(cachedJobs);
+        setClients(cachedClients);
+        setLoading(false);
+        return;
+      }
+    }
     setLoading(true);
     try {
-      const [data, clientData] = await Promise.all([getJobs(), getClients()]);
-      setJobs(data);
-      setClients(clientData);
+      const [jobsData, clientsData] = await Promise.all([getJobs(), getClients()]);
+      const sorted = jobsData.sort((a, b) => b.createdAt - a.createdAt);
+      setJobs(sorted);
+      setClients(clientsData);
+      setCache(CACHE_KEYS.JOBS, sorted);
+      setCache(CACHE_KEYS.CLIENTS, clientsData);
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  }, []);
+  };
 
   useEffect(() => {
-    loadJobs();
-  }, [loadJobs]);
+    loadData();
+  }, []);
+
+  const filteredJobs = useMemo(() => {
+    if (!filterStatus) return jobs;
+    return jobs.filter((j) => j.status === filterStatus);
+  }, [jobs, filterStatus]);
+
+  const stats = useMemo(
+    () => ({
+      total: jobs.length,
+      quotes: jobs.filter((j) => j.status === 'quote').length,
+      pipelineTTD: jobs.filter((j) => ['quote', 'accepted', 'in_progress'].includes(j.status)).reduce((s, j) => s + j.totalAmountTTD, 0),
+      revenueTTD: jobs.filter((j) => ['completed', 'invoiced', 'paid'].includes(j.status)).reduce((s, j) => s + j.totalAmountTTD, 0),
+    }),
+    [jobs],
+  );
+
+  const columns = useMemo<ColumnDef<Job>[]>(
+    () => [
+      {
+        id: 'jobNumber',
+        accessorKey: 'jobNumber',
+        header: 'Job #',
+        cell: ({ row }) => <span className='font-mono font-semibold text-admin-text-primary'>{row.original.jobNumber}</span>,
+      },
+      {
+        id: 'clientName',
+        accessorKey: 'clientName',
+        header: 'Client',
+        cell: ({ row }) => (
+          <div>
+            <p className='font-semibold text-admin-text-primary'>{row.original.clientName}</p>
+            {row.original.clientPhone && <p className='text-xs text-admin-text-muted'>{row.original.clientPhone}</p>}
+            {row.original.clientEmail && <p className='text-xs text-admin-text-muted'>{row.original.clientEmail}</p>}
+          </div>
+        ),
+      },
+      {
+        id: 'title',
+        accessorKey: 'title',
+        header: 'Title',
+        cell: ({ row }) => <span className='text-sm text-admin-text-secondary line-clamp-1 max-w-45'>{row.original.title}</span>,
+      },
+      {
+        id: 'status',
+        accessorKey: 'status',
+        header: 'Status',
+        cell: ({ row }) => (
+          <div className='relative w-max'>
+            <select
+              className='admin-input text-xs appearance-none pr-7 cursor-pointer'
+              value={row.original.status}
+              onChange={(e) => handleStatusChange(row.original, e.target.value as JobStatus)}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {JOB_STATUSES.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <div className='pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-admin-text-secondary'>
+              <HiChevronDown size={11} />
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'totalAmountTTD',
+        accessorKey: 'totalAmountTTD',
+        header: 'Total',
+        cell: ({ row }) => <span className='font-medium text-admin-text-primary'>{fmtTTD(row.original.totalAmountTTD)}</span>,
+      },
+      {
+        id: 'lineItemCount',
+        header: 'Items',
+        cell: ({ row }) => (
+          <span className='text-xs text-admin-text-muted bg-admin-surface-2 px-2 py-1 rounded-full'>
+            {row.original.lineItems.length} {row.original.lineItems.length === 1 ? 'item' : 'items'}
+          </span>
+        ),
+      },
+      {
+        id: 'createdAt',
+        accessorKey: 'createdAt',
+        header: 'Created',
+        cell: ({ row }) => <span className='text-xs text-admin-text-muted'>{new Date(row.original.createdAt).toLocaleDateString()}</span>,
+      },
+      {
+        id: 'actions',
+        header: 'Actions',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <div className='flex items-center gap-1.5'>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                openEdit(row.original);
+              }}
+              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
+              title='Edit'
+            >
+              <HiPencil size={15} className='text-admin-text-muted hover:text-admin-accent-primary' />
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDownloadPDF(row.original);
+              }}
+              className='inline-flex items-center gap-1.5 px-2 py-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors text-xs text-admin-text-secondary hover:text-admin-accent-primary'
+              title='Download PDF'
+            >
+              <HiDownload size={15} className='text-admin-text-muted hover:text-admin-accent-primary' />
+              Quote PDF
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDeleteJob(row.original.id);
+              }}
+              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
+              title='Delete'
+            >
+              <HiTrash size={15} className='text-admin-text-muted hover:text-admin-accent-danger' />
+            </button>
+          </div>
+        ),
+      },
+    ],
+    [],
+  ); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openNew = () => {
-    setForm(emptyJobForm());
+    setForm({ ...EMPTY_FORM, lineItems: [newLineItem()] });
+    setEditingId(null);
+    setFormOpen(true);
+  };
+
+  const openNewQuote = () => {
+    setForm({
+      ...EMPTY_FORM,
+      status: 'quote',
+      title: 'New Quote',
+      lineItems: [newLineItem()],
+    });
     setEditingId(null);
     setFormOpen(true);
   };
 
   const openEdit = (job: Job) => {
+    const lineItemForms: LineItemForm[] = job.lineItems.map((li) => {
+      let pricingMode: PricingMode = 'none';
+      if (li.sqft !== undefined) pricingMode = 'sqft';
+      else if (li.sheets !== undefined) pricingMode = 'sheet';
+      else if (li.quantity !== undefined) pricingMode = 'unit';
+      return {
+        _key: li.id,
+        description: li.description,
+        serviceType: li.serviceType,
+        materialName: li.materialName || '',
+        pricingMode,
+        sqft: li.sqft?.toString() || '',
+        pricePerSqFt: li.pricePerSqFt?.toString() || '',
+        sheets: li.sheets?.toString() || '',
+        pricePerSheet: li.pricePerSheet?.toString() || '',
+        quantity: li.quantity?.toString() || '1',
+        unitPrice: li.unitPrice?.toString() || '',
+        notes: li.notes || '',
+      };
+    });
+
     setForm({
-      jobNumber: job.jobNumber,
-      clientId: job.clientId ?? '',
+      clientSearchQuery: job.clientName,
+      clientId: job.clientId || '',
       clientName: job.clientName,
       clientPhone: job.clientPhone,
-      clientEmail: job.clientEmail ?? '',
-      clientAddress: job.clientAddress ?? '',
+      clientEmail: job.clientEmail || '',
+      clientAddress: job.clientAddress || '',
+      saveAsClient: false,
       title: job.title,
       status: job.status,
-      notes: job.notes ?? '',
-      lineItems: job.lineItems.length > 0 ? job.lineItems : [emptyLine()],
+      notes: job.notes || '',
+      vatPercent: job.vatPercent?.toString() || '0',
+      paymentTerms: (job.paymentTerms as 'fifty_down_completion' | 'on_completion') || 'fifty_down_completion',
+      manualTotal: job.totalAmountTTD.toString(),
+      useManualTotal: job.lineItems.every((li) => li.lineTotal === 0),
+      lineItems: lineItemForms.length > 0 ? lineItemForms : [newLineItem()],
     });
     setEditingId(job.id);
     setFormOpen(true);
   };
 
-  const handleFieldChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleLineChange = (index: number, field: string, value: string) => {
-    setForm((prev) => {
-      const items = prev.lineItems.map((item, i) => {
-        if (i !== index) return item;
-        const updated = {
-          ...item,
-          [field]:
-            value === '' ? undefined : isNaN(Number(value)) ? value : field === 'description' || field === 'serviceType' || field === 'materialName' || field === 'notes' ? value : Number(value),
-        };
-        return { ...updated, lineTotal: calcLineTotal(updated) };
-      });
-      return { ...prev, lineItems: items };
-    });
-  };
-
-  const addLine = () => setForm((prev) => ({ ...prev, lineItems: [...prev.lineItems, emptyLine()] }));
-
-  const removeLine = (index: number) =>
-    setForm((prev) => ({
-      ...prev,
-      lineItems: prev.lineItems.filter((_, i) => i !== index),
-    }));
-
-  const totalTTD = form.lineItems.reduce((sum, item) => sum + (item.lineTotal || 0), 0);
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
+  const handleStatusChange = async (job: Job, status: JobStatus) => {
     try {
-      const payload: Omit<Job, 'id' | 'createdAt' | 'updatedAt'> = {
-        jobNumber: form.jobNumber,
-        clientId: form.clientId || undefined,
-        clientName: form.clientName,
-        clientPhone: form.clientPhone,
-        clientEmail: form.clientEmail || undefined,
-        clientAddress: form.clientAddress || undefined,
-        title: form.title,
-        status: form.status,
-        lineItems: form.lineItems,
-        notes: form.notes || undefined,
-        totalAmountTTD: totalTTD,
-        totalAmountUSD: parseFloat((totalTTD / TTD_USD).toFixed(2)),
-        accessToken: editingId ? (jobs.find((j) => j.id === editingId)?.accessToken ?? generateToken()) : generateToken(),
+      await updateJob(job.id, { status });
+      setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, status } : j)));
+      toast.success('Status updated');
+    } catch {
+      toast.error('Failed to update status');
+    }
+  };
+
+  const handleDeleteJob = async (id: string) => {
+    if (!confirm('Delete this job? This cannot be undone.')) return;
+    try {
+      await deleteJob(id);
+      toast.success('Job deleted');
+      await loadData(true);
+    } catch {
+      toast.error('Failed to delete job');
+    }
+  };
+
+  const handleDownloadPDF = async (job: Job) => {
+    try {
+      const blob = await pdf(<QuotePDF job={job} />).toBlob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${job.jobNumber}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success('Quote PDF downloaded');
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to generate PDF');
+    }
+  };
+
+  const handleSave = async (jobForm: JobForm) => {
+    // Build typed line items
+    const lineItems: JobLineItem[] = jobForm.lineItems.map((li, i) => {
+      const lineTotal = calcLineTotal(li);
+      const item: JobLineItem = {
+        id: li._key || `item-${i}`,
+        description: li.description,
+        serviceType: li.serviceType,
+        lineTotal,
       };
-
-      if (editingId) {
-        await updateJob(editingId, payload);
-      } else {
-        await createJob(payload);
+      if (li.materialName) item.materialName = li.materialName;
+      if (li.notes) item.notes = li.notes;
+      if (li.pricingMode === 'sqft') {
+        item.sqft = parseFloat(li.sqft) || 0;
+        item.pricePerSqFt = parseFloat(li.pricePerSqFt) || 0;
+      } else if (li.pricingMode === 'sheet') {
+        item.sheets = parseFloat(li.sheets) || 0;
+        item.pricePerSheet = parseFloat(li.pricePerSheet) || 0;
+      } else if (li.pricingMode === 'unit') {
+        item.quantity = parseFloat(li.quantity) || 1;
+        item.unitPrice = parseFloat(li.unitPrice) || 0;
       }
+      return item;
+    });
 
-      setFormOpen(false);
-      await loadJobs();
-    } catch (err) {
-      console.error(err);
-      alert('Failed to save job.');
-    } finally {
-      setSaving(false);
+    const subtotal = jobForm.useManualTotal ? parseFloat(jobForm.manualTotal) || 0 : lineItems.reduce((s, li) => s + li.lineTotal, 0);
+    const vat = parseFloat(jobForm.vatPercent) || 0;
+    const total = subtotal + (subtotal * vat) / 100;
+
+    const jobData: Record<string, unknown> = {
+      clientName: jobForm.clientName,
+      clientPhone: jobForm.clientPhone,
+      title: jobForm.title,
+      status: jobForm.status,
+      lineItems,
+      totalAmountTTD: total,
+      vatPercent: vat,
+      paymentTerms: jobForm.paymentTerms,
+    };
+    if (jobForm.clientEmail) jobData.clientEmail = jobForm.clientEmail;
+    if (jobForm.clientAddress) jobData.clientAddress = jobForm.clientAddress;
+    if (jobForm.clientId) jobData.clientId = jobForm.clientId;
+    if (jobForm.notes) jobData.notes = jobForm.notes;
+
+    if (!editingId) {
+      jobData.jobNumber = await getNextJobNumber();
+      jobData.accessToken = crypto.randomUUID();
     }
-  };
 
-  const handleDelete = async (id: string) => {
-    await deleteJob(id);
-    setDeleteConfirm(null);
-    await loadJobs();
-  };
-
-  const copyClientLink = (job: Job) => {
-    const url = `${window.location.origin}/quote/${job.id}?token=${job.accessToken}`;
-    navigator.clipboard.writeText(url);
-    setCopied(job.id);
-    setTimeout(() => setCopied(null), 2000);
-  };
-
-  const copyInvoiceLink = (job: Job) => {
-    const url = `${window.location.origin}/invoice/${job.id}?token=${job.accessToken}`;
-    navigator.clipboard.writeText(url);
-    setCopied(`inv-${job.id}`);
-    setTimeout(() => setCopied(null), 2000);
-  };
-
-  const handleGenerateInvoice = async () => {
-    if (!invoiceModal) return;
-    setInvoicing(true);
     try {
-      await generateInvoice(invoiceModal, { termsDays: invoiceTerms, vatPercent: invoiceVat });
-      setInvoiceModal(null);
-      await loadJobs();
+      if (editingId) {
+        await updateJob(editingId, jobData);
+        toast.success('Job updated successfully');
+      } else {
+        await createJob(jobData as Parameters<typeof createJob>[0]);
+        toast.success('Job created successfully');
+      }
+      setFormOpen(false);
+      await loadData(true);
     } catch (err) {
       console.error(err);
-      alert('Failed to generate invoice.');
-    } finally {
-      setInvoicing(false);
+      toast.error('Failed to save job');
     }
-  };
-
-  const handleMarkPaid = async (jobId: string) => {
-    await updateJob(jobId, { status: 'paid', paidAt: Date.now() });
-    await loadJobs();
   };
 
   return (
-    <div className='max-w-7xl mx-auto px-6 py-8'>
-      {/* Page header */}
-      <div className='flex items-center justify-between mb-8'>
-        <p className='text-foreground-muted text-sm'>Create and manage client quotes and jobs.</p>
-        <button onClick={openNew} className='flex items-center gap-2 px-4 py-2 bg-gold text-background text-xs font-semibold uppercase tracking-wider hover:bg-gold-light transition-colors'>
-          <HiPlus size={14} />
-          New Job
-        </button>
+    <div className='space-y-6'>
+      {/* Header */}
+      <div className='flex items-center justify-between'>
+        <div>
+          <h1 className='text-2xl font-bold text-admin-text-primary'>Jobs & Quotes</h1>
+          <p className='text-admin-text-secondary text-sm'>Create, manage and track all customer quotes and jobs.</p>
+        </div>
+        <div className='flex items-center gap-2'>
+          <button
+            onClick={openNewQuote}
+            className='flex items-center gap-2 px-4 py-2 border border-admin-border-subtle bg-admin-surface text-admin-text-primary text-xs font-semibold uppercase tracking-wider hover:border-admin-accent-primary transition-colors rounded-lg'
+          >
+            <HiPlus size={14} />
+            Create Quote
+          </button>
+          <button
+            onClick={openNew}
+            className='flex items-center gap-2 px-4 py-2 bg-admin-accent-primary text-white text-xs font-semibold uppercase tracking-wider hover:bg-admin-accent-primary-hover transition-colors rounded-lg'
+          >
+            <HiPlus size={14} />
+            New Job
+          </button>
+        </div>
       </div>
-      {/* Job Form Modal */}
-      {formOpen && (
-        <div className='fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-background/80 backdrop-blur-sm p-4'>
-          <div className='w-full max-w-3xl bg-surface border border-border my-8'>
-            <div className='flex items-center justify-between p-6 border-b border-border'>
-              <h2 className='font-display text-xl font-semibold'>{editingId ? 'Edit Job' : 'New Job'}</h2>
-              <button onClick={() => setFormOpen(false)} className='text-foreground-muted hover:text-foreground'>
-                <HiX size={20} />
+
+      {/* KPI stats */}
+      <div className='grid grid-cols-2 sm:grid-cols-4 gap-4'>
+        {[
+          { label: 'Total Jobs', value: stats.total },
+          { label: 'Open Quotes', value: stats.quotes },
+          { label: 'Pipeline', value: fmtTTD(stats.pipelineTTD) },
+          { label: 'Revenue', value: fmtTTD(stats.revenueTTD) },
+        ].map((s) => (
+          <div key={s.label} className='bg-admin-surface border border-admin-border-subtle rounded-xl p-4'>
+            <p className='text-xs text-admin-text-tertiary uppercase tracking-wider'>{s.label}</p>
+            <p className='text-xl font-bold text-admin-text-primary mt-1'>{s.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Status filter pills */}
+      <div className='flex items-center gap-2 flex-wrap'>
+        <button
+          onClick={() => setFilterStatus('')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${filterStatus === '' ? 'bg-admin-accent-primary text-white' : 'bg-admin-surface border border-admin-border-subtle text-admin-text-secondary hover:text-admin-text-primary'}`}
+        >
+          All
+        </button>
+        {JOB_STATUSES.map((s) => (
+          <button
+            key={s.value}
+            onClick={() => setFilterStatus(s.value)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${filterStatus === s.value ? 'bg-admin-accent-primary text-white' : 'bg-admin-surface border border-admin-border-subtle text-admin-text-secondary hover:text-admin-text-primary'}`}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Table */}
+      {loading ? (
+        <AdminTableSkeleton columns={8} />
+      ) : (
+        <AdminDataTable
+          columns={columns}
+          data={filteredJobs}
+          searchColumn='clientName'
+          searchPlaceholder='Search by client name, phone, job # or title…'
+          pageSize={15}
+          emptyState={
+            <div className='flex flex-col items-center gap-3'>
+              <p className='text-admin-text-muted text-sm'>No jobs found{filterStatus ? ` with status "${filterStatus}"` : ''}.</p>
+              <button onClick={openNew} className='text-sm font-medium text-admin-accent-primary hover:text-admin-accent-primary-hover transition-colors'>
+                Create your first job / quote →
               </button>
             </div>
+          }
+        />
+      )}
 
-            <form onSubmit={handleSave} className='p-6 space-y-6'>
-              {/* Job details */}
+      {formOpen && <JobFormModal form={form} setForm={setForm} clients={clients} editingId={editingId} onSave={handleSave} onClose={() => setFormOpen(false)} />}
+    </div>
+  );
+}
+
+// ─── Job Form Modal (slide-in panel) ─────────────────────────────────────────
+
+interface JobFormModalProps {
+  form: JobForm;
+  setForm: React.Dispatch<React.SetStateAction<JobForm>>;
+  clients: Client[];
+  editingId: string | null;
+  onSave: (form: JobForm) => Promise<void>;
+  onClose: () => void;
+}
+
+function JobFormModal({ form, setForm, clients, editingId, onSave, onClose }: JobFormModalProps) {
+  const [saving, setSaving] = useState(false);
+  const [clientDropOpen, setClientDropOpen] = useState(false);
+  const clientSearchRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (clientSearchRef.current && !clientSearchRef.current.contains(e.target as Node)) {
+        setClientDropOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  const filteredClients = useMemo(() => {
+    const q = form.clientSearchQuery.toLowerCase();
+    if (!q) return clients.slice(0, 8);
+    return clients.filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q) || (c.email || '').toLowerCase().includes(q)).slice(0, 8);
+  }, [clients, form.clientSearchQuery]);
+
+  const set = (key: keyof JobForm, val: unknown) => setForm((p) => ({ ...p, [key]: val }));
+
+  const selectClient = (c: Client) => {
+    setForm((p) => ({
+      ...p,
+      clientSearchQuery: c.name,
+      clientId: c.id,
+      clientName: c.name,
+      clientPhone: c.phone,
+      clientEmail: c.email || '',
+      clientAddress: c.address || '',
+      title: p.title.trim() ? p.title : `Quote for ${c.name}`,
+      notes: p.notes.trim() ? p.notes : c.notes || '',
+      saveAsClient: false,
+    }));
+    setClientDropOpen(false);
+  };
+
+  const addLineItem = () => setForm((p) => ({ ...p, lineItems: [...p.lineItems, newLineItem()] }));
+
+  const updateLineItem = (key: string, field: keyof LineItemForm, val: string) => {
+    setForm((p) => ({ ...p, lineItems: p.lineItems.map((li) => (li._key === key ? { ...li, [field]: val } : li)) }));
+  };
+
+  const removeLineItem = (key: string) => {
+    setForm((p) => ({ ...p, lineItems: p.lineItems.filter((li) => li._key !== key) }));
+  };
+
+  const lineSubtotal = form.lineItems.reduce((s, li) => s + calcLineTotal(li), 0);
+  const subtotal = form.useManualTotal ? parseFloat(form.manualTotal) || 0 : lineSubtotal;
+  const vat = parseFloat(form.vatPercent) || 0;
+  const vatAmount = (subtotal * vat) / 100;
+  const total = subtotal + vatAmount;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.clientName.trim()) {
+      toast.error('Client name is required');
+      return;
+    }
+    if (!form.clientPhone.trim()) {
+      toast.error('Client phone is required');
+      return;
+    }
+    if (!form.title.trim()) {
+      toast.error('Job title is required');
+      return;
+    }
+    setSaving(true);
+    await onSave(form);
+    setSaving(false);
+  };
+
+  return (
+    <div className='fixed inset-0 z-50 flex items-start justify-end bg-admin-overlay-bg backdrop-blur-sm'>
+      <div className='h-full w-full max-w-3xl bg-admin-surface shadow-2xl flex flex-col overflow-hidden'>
+        {/* Header */}
+        <div className='flex items-center justify-between gap-3 px-6 py-4 border-b border-admin-border-subtle bg-admin-surface-2 shrink-0'>
+          <div>
+            <h2 className='font-semibold text-admin-text-primary text-lg'>{editingId ? 'Edit Job / Quote' : 'New Job / Quote'}</h2>
+            <p className='text-xs text-admin-text-muted mt-0.5'>All amounts in TTD</p>
+          </div>
+          <button onClick={onClose} className='p-2 hover:bg-admin-surface rounded-lg transition-colors'>
+            <HiX size={18} className='text-admin-text-primary' />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className='flex-1 overflow-y-auto'>
+          <div className='px-6 py-6 space-y-8'>
+            {/* CLIENT */}
+            <section>
+              <h3 className='text-xs font-semibold uppercase tracking-wider text-admin-text-tertiary mb-4 pb-2 border-b border-admin-border-subtle'>Client Information</h3>
+              <div className='mb-4' ref={clientSearchRef}>
+                <label className='admin-label'>Search Existing Client</label>
+                <div className='relative'>
+                  <HiSearch className='absolute left-3 top-1/2 -translate-y-1/2 text-admin-text-tertiary' size={14} />
+                  <input
+                    type='text'
+                    value={form.clientSearchQuery}
+                    onChange={(e) => {
+                      set('clientSearchQuery', e.target.value);
+                      set('clientId', '');
+                      setClientDropOpen(true);
+                    }}
+                    onFocus={() => setClientDropOpen(true)}
+                    className='admin-input pl-8'
+                    placeholder='Search by name, phone or email…'
+                  />
+                  {clientDropOpen && filteredClients.length > 0 && (
+                    <div className='absolute top-full mt-1 left-0 right-0 bg-admin-surface border border-admin-border-subtle rounded-lg shadow-lg z-10 overflow-hidden'>
+                      {filteredClients.map((c) => (
+                        <button
+                          key={c.id}
+                          type='button'
+                          className='w-full text-left px-4 py-2.5 hover:bg-admin-surface-hover transition-colors border-b border-admin-border-light last:border-0'
+                          onClick={() => selectClient(c)}
+                        >
+                          <p className='text-sm font-semibold text-admin-text-primary'>{c.name}</p>
+                          <p className='text-xs text-admin-text-muted'>
+                            {c.phone}
+                            {c.email ? ` · ${c.email}` : ''}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
                 <div>
-                  <label className='admin-label'>Job Number *</label>
-                  <input name='jobNumber' value={form.jobNumber} onChange={handleFieldChange} required className='admin-input' />
+                  <label className='admin-label'>Name *</label>
+                  <input type='text' value={form.clientName} onChange={(e) => set('clientName', e.target.value)} required className='admin-input' placeholder='Full name' />
+                </div>
+                <div>
+                  <label className='admin-label'>Phone *</label>
+                  <input type='tel' value={form.clientPhone} onChange={(e) => set('clientPhone', e.target.value)} required className='admin-input' placeholder='+1 868 000 0000' />
+                </div>
+                <div>
+                  <label className='admin-label'>Email</label>
+                  <input type='email' value={form.clientEmail} onChange={(e) => set('clientEmail', e.target.value)} className='admin-input' placeholder='email@example.com' />
+                </div>
+                <div>
+                  <label className='admin-label'>Address</label>
+                  <input type='text' value={form.clientAddress} onChange={(e) => set('clientAddress', e.target.value)} className='admin-input' placeholder='Street address' />
+                </div>
+              </div>
+
+              {!form.clientId && (
+                <label className='flex items-center gap-2 mt-3 text-sm text-admin-text-secondary cursor-pointer select-none'>
+                  <input type='checkbox' checked={form.saveAsClient} onChange={(e) => set('saveAsClient', e.target.checked)} className='rounded' />
+                  Save as new client record
+                </label>
+              )}
+            </section>
+
+            {/* JOB DETAILS */}
+            <section>
+              <h3 className='text-xs font-semibold uppercase tracking-wider text-admin-text-tertiary mb-4 pb-2 border-b border-admin-border-subtle'>Job Details</h3>
+              <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
+                <div className='sm:col-span-2'>
+                  <label className='admin-label'>Job Title *</label>
+                  <input type='text' value={form.title} onChange={(e) => set('title', e.target.value)} required className='admin-input' placeholder='e.g. Kitchen granite top — 3 bed villa' />
                 </div>
                 <div>
                   <label className='admin-label'>Status</label>
-                  <select name='status' value={form.status} onChange={handleFieldChange} className='admin-input'>
-                    {(Object.keys(STATUS_LABELS) as JobStatus[]).map((s) => (
-                      <option key={s} value={s}>
-                        {STATUS_LABELS[s]}
+                  <select value={form.status} onChange={(e) => set('status', e.target.value as JobStatus)} className='admin-input'>
+                    {JOB_STATUSES.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.label}
                       </option>
                     ))}
                   </select>
                 </div>
+                <div>
+                  <label className='admin-label'>Payment Terms</label>
+                  <select value={form.paymentTerms} onChange={(e) => set('paymentTerms', e.target.value as JobForm['paymentTerms'])} className='admin-input'>
+                    <option value='fifty_down_completion'>50% down, 50% on completion</option>
+                    <option value='on_completion'>Payment on completion</option>
+                  </select>
+                </div>
                 <div className='sm:col-span-2'>
-                  <label className='admin-label'>Job Title *</label>
-                  <input name='title' value={form.title} onChange={handleFieldChange} required className='admin-input' placeholder='Kitchen renovation — marble tops & backsplash' />
+                  <label className='admin-label'>Notes (shown on quote/invoice)</label>
+                  <textarea value={form.notes} onChange={(e) => set('notes', e.target.value)} rows={2} className='admin-input resize-none' placeholder='Client-facing notes…' />
                 </div>
               </div>
+            </section>
 
-              {/* Client info */}
-              <div>
-                <p className='text-xs font-semibold uppercase tracking-[0.15em] text-gold mb-4'>Client Information</p>
-                <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
-                  <div className='relative'>
-                    <label className='admin-label'>Client Name *</label>
-                    <input
-                      name='clientName'
-                      value={form.clientName}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setForm((prev) => ({ ...prev, clientName: val, clientId: '' }));
-                        const matches = clients.filter((c) => c.name.toLowerCase().includes(val.toLowerCase())).slice(0, 6);
-                        setClientSuggestions(matches);
-                        setShowSuggestions(val.length > 0 && matches.length > 0);
-                      }}
-                      onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-                      required
-                      className='admin-input'
-                      autoComplete='off'
+            {/* LINE ITEMS */}
+            <section>
+              <div className='flex items-center justify-between mb-4 pb-2 border-b border-admin-border-subtle'>
+                <h3 className='text-xs font-semibold uppercase tracking-wider text-admin-text-tertiary'>Line Items</h3>
+                <button
+                  type='button'
+                  onClick={addLineItem}
+                  className='flex items-center gap-1.5 text-xs font-semibold text-admin-accent-primary hover:text-admin-accent-primary-hover transition-colors'
+                >
+                  <HiPlus size={13} /> Add Item
+                </button>
+              </div>
+
+              {form.lineItems.length === 0 ? (
+                <button
+                  type='button'
+                  onClick={addLineItem}
+                  className='w-full py-8 border-2 border-dashed border-admin-border rounded-xl text-admin-text-muted hover:text-admin-accent-primary hover:border-admin-accent-primary transition-colors text-sm'
+                >
+                  + Add first line item
+                </button>
+              ) : (
+                <div className='space-y-3'>
+                  {form.lineItems.map((li, idx) => (
+                    <LineItemRow
+                      key={li._key}
+                      item={li}
+                      index={idx}
+                      canRemove={form.lineItems.length > 1}
+                      onChange={(field, val) => updateLineItem(li._key, field as keyof LineItemForm, val)}
+                      onRemove={() => removeLineItem(li._key)}
                     />
-                    {showSuggestions && (
-                      <ul className='absolute z-30 left-0 right-0 top-full mt-1 bg-surface border border-border rounded shadow-xl max-h-48 overflow-y-auto'>
-                        {clientSuggestions.map((c) => (
-                          <li
-                            key={c.id}
-                            onMouseDown={() => {
-                              setForm((prev) => ({
-                                ...prev,
-                                clientId: c.id,
-                                clientName: c.name,
-                                clientPhone: c.phone,
-                                clientEmail: c.email ?? prev.clientEmail,
-                                clientAddress: c.address ?? prev.clientAddress,
-                              }));
-                              setShowSuggestions(false);
-                            }}
-                            className='px-3 py-2 text-sm cursor-pointer hover:bg-gold/10 transition-colors'
-                          >
-                            <span className='text-foreground font-medium'>{c.name}</span>
-                            <span className='text-foreground-muted ml-2 text-xs'>{c.phone}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                  <div>
-                    <label className='admin-label'>Phone *</label>
-                    <input name='clientPhone' value={form.clientPhone} onChange={handleFieldChange} required className='admin-input' placeholder='+1 868 ...' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Email</label>
-                    <input name='clientEmail' value={form.clientEmail} onChange={handleFieldChange} className='admin-input' type='email' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Address</label>
-                    <input name='clientAddress' value={form.clientAddress} onChange={handleFieldChange} className='admin-input' />
-                  </div>
-                </div>
-              </div>
-
-              {/* Line items */}
-              <div>
-                <div className='flex items-center justify-between mb-4'>
-                  <p className='text-xs font-semibold uppercase tracking-[0.15em] text-gold'>Line Items</p>
-                  <button type='button' onClick={addLine} className='flex items-center gap-1 text-xs text-gold hover:text-gold-light transition-colors'>
-                    <HiPlus size={12} /> Add Line
-                  </button>
-                </div>
-
-                <div className='space-y-4'>
-                  {form.lineItems.map((item, i) => (
-                    <div key={item.id} className='border border-border p-4 space-y-3'>
-                      <div className='flex items-center justify-between'>
-                        <span className='text-xs text-foreground-muted uppercase tracking-wider'>Item {i + 1}</span>
-                        {form.lineItems.length > 1 && (
-                          <button type='button' onClick={() => removeLine(i)} className='text-foreground-muted hover:text-red-400 transition-colors'>
-                            <HiTrash size={14} />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
-                        <div className='sm:col-span-2'>
-                          <label className='admin-label'>Description *</label>
-                          <input
-                            value={item.description}
-                            onChange={(e) => handleLineChange(i, 'description', e.target.value)}
-                            required
-                            className='admin-input'
-                            placeholder='Bianco Carrara marble kitchen top'
-                          />
-                        </div>
-                        <div>
-                          <label className='admin-label'>Service Type</label>
-                          <select value={item.serviceType} onChange={(e) => handleLineChange(i, 'serviceType', e.target.value)} className='admin-input'>
-                            {(Object.keys(SERVICE_TYPE_LABELS) as ServiceType[]).map((t) => (
-                              <option key={t} value={t}>
-                                {SERVICE_TYPE_LABELS[t]}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className='admin-label'>Material Name</label>
-                          <input value={item.materialName ?? ''} onChange={(e) => handleLineChange(i, 'materialName', e.target.value)} className='admin-input' placeholder='Bianco Carrara' />
-                        </div>
-
-                        {/* Pricing mode: sq ft */}
-                        <div>
-                          <label className='admin-label'>Sq Ft</label>
-                          <input type='number' value={item.sqft ?? ''} onChange={(e) => handleLineChange(i, 'sqft', e.target.value)} className='admin-input' placeholder='12.5' />
-                        </div>
-                        <div>
-                          <label className='admin-label'>TTD / sq ft</label>
-                          <input type='number' value={item.pricePerSqFt ?? ''} onChange={(e) => handleLineChange(i, 'pricePerSqFt', e.target.value)} className='admin-input' placeholder='120' />
-                        </div>
-
-                        {/* Pricing mode: sheets */}
-                        <div>
-                          <label className='admin-label'>Sheets</label>
-                          <input type='number' value={item.sheets ?? ''} onChange={(e) => handleLineChange(i, 'sheets', e.target.value)} className='admin-input' placeholder='2' />
-                        </div>
-                        <div>
-                          <label className='admin-label'>TTD / sheet</label>
-                          <input type='number' value={item.pricePerSheet ?? ''} onChange={(e) => handleLineChange(i, 'pricePerSheet', e.target.value)} className='admin-input' placeholder='4500' />
-                        </div>
-
-                        {/* Pricing mode: flat */}
-                        <div>
-                          <label className='admin-label'>Qty</label>
-                          <input type='number' value={item.quantity ?? ''} onChange={(e) => handleLineChange(i, 'quantity', e.target.value)} className='admin-input' placeholder='1' />
-                        </div>
-                        <div>
-                          <label className='admin-label'>Unit Price (TTD)</label>
-                          <input type='number' value={item.unitPrice ?? ''} onChange={(e) => handleLineChange(i, 'unitPrice', e.target.value)} className='admin-input' placeholder='2500' />
-                        </div>
-
-                        <div className='sm:col-span-2'>
-                          <label className='admin-label'>Notes</label>
-                          <input value={item.notes ?? ''} onChange={(e) => handleLineChange(i, 'notes', e.target.value)} className='admin-input' placeholder='Edge profile: bullnose' />
-                        </div>
-                      </div>
-
-                      <p className='text-right text-sm text-gold font-semibold'>TTD {item.lineTotal.toLocaleString('en-TT', { minimumFractionDigits: 2 })}</p>
-                    </div>
                   ))}
                 </div>
+              )}
 
-                {/* Totals */}
-                <div className='mt-4 pt-4 border-t border-border flex flex-col items-end gap-1'>
-                  <p className='text-sm text-foreground-muted'>Total (TTD)</p>
-                  <p className='font-display text-2xl font-semibold text-gold'>TTD {totalTTD.toLocaleString('en-TT', { minimumFractionDigits: 2 })}</p>
-                  <p className='text-xs text-foreground-muted'>≈ USD {(totalTTD / TTD_USD).toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
+              <div className='mt-4 p-4 bg-admin-surface-2 rounded-xl border border-admin-border-subtle'>
+                <label className='flex items-center gap-2 text-sm text-admin-text-secondary cursor-pointer mb-3 select-none'>
+                  <input type='checkbox' checked={form.useManualTotal} onChange={(e) => set('useManualTotal', e.target.checked)} className='rounded' />
+                  Set total amount manually (for jobs where line item prices are TBD or bundled)
+                </label>
+                {form.useManualTotal && (
+                  <div className='flex items-center gap-2'>
+                    <span className='text-sm text-admin-text-secondary'>TTD</span>
+                    <input type='number' min='0' step='0.01' value={form.manualTotal} onChange={(e) => set('manualTotal', e.target.value)} className='admin-input max-w-50' placeholder='0.00' />
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* TOTALS */}
+            <section>
+              <h3 className='text-xs font-semibold uppercase tracking-wider text-admin-text-tertiary mb-4 pb-2 border-b border-admin-border-subtle'>Totals & VAT</h3>
+              <div className='mb-4'>
+                <label className='admin-label'>VAT</label>
+                <select value={form.vatPercent} onChange={(e) => set('vatPercent', e.target.value)} className='admin-input w-48'>
+                  <option value='0'>No VAT (0%)</option>
+                  <option value='12.5'>VAT 12.5% (TT)</option>
+                </select>
+              </div>
+              <div className='bg-admin-surface-2 rounded-xl border border-admin-border-subtle p-5 space-y-2.5'>
+                <div className='flex justify-between text-sm'>
+                  <span className='text-admin-text-secondary'>Subtotal</span>
+                  <span className='font-medium text-admin-text-primary'>{fmtTTD(subtotal)}</span>
+                </div>
+                {vat > 0 && (
+                  <div className='flex justify-between text-sm'>
+                    <span className='text-admin-text-secondary'>VAT ({vat}%)</span>
+                    <span className='text-admin-text-primary'>{fmtTTD(vatAmount)}</span>
+                  </div>
+                )}
+                <div className='flex justify-between text-lg font-bold border-t border-admin-border-subtle pt-3 mt-1'>
+                  <span className='text-admin-text-primary'>Total</span>
+                  <span className='text-admin-accent-primary'>{fmtTTD(total)}</span>
                 </div>
               </div>
-
-              {/* Notes */}
-              <div>
-                <label className='admin-label'>Job Notes</label>
-                <textarea
-                  name='notes'
-                  value={form.notes}
-                  onChange={handleFieldChange}
-                  rows={3}
-                  className='admin-input resize-none'
-                  placeholder='Internal notes, site access, special requirements...'
-                />
-              </div>
-
-              <div className='flex gap-3 pt-2'>
-                <button type='submit' disabled={saving} className='px-6 py-2.5 bg-gold hover:bg-gold-light text-background text-sm font-semibold transition-colors disabled:opacity-60'>
-                  {saving ? 'Saving...' : editingId ? 'Update Job' : 'Create Job'}
-                </button>
-                <button type='button' onClick={() => setFormOpen(false)} className='px-6 py-2.5 border border-border hover:border-foreground-muted text-sm transition-colors'>
-                  Cancel
-                </button>
-              </div>
-            </form>
+            </section>
           </div>
-        </div>
-      )}
 
-      {/* Jobs table */}
-      {loading ? (
-        <div className='flex items-center justify-center py-20'>
-          <div className='w-6 h-6 border-2 border-gold border-t-transparent rounded-full animate-spin' />
+          {/* Footer actions */}
+          <div className='sticky bottom-0 px-6 py-4 border-t border-admin-border-subtle bg-admin-surface-2 flex items-center justify-end gap-3 shrink-0'>
+            <button type='button' onClick={onClose} className='px-4 py-2 text-sm font-medium text-admin-text-secondary hover:text-admin-text-primary transition-colors'>
+              Cancel
+            </button>
+            <button
+              type='submit'
+              disabled={saving}
+              className='px-6 py-2.5 text-sm font-semibold bg-admin-accent-primary text-white rounded-lg hover:bg-admin-accent-primary-hover transition-colors disabled:opacity-60 disabled:cursor-not-allowed'
+            >
+              {saving ? 'Saving…' : editingId ? 'Update Job' : 'Create Job / Quote'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ─── Line Item Row ────────────────────────────────────────────────────────────
+
+interface LineItemRowProps {
+  item: LineItemForm;
+  index: number;
+  canRemove: boolean;
+  onChange: (field: string, val: string) => void;
+  onRemove: () => void;
+}
+
+function LineItemRow({ item, index, canRemove, onChange, onRemove }: LineItemRowProps) {
+  const [expanded, setExpanded] = useState(true);
+  const lineTotal = calcLineTotal(item);
+
+  return (
+    <div className='border border-admin-border-subtle rounded-xl overflow-hidden'>
+      {/* Collapsed header */}
+      <div className='flex items-center gap-3 px-4 py-3 bg-admin-surface-2 cursor-pointer select-none' onClick={() => setExpanded((v) => !v)}>
+        <span className='w-6 h-6 rounded-full bg-admin-accent-primary/10 text-admin-accent-primary text-xs font-bold flex items-center justify-center shrink-0'>{index + 1}</span>
+        <span className='flex-1 text-sm font-medium text-admin-text-primary truncate'>{item.description || <em className='text-admin-text-muted not-italic font-normal'>No description yet</em>}</span>
+        <span className='text-sm font-semibold text-admin-text-primary shrink-0'>
+          {item.pricingMode === 'none' ? <span className='text-admin-text-muted italic text-xs font-normal'>Price TBD</span> : fmtTTD(lineTotal)}
+        </span>
+        <div className='flex items-center gap-1 shrink-0'>
+          {expanded ? <HiChevronUp size={14} className='text-admin-text-tertiary' /> : <HiChevronDown size={14} className='text-admin-text-tertiary' />}
+          {canRemove && (
+            <button
+              type='button'
+              onClick={(e) => {
+                e.stopPropagation();
+                onRemove();
+              }}
+              className='p-1 hover:bg-admin-accent-danger-light rounded transition-colors ml-1'
+              title='Remove item'
+            >
+              <HiX size={12} className='text-admin-accent-danger' />
+            </button>
+          )}
         </div>
-      ) : jobs.length === 0 ? (
-        <div className='py-20 text-center border border-border'>
-          <p className='text-foreground-muted text-sm mb-4'>No jobs yet.</p>
-          <button onClick={openNew} className='px-5 py-2 border border-gold text-gold hover:bg-gold hover:text-background text-sm transition-colors'>
-            Create First Job
-          </button>
-        </div>
-      ) : (
-        <div className='border border-border overflow-x-auto'>
-          <table className='w-full text-sm'>
-            <thead className='bg-surface border-b border-border'>
-              <tr>
-                <th className='text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted'>Job #</th>
-                <th className='text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted'>Client</th>
-                <th className='text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted'>Title</th>
-                <th className='text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted'>Status</th>
-                <th className='text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted'>Total (TTD)</th>
-                <th className='text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted'>Actions</th>
-              </tr>
-            </thead>
-            <tbody className='divide-y divide-border'>
-              {jobs.map((job) => (
-                <tr key={job.id} className='hover:bg-surface/60 transition-colors'>
-                  <td className='px-4 py-3 font-mono text-xs text-foreground-muted'>{job.jobNumber}</td>
-                  <td className='px-4 py-3'>
-                    <p className='font-medium text-foreground'>{job.clientName}</p>
-                    <p className='text-xs text-foreground-muted'>{job.clientPhone}</p>
-                  </td>
-                  <td className='px-4 py-3 text-foreground-muted max-w-[200px] truncate'>{job.title}</td>
-                  <td className='px-4 py-3'>
-                    <span className={`px-2 py-0.5 border text-[10px] font-medium uppercase tracking-wider ${STATUS_COLORS[job.status]}`}>{STATUS_LABELS[job.status]}</span>
-                  </td>
-                  <td className='px-4 py-3 text-right font-semibold text-gold'>TTD {job.totalAmountTTD.toLocaleString('en-TT', { minimumFractionDigits: 2 })}</td>
-                  <td className='px-4 py-3'>
-                    <div className='flex items-center justify-end gap-2'>
-                      {/* Copy quote link */}
-                      <button onClick={() => copyClientLink(job)} className='p-1.5 text-foreground-muted hover:text-gold transition-colors' title='Copy client quote link'>
-                        {copied === job.id ? <HiCheck size={16} className='text-emerald-400' /> : <HiClipboardCopy size={16} />}
-                      </button>
-                      {/* Download quote PDF */}
-                      <a
-                        href={`/api/quote/${job.id}/pdf?token=${job.accessToken}`}
-                        target='_blank'
-                        rel='noopener noreferrer'
-                        className='p-1.5 text-foreground-muted hover:text-gold transition-colors'
-                        title='Download Quote PDF'
-                      >
-                        <HiDownload size={16} />
-                      </a>
-                      {/* Invoice actions */}
-                      {job.invoiceNumber ? (
-                        <>
-                          <button
-                            onClick={() => copyInvoiceLink(job)}
-                            className='p-1.5 text-foreground-muted hover:text-purple-400 transition-colors'
-                            title={`Copy invoice link (${job.invoiceNumber})`}
-                          >
-                            {copied === `inv-${job.id}` ? <HiCheck size={16} className='text-emerald-400' /> : <HiDocumentText size={16} />}
-                          </button>
-                          <a
-                            href={`/api/invoice/${job.id}/pdf?token=${job.accessToken}`}
-                            target='_blank'
-                            rel='noopener noreferrer'
-                            className='p-1.5 text-foreground-muted hover:text-purple-400 transition-colors'
-                            title='Download Invoice PDF'
-                          >
-                            <HiDownload size={16} />
-                          </a>
-                          {job.status === 'invoiced' && (
-                            <button onClick={() => handleMarkPaid(job.id)} className='p-1.5 text-foreground-muted hover:text-emerald-400 transition-colors' title='Mark as Paid'>
-                              <HiCurrencyDollar size={16} />
-                            </button>
-                          )}
-                        </>
-                      ) : (
-                        ['completed', 'accepted', 'in_progress'].includes(job.status) && (
-                          <button onClick={() => setInvoiceModal(job.id)} className='p-1.5 text-foreground-muted hover:text-purple-400 transition-colors' title='Generate Invoice'>
-                            <HiDocumentText size={16} />
-                          </button>
-                        )
-                      )}
-                      {/* Edit */}
-                      <button onClick={() => openEdit(job)} className='p-1.5 text-foreground-muted hover:text-gold transition-colors' title='Edit'>
-                        <HiPencil size={16} />
-                      </button>
-                      {/* Delete */}
-                      {deleteConfirm === job.id ? (
-                        <div className='flex items-center gap-1'>
-                          <button onClick={() => handleDelete(job.id)} className='text-xs px-2 py-1 bg-red-900/60 text-red-300 hover:bg-red-800 transition-colors'>
-                            Confirm
-                          </button>
-                          <button onClick={() => setDeleteConfirm(null)} className='text-xs px-2 py-1 border border-border hover:border-foreground-muted transition-colors'>
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button onClick={() => setDeleteConfirm(job.id)} className='p-1.5 text-foreground-muted hover:text-red-400 transition-colors' title='Delete'>
-                          <HiTrash size={16} />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
+      </div>
+
+      {/* Expanded fields */}
+      {expanded && (
+        <div className='px-4 py-4 space-y-4 bg-admin-surface'>
+          <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
+            <div className='sm:col-span-2'>
+              <label className='admin-label'>Description *</label>
+              <input type='text' value={item.description} onChange={(e) => onChange('description', e.target.value)} className='admin-input' placeholder='e.g. Granite kitchen top — 4.2 sq ft' />
+            </div>
+            <div>
+              <label className='admin-label'>Service Type</label>
+              <select value={item.serviceType} onChange={(e) => onChange('serviceType', e.target.value)} className='admin-input'>
+                {SERVICE_TYPES.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className='admin-label'>Material (optional)</label>
+              <input type='text' value={item.materialName} onChange={(e) => onChange('materialName', e.target.value)} className='admin-input' placeholder='e.g. Nero Marquina Marble' />
+            </div>
+          </div>
+
+          {/* Pricing mode selector */}
+          <div>
+            <label className='admin-label'>Pricing Method</label>
+            <div className='flex gap-2 flex-wrap'>
+              {[
+                { mode: 'sqft', label: 'Per Sq Ft' },
+                { mode: 'sheet', label: 'Per Sheet' },
+                { mode: 'unit', label: 'Per Unit / Item' },
+                { mode: 'none', label: 'Price TBD' },
+              ].map(({ mode, label }) => (
+                <button
+                  key={mode}
+                  type='button'
+                  onClick={() => onChange('pricingMode', mode)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${item.pricingMode === mode ? 'bg-admin-accent-primary text-white border-admin-accent-primary' : 'bg-admin-surface border-admin-border-subtle text-admin-text-secondary hover:text-admin-text-primary'}`}
+                >
+                  {label}
+                </button>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </div>
+          </div>
 
-      {/* Invoice Generation Modal */}
-      {invoiceModal && (
-        <div className='fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4'>
-          <div className='w-full max-w-sm bg-surface border border-border'>
-            <div className='flex items-center justify-between p-5 border-b border-border'>
-              <h2 className='font-display text-lg font-semibold'>Generate Invoice</h2>
-              <button onClick={() => setInvoiceModal(null)} className='text-foreground-muted hover:text-foreground'>
-                <HiX size={18} />
-              </button>
-            </div>
-            <div className='p-5 space-y-4'>
+          {/* Pricing inputs */}
+          {item.pricingMode === 'sqft' && (
+            <div className='grid grid-cols-2 gap-4'>
               <div>
-                <label className='admin-label'>Payment Terms</label>
-                <select className='admin-input' value={invoiceTerms} onChange={(e) => setInvoiceTerms(Number(e.target.value) as 7 | 14 | 30)}>
-                  <option value={7}>Net 7 — due in 7 days</option>
-                  <option value={14}>Net 14 — due in 14 days</option>
-                  <option value={30}>Net 30 — due in 30 days</option>
-                </select>
+                <label className='admin-label'>Square Feet</label>
+                <input type='number' min='0' step='0.01' value={item.sqft} onChange={(e) => onChange('sqft', e.target.value)} className='admin-input' placeholder='0.00' />
               </div>
               <div>
-                <label className='admin-label'>VAT Rate</label>
-                <select className='admin-input' value={invoiceVat} onChange={(e) => setInvoiceVat(Number(e.target.value))}>
-                  <option value={0}>0% — No VAT</option>
-                  <option value={12.5}>12.5% — TT Standard Rate</option>
-                </select>
+                <label className='admin-label'>Price per Sq Ft (TTD)</label>
+                <input type='number' min='0' step='0.01' value={item.pricePerSqFt} onChange={(e) => onChange('pricePerSqFt', e.target.value)} className='admin-input' placeholder='0.00' />
               </div>
             </div>
-            <div className='flex justify-end gap-3 p-5 border-t border-border'>
-              <button onClick={() => setInvoiceModal(null)} className='px-4 py-2 border border-border text-sm hover:border-foreground-muted transition-colors'>
-                Cancel
-              </button>
-              <button
-                onClick={handleGenerateInvoice}
-                disabled={invoicing}
-                className='px-4 py-2 bg-gold text-background text-xs font-semibold uppercase tracking-wider hover:bg-gold-light transition-colors disabled:opacity-50'
-              >
-                {invoicing ? 'Generating…' : 'Generate Invoice'}
-              </button>
+          )}
+          {item.pricingMode === 'sheet' && (
+            <div className='grid grid-cols-2 gap-4'>
+              <div>
+                <label className='admin-label'>Number of Sheets</label>
+                <input type='number' min='0' step='0.5' value={item.sheets} onChange={(e) => onChange('sheets', e.target.value)} className='admin-input' placeholder='0' />
+              </div>
+              <div>
+                <label className='admin-label'>Price per Sheet (TTD)</label>
+                <input type='number' min='0' step='0.01' value={item.pricePerSheet} onChange={(e) => onChange('pricePerSheet', e.target.value)} className='admin-input' placeholder='0.00' />
+              </div>
             </div>
+          )}
+          {item.pricingMode === 'unit' && (
+            <div className='grid grid-cols-2 gap-4'>
+              <div>
+                <label className='admin-label'>Quantity</label>
+                <input type='number' min='0' step='1' value={item.quantity} onChange={(e) => onChange('quantity', e.target.value)} className='admin-input' placeholder='1' />
+              </div>
+              <div>
+                <label className='admin-label'>Unit Price (TTD)</label>
+                <input type='number' min='0' step='0.01' value={item.unitPrice} onChange={(e) => onChange('unitPrice', e.target.value)} className='admin-input' placeholder='0.00' />
+              </div>
+            </div>
+          )}
+          {item.pricingMode === 'none' && (
+            <p className='text-xs text-admin-text-muted italic px-3 py-2 bg-admin-surface-2 rounded-lg'>
+              No price assigned — this item will be included in the quote without a specific cost. Use the manual total override if needed.
+            </p>
+          )}
+
+          {item.pricingMode !== 'none' && lineTotal > 0 && (
+            <div className='text-right text-sm'>
+              <span className='text-admin-text-secondary'>Line total: </span>
+              <span className='font-bold text-admin-text-primary'>{fmtTTD(lineTotal)}</span>
+            </div>
+          )}
+
+          <div>
+            <label className='admin-label'>Item Notes (optional)</label>
+            <input type='text' value={item.notes} onChange={(e) => onChange('notes', e.target.value)} className='admin-input' placeholder='e.g. Includes edge profiling' />
           </div>
         </div>
       )}
-
-      <style>{`
-        .admin-label { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--foreground-muted); margin-bottom: 6px; }
-        .admin-input { width: 100%; background: var(--background); border: 1px solid var(--border); color: var(--foreground); font-size: 14px; padding: 10px 14px; outline: none; transition: border-color 0.15s; }
-        .admin-input:focus { border-color: var(--gold); }
-        .admin-input::placeholder { color: color-mix(in srgb, var(--foreground-muted) 50%, transparent); }
-        select.admin-input option { background: var(--surface); }
-      `}</style>
     </div>
   );
 }

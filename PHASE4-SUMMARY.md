@@ -4,6 +4,25 @@
 
 **Date**: 2026-07-02
 
+## Quote Workflow Delta (2026-07-13)
+
+Completed:
+
+- Added dedicated Create Quote action in the admin jobs interface
+- Replaced day-based quote terms with business terms:
+  - 50% down, 50% on completion
+  - Payment on completion
+- Switched new quote/job numbering to 6-digit sequential format starting at `000000`
+- Improved client selection autofill behavior in jobs/quotes form
+- Enhanced quote PDF structure with company address/contact block and explicit payment terms section
+- Exposed payment terms on the public quote page for client visibility before PDF download
+
+Remaining:
+
+- Add regression tests for numbering format and payment terms rendering
+- Confirm whether historical records should be migrated to the new numbering format
+- Complete final UI polish pass for the Jobs/Quotes admin module
+
 ---
 
 ## Executive Summary

@@ -1,128 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { ColumnDef } from '@tanstack/react-table';
+import * as Dialog from '@radix-ui/react-dialog';
 import AdminShell from '@/components/admin/AdminShell';
-import { getAllProductsAdmin, updateProduct, deleteProduct, createProduct, generateSlug } from '@/lib/firestore';
-import type { Product, MaterialType, AvailabilityStatus, ProductVisibility, ProductFinish, ProductTag } from '@/types';
-import { HiPencil, HiTrash, HiEye, HiEyeOff, HiPlus, HiX, HiSearch, HiChevronDown } from 'react-icons/hi';
-import ImageUploader from '@/components/ImageUploader';
-
-const MATERIAL_TYPES: MaterialType[] = ['granite', 'marble', 'quartz', 'quartzite', 'limestone', 'travertine', 'sandstone', 'slate', 'onyx', 'coral_stone', 'flagstone', 'other'];
-
-const MATERIAL_LABELS: Record<MaterialType, string> = {
-  granite: 'Granite',
-  marble: 'Marble',
-  quartz: 'Quartz',
-  quartzite: 'Quartzite',
-  limestone: 'Limestone',
-  travertine: 'Travertine',
-  sandstone: 'Sandstone',
-  slate: 'Slate',
-  onyx: 'Onyx',
-  coral_stone: 'Coral Stone',
-  flagstone: 'Flagstone',
-  other: 'Other',
-};
-
-const PRODUCT_CATEGORIES = ['kitchen-tops', 'walls', 'flooring', 'bathrooms', 'outdoor', 'stairs', 'fireplaces', 'decorative', 'other'];
-
-const CATEGORY_LABELS: Record<string, string> = {
-  'kitchen-tops': 'Kitchen Countertops',
-  walls: 'Wall Cladding',
-  flooring: 'Flooring',
-  bathrooms: 'Bathrooms',
-  outdoor: 'Outdoor/Exterior',
-  stairs: 'Stairs & Steps',
-  fireplaces: 'Fireplaces',
-  decorative: 'Decorative',
-  other: 'Other',
-};
-
-const PRODUCT_FINISHES: ProductFinish[] = ['polished', 'honed', 'brushed', 'flamed', 'riven', 'other'];
-
-const FINISH_LABELS: Record<ProductFinish, string> = {
-  polished: 'Polished (High Gloss)',
-  honed: 'Honed (Matte)',
-  brushed: 'Brushed (Textured)',
-  flamed: 'Flamed (Rough)',
-  riven: 'Riven (Split Face)',
-  other: 'Other',
-};
-
-const VISIBILITY_OPTIONS: Array<{ value: ProductVisibility; label: string; description: string }> = [
-  { value: 'public', label: 'Public', description: 'Live on catalog, visible to all' },
-  { value: 'draft', label: 'Draft', description: 'Work in progress, not visible' },
-  { value: 'coming-soon', label: 'Coming Soon', description: 'Available soon, shown as upcoming' },
-  { value: 'out-of-stock', label: 'Out of Stock', description: 'Temporarily unavailable' },
-  { value: 'hidden', label: 'Hidden', description: 'Archived or discontinued' },
-];
-
-/** Styled select with a custom chevron arrow */
-function FormSelect({ name, value, onChange, children }: { name: string; value: string; onChange: React.ChangeEventHandler<HTMLSelectElement>; children: React.ReactNode }) {
-  return (
-    <div className='relative'>
-      <select name={name} value={value} onChange={onChange} className='admin-input appearance-none pr-10 cursor-pointer'>
-        {children}
-      </select>
-      <div className='pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-foreground-muted'>
-        <HiChevronDown size={15} />
-      </div>
-    </div>
-  );
-}
-
-/** Extract Cloudflare image ID from a delivery URL */
-function extractCfId(url: string): string | null {
-  const match = url.match(/imagedelivery\.net\/[^/]+\/([a-zA-Z0-9_-]+)/);
-  return match?.[1] ?? null;
-}
-
-/** Fire-and-forget delete of all CF images for a set of delivery URLs */
-async function deleteCfImages(imageUrls: string[]): Promise<void> {
-  const ids = imageUrls.map(extractCfId).filter(Boolean) as string[];
-  await Promise.allSettled(ids.map((id) => fetch(`/api/upload?id=${encodeURIComponent(id)}`, { method: 'DELETE' })));
-}
-
-const emptyForm = {
-  name: '',
-  description: '',
-  materialType: 'granite' as MaterialType,
-  color: '',
-  colorTags: '',
-  countryOfOrigin: '',
-  price: '',
-  pricePerSqFt: '',
-  pricePerSheet: '',
-  priceUnit: 'per sq ft',
-  availability: 'in_stock' as Product['availability'],
-  useCases: '',
-  featured: false,
-  hidden: false,
-  images: [] as string[],
-  rankOrder: '0',
-
-  // Phase 3 new fields
-  visibility: 'public' as ProductVisibility,
-  categories: [] as string[],
-  tags: [] as ProductTag[],
-  finish: 'polished' as ProductFinish,
-  durabilityRating: '',
-  maintenanceNotes: '',
-  origin: '',
-
-  // Dimensions
-  dimensionLength: '',
-  dimensionWidth: '',
-  dimensionThickness: '',
-
-  // Availability details
-  restockDate: '',
-  leadTimeDays: '',
-  quantity: '',
-};
-
-type FormData = typeof emptyForm;
+import { AdminDataTable } from '@/components/admin/AdminDataTable';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import { getAllProductsAdmin, updateProduct, deleteProduct, createProduct } from '@/lib/firestore';
+import { PRODUCT_CATEGORIES, PRODUCT_FINISHES } from '@/lib/productConstants';
+import type { Product, MaterialCharacteristics } from '@/types';
+import { HiPencil, HiTrash, HiPlus, HiX, HiPhotograph, HiStar, HiCheck } from 'react-icons/hi';
+import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
+import { getCache, setCache, CACHE_KEYS } from '@/lib/adminCache';
+import Image from 'next/image';
 
 export default function AdminProductsPage() {
   return (
@@ -132,57 +23,296 @@ export default function AdminProductsPage() {
   );
 }
 
+/* ─────────────────────────────────────────────────────────
+   Image staging helpers — upload to Cloudflare only on save
+───────────────────────────────────────────────────────── */
+
+const ACCOUNT_HASH = process.env.NEXT_PUBLIC_CLOUDFLARE_ACCOUNT_HASH ?? '';
+
+function buildDeliveryUrl(id: string) {
+  return `https://imagedelivery.net/${ACCOUNT_HASH}/${id}/public`;
+}
+
+async function uploadSingleFile(file: File): Promise<string> {
+  const res = await fetch('/api/upload', { method: 'POST' });
+  if (!res.ok) throw new Error('Failed to get upload URL');
+  const { uploadURL, id } = (await res.json()) as { uploadURL: string; id: string };
+  const body = new FormData();
+  body.append('file', file);
+  const up = await fetch(uploadURL, { method: 'POST', body });
+  if (!up.ok) throw new Error('Cloudflare upload failed');
+  return buildDeliveryUrl(id);
+}
+
+/** Upload any new files; existing Cloudflare URLs are returned as-is */
+async function commitImages(images: StagedImage[]): Promise<string[]> {
+  return Promise.all(
+    images.map(async (img) => {
+      if (img.file) return uploadSingleFile(img.file);
+      return img.url; // already a Cloudflare URL
+    }),
+  );
+}
+
+/* ─────────────────────────────────────────────────────────
+   Staged image manager
+───────────────────────────────────────────────────────── */
+
+interface StagedImage {
+  url: string; // object URL (new) or CF URL (existing)
+  file?: File; // present for newly added images
+}
+
+interface ImageManagerProps {
+  images: StagedImage[];
+  onChange: (images: StagedImage[]) => void;
+  maxImages?: number;
+}
+
+function ImageManager({ images, onChange, maxImages = 3 }: ImageManagerProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const replaceRef = useRef<HTMLInputElement>(null);
+  const replaceIdxRef = useRef<number | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+
+  const canAdd = images.length < maxImages;
+
+  const processFiles = (files: File[]) => {
+    const slots = maxImages - images.length;
+    if (!slots) return;
+    const accepted = files.slice(0, slots).filter((f) => f.type.startsWith('image/'));
+    const newItems: StagedImage[] = accepted.map((f) => ({
+      url: URL.createObjectURL(f),
+      file: f,
+    }));
+    onChange([...images, ...newItems]);
+  };
+
+  const handleInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files) return;
+    processFiles(Array.from(e.target.files));
+    e.target.value = '';
+  };
+
+  const handleReplace = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const idx = replaceIdxRef.current;
+    if (idx === null || !e.target.files?.[0]) return;
+    const file = e.target.files[0];
+    const previewUrl = URL.createObjectURL(file);
+    const next = [...images];
+    const old = next[idx];
+    if (old.url.startsWith('blob:')) URL.revokeObjectURL(old.url);
+    next[idx] = { url: previewUrl, file };
+    onChange(next);
+    e.target.value = '';
+    replaceIdxRef.current = null;
+  };
+
+  const remove = (idx: number) => {
+    const next = [...images];
+    const removed = next.splice(idx, 1)[0];
+    if (removed.url.startsWith('blob:')) URL.revokeObjectURL(removed.url);
+    onChange(next);
+  };
+
+  const setMain = (idx: number) => {
+    if (idx === 0) return;
+    const next = [...images];
+    const [moved] = next.splice(idx, 1);
+    next.unshift(moved);
+    onChange(next);
+  };
+
+  const startReplace = (idx: number) => {
+    replaceIdxRef.current = idx;
+    replaceRef.current?.click();
+  };
+
+  return (
+    <div className='space-y-3'>
+      {/* Uploaded / staged images */}
+      {images.length > 0 && (
+        <div className={`grid gap-3 ${images.length === 1 ? 'grid-cols-1 max-w-50' : 'grid-cols-3'}`}>
+          {images.map((img, idx) => (
+            <div
+              key={img.url}
+              className={`relative group aspect-video rounded-xl overflow-hidden border-2 transition-all duration-200 ${
+                idx === 0 ? 'border-admin-accent-primary/60 ring-2 ring-admin-accent-primary/15' : 'border-admin-border-subtle hover:border-admin-border-subtle/60'
+              }`}
+            >
+              <Image
+                src={img.url}
+                alt={`Product image ${idx + 1}`}
+                fill
+                className='object-cover transition-transform duration-300 group-hover:scale-105'
+                sizes='200px'
+                unoptimized={img.url.startsWith('blob:')}
+              />
+
+              {/* Cover badge */}
+              {idx === 0 && (
+                <div className='absolute top-2 left-2 z-10 flex items-center gap-1 bg-admin-accent-primary text-white text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shadow-sm'>
+                  <HiStar size={8} />
+                  Cover
+                </div>
+              )}
+
+              {/* Gradient scrim */}
+              <div className='absolute inset-0 bg-linear-to-t from-black/70 via-black/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none' />
+
+              {/* Action bar */}
+              <div className='absolute bottom-0 inset-x-0 p-2 z-10 flex gap-1.5 translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-200'>
+                {idx !== 0 && (
+                  <button
+                    type='button'
+                    onClick={() => setMain(idx)}
+                    title='Set as cover'
+                    className='flex-1 flex items-center justify-center gap-1 py-1.5 bg-admin-accent-primary hover:bg-admin-accent-primary-hover text-white text-[10px] font-bold uppercase tracking-wide rounded-lg transition-colors'
+                  >
+                    <HiStar size={9} />
+                    Cover
+                  </button>
+                )}
+                <button
+                  type='button'
+                  onClick={() => startReplace(idx)}
+                  title='Replace image'
+                  className='flex items-center justify-center gap-1 px-2.5 py-1.5 bg-white/15 hover:bg-white/25 text-white text-[10px] font-semibold rounded-lg backdrop-blur-sm transition-colors'
+                >
+                  <HiPencil size={10} />
+                  Change
+                </button>
+                <button
+                  type='button'
+                  onClick={() => remove(idx)}
+                  title='Remove image'
+                  className='flex items-center justify-center p-1.5 bg-red-600/80 hover:bg-red-600 text-white rounded-lg transition-colors'
+                >
+                  <HiX size={12} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Drop zone */}
+      {canAdd && (
+        <button
+          type='button'
+          onClick={() => inputRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            processFiles(Array.from(e.dataTransfer.files));
+          }}
+          className={`w-full rounded-xl border-2 border-dashed transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-admin-accent-primary/50 ${
+            dragOver ? 'border-admin-accent-primary bg-admin-accent-primary/5 scale-[1.01]' : 'border-admin-border-subtle hover:border-admin-accent-primary/40 hover:bg-admin-surface-2'
+          }`}
+        >
+          <div className='flex flex-col items-center gap-2.5 py-8 px-4 text-center pointer-events-none select-none'>
+            <div className={`w-11 h-11 flex items-center justify-center rounded-xl transition-all duration-200 ${dragOver ? 'bg-admin-accent-primary/15 scale-110' : 'bg-admin-surface-2'}`}>
+              <HiPhotograph size={22} className={`transition-colors duration-200 ${dragOver ? 'text-admin-accent-primary' : 'text-admin-text-muted'}`} />
+            </div>
+            <div>
+              <p className='text-sm text-admin-text-secondary'>
+                <span className='text-admin-accent-primary font-medium'>Click to upload</span> or drag &amp; drop
+              </p>
+              <p className='text-xs text-admin-text-muted mt-1'>
+                PNG · JPG · WEBP &nbsp;·&nbsp; {maxImages - images.length} slot{maxImages - images.length !== 1 ? 's' : ''} remaining
+              </p>
+              {images.length === 0 && <p className='text-xs text-admin-accent-primary/60 mt-1'>First image becomes the cover photo shown in the catalog</p>}
+            </div>
+          </div>
+        </button>
+      )}
+
+      <input ref={inputRef} type='file' accept='image/*' multiple className='hidden' onChange={handleInput} />
+      <input ref={replaceRef} type='file' accept='image/*' className='hidden' onChange={handleReplace} />
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────
+   Form defaults
+───────────────────────────────────────────────────────── */
+
+const emptyCharacteristics: MaterialCharacteristics = {
+  veining: false,
+  speckled: false,
+  glassParticles: false,
+  crystalFilled: false,
+  porous: false,
+  fossils: false,
+  layered: false,
+  variegated: false,
+  translucent: false,
+  metallic: false,
+};
+
+const GENERIC_CARE_INSTRUCTIONS = `• Clean regularly with a damp cloth and mild soap
+• Avoid abrasive cleaners and harsh chemicals
+• Wipe spills immediately to prevent staining
+• Use cutting boards and trivets to protect the surface
+• Seal periodically to maintain protection (frequency depends on stone type)
+• For stubborn stains, consult our team for recommended treatment
+• Never use vinegar, lemon, or acidic cleaners`;
+
+function emptyForm() {
+  return {
+    name: '',
+    description: '',
+    materialType: 'granite' as Product['materialType'],
+    colorTags: [] as string[],
+    colorInput: '',
+    pricePerSqFt: '',
+    pricePerSheet: '',
+    categories: [] as string[],
+    visibility: 'draft' as Product['visibility'],
+    availability: 'in_stock' as Product['availability'],
+    featured: false,
+    finish: 'polished' as Product['finish'],
+    origin: '',
+    maintenanceNotes: GENERIC_CARE_INSTRUCTIONS,
+    characteristics: { ...emptyCharacteristics },
+    images: [] as StagedImage[],
+  };
+}
+
+/* ─────────────────────────────────────────────────────────
+   Main page content
+───────────────────────────────────────────────────────── */
+
 function ProductsContent() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState<Product[]>(() => getCache<Product[]>(CACHE_KEYS.PRODUCTS) ?? []);
+  const [loading, setLoading] = useState(() => !getCache(CACHE_KEYS.PRODUCTS));
   const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<FormData>(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState(emptyForm());
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  // Filter state
-  const [search, setSearch] = useState('');
-  const [filterMaterial, setFilterMaterial] = useState<MaterialType | ''>('');
-  const [filterVisibility, setFilterVisibility] = useState<'all' | 'visible' | 'hidden'>('all');
-
-  // Bulk select
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [bulkDeleting, setBulkDeleting] = useState(false);
-
-  // Derived filtered list
-  const filteredProducts = products.filter((p) => {
-    if (search && !p.name.toLowerCase().includes(search.toLowerCase())) return false;
-    if (filterMaterial && p.materialType !== filterMaterial) return false;
-    if (filterVisibility === 'visible' && p.hidden) return false;
-    if (filterVisibility === 'hidden' && !p.hidden) return false;
-    return true;
-  });
-
-  const allSelected = filteredProducts.length > 0 && filteredProducts.every((p) => selected.has(p.id));
-
-  function toggleSelect(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function toggleSelectAll() {
-    if (allSelected) {
-      setSelected(new Set());
-    } else {
-      setSelected(new Set(filteredProducts.map((p) => p.id)));
+  const loadProducts = async (force = false) => {
+    if (!force) {
+      const cached = getCache<Product[]>(CACHE_KEYS.PRODUCTS);
+      if (cached) {
+        setProducts(cached);
+        setLoading(false);
+        return;
+      }
     }
-  }
-
-  const loadProducts = async () => {
     setLoading(true);
     try {
       const data = await getAllProductsAdmin();
-      setProducts(data);
+      const sorted = data.sort((a, b) => b.createdAt - a.createdAt);
+      setProducts(sorted);
+      setCache(CACHE_KEYS.PRODUCTS, sorted);
     } catch (err) {
       console.error(err);
     } finally {
@@ -194,636 +324,636 @@ function ProductsContent() {
     loadProducts();
   }, []);
 
-  const openNew = () => {
-    setForm(emptyForm);
-    setEditingId(null);
-    setFormOpen(true);
-  };
+  const columns = useMemo<ColumnDef<Product>[]>(
+    () => [
+      {
+        id: 'name',
+        accessorKey: 'name',
+        header: 'Product Name',
+        cell: ({ row }) => (
+          <div className='flex items-center gap-3'>
+            {row.original.images?.[0] && (
+              <div className='w-9 h-9 rounded-lg overflow-hidden shrink-0 border border-admin-border-subtle'>
+                <Image src={row.original.images[0]} alt='' width={36} height={36} className='object-cover w-full h-full' />
+              </div>
+            )}
+            <span className='font-semibold text-admin-text-primary'>{row.original.name}</span>
+          </div>
+        ),
+      },
+      {
+        id: 'materialType',
+        accessorKey: 'materialType',
+        header: 'Material',
+        cell: ({ row }) => <span className='text-admin-text-secondary text-sm capitalize'>{row.original.materialType.replace('_', ' ')}</span>,
+      },
+      {
+        id: 'price',
+        accessorKey: 'pricePerSqFt',
+        header: 'Price',
+        cell: ({ row }) => {
+          const price = row.original.pricePerSqFt || row.original.pricePerSheet || row.original.price;
+          return <span className='font-medium text-admin-text-primary'>{price ? `TTD ${price.toFixed(2)}` : '—'}</span>;
+        },
+      },
+      {
+        id: 'availability',
+        accessorKey: 'availability',
+        header: 'Stock',
+        cell: ({ row }) => (
+          <span
+            className={`text-xs font-semibold px-2.5 py-1 rounded-full capitalize ${
+              row.original.availability === 'in_stock'
+                ? 'bg-admin-accent-success/10 text-admin-accent-success'
+                : row.original.availability === 'limited'
+                  ? 'bg-yellow-500/10 text-yellow-400'
+                  : 'bg-admin-accent-danger/10 text-admin-accent-danger'
+            }`}
+          >
+            {row.original.availability.replace('_', ' ')}
+          </span>
+        ),
+      },
+      {
+        id: 'visibility',
+        accessorKey: 'visibility',
+        header: 'Visibility',
+        cell: ({ row }) => (
+          <span className={`text-xs font-medium capitalize ${row.original.visibility === 'public' ? 'text-admin-accent-success' : 'text-admin-text-muted'}`}>{row.original.visibility}</span>
+        ),
+      },
+      {
+        id: 'actions',
+        header: '',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <div className='flex items-center gap-1'>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                openEdit(row.original);
+              }}
+              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
+              title='Edit product'
+            >
+              <HiPencil size={15} className='text-admin-text-muted hover:text-admin-accent-primary' />
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setDeleteTarget(row.original.id);
+              }}
+              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
+              title='Delete product'
+            >
+              <HiTrash size={15} className='text-admin-text-muted hover:text-admin-accent-danger' />
+            </button>
+          </div>
+        ),
+      },
+    ],
+    [],
+  );
 
   const openEdit = (product: Product) => {
     setForm({
       name: product.name,
       description: product.description,
       materialType: product.materialType,
-      color: product.color,
-      colorTags: product.colorTags.join(', '),
-      countryOfOrigin: product.countryOfOrigin ?? '',
-      price: product.price?.toString() ?? '',
-      pricePerSqFt: product.pricePerSqFt?.toString() ?? '',
-      pricePerSheet: product.pricePerSheet?.toString() ?? '',
-      priceUnit: product.priceUnit ?? 'per sq ft',
+      colorTags: product.colorTags || [],
+      colorInput: '',
+      pricePerSqFt: product.pricePerSqFt?.toString() || '',
+      pricePerSheet: product.pricePerSheet?.toString() || '',
+      categories: product.categories || [],
+      visibility: product.visibility,
       availability: product.availability,
-      useCases: product.useCases.join(', '),
       featured: product.featured,
-      hidden: product.hidden,
-      images: product.images,
-      rankOrder: product.rankOrder?.toString() ?? '0',
-
-      // Phase 3 fields
-      visibility: product.visibility ?? 'public',
-      categories: product.categories ?? [],
-      tags: product.tags ?? [],
-      finish: product.finish ?? 'polished',
-      durabilityRating: product.durabilityRating?.toString() ?? '',
-      maintenanceNotes: product.maintenanceNotes ?? '',
-      origin: product.origin ?? '',
-
-      // Dimensions
-      dimensionLength: product.dimensions?.length?.toString() ?? '',
-      dimensionWidth: product.dimensions?.width?.toString() ?? '',
-      dimensionThickness: product.dimensions?.thickness?.toString() ?? '',
-
-      // Availability details
-      restockDate: product.availabilityDetails?.restockDate ? new Date(product.availabilityDetails.restockDate).toISOString().split('T')[0] : '',
-      leadTimeDays: product.availabilityDetails?.leadTimeDays?.toString() ?? '',
-      quantity: product.availabilityDetails?.quantity?.toString() ?? '',
+      finish: product.finish || 'polished',
+      origin: product.origin || '',
+      maintenanceNotes: product.maintenanceNotes || '',
+      characteristics: product.characteristics || { ...emptyCharacteristics },
+      images: (product.images || []).map((url) => ({ url })),
     });
     setEditingId(product.id);
     setFormOpen(true);
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    const { name, value, type } = e.target;
-    setForm((prev) => ({
-      ...prev,
-      [name]: type === 'checkbox' ? (e.target as HTMLInputElement).checked : value,
-    }));
+  const openNew = () => {
+    setForm(emptyForm());
+    setEditingId(null);
+    setFormOpen(true);
   };
 
-  const handleCategoryToggle = (category: string) => {
-    setForm((prev) => ({
-      ...prev,
-      categories: prev.categories.includes(category) ? prev.categories.filter((c) => c !== category) : [...prev.categories, category],
-    }));
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    const { name, value, type } = e.target;
+    if (type === 'checkbox' && name === 'categories') {
+      setForm((prev) => {
+        const cats = prev.categories;
+        return {
+          ...prev,
+          categories: (e.target as HTMLInputElement).checked ? [...cats, value] : cats.filter((c) => c !== value),
+        };
+      });
+    } else if (type === 'checkbox' && name.startsWith('char_')) {
+      const charKey = name.replace('char_', '') as keyof MaterialCharacteristics;
+      setForm((prev) => ({
+        ...prev,
+        characteristics: { ...prev.characteristics, [charKey]: (e.target as HTMLInputElement).checked },
+      }));
+    } else {
+      setForm((prev) => ({
+        ...prev,
+        [name]: type === 'checkbox' ? (e.target as HTMLInputElement).checked : value,
+      }));
+    }
+  };
+
+  const addColorTag = () => {
+    const tag = form.colorInput.trim();
+    if (tag && !form.colorTags.includes(tag)) {
+      setForm((prev) => ({ ...prev, colorTags: [...prev.colorTags, tag], colorInput: '' }));
+    }
+  };
+
+  const removeColorTag = (color: string) => {
+    setForm((prev) => ({ ...prev, colorTags: prev.colorTags.filter((c) => c !== color) }));
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const slug = generateSlug(form.name);
+      const finalImages = await commitImages(form.images);
 
-      // Build dimensions object if any values are provided
-      const dimensions =
-        form.dimensionLength || form.dimensionWidth || form.dimensionThickness
-          ? {
-              length: form.dimensionLength ? Number(form.dimensionLength) : undefined,
-              width: form.dimensionWidth ? Number(form.dimensionWidth) : undefined,
-              thickness: form.dimensionThickness ? Number(form.dimensionThickness) : undefined,
-              area: undefined,
-            }
-          : undefined;
-
-      // Build availability details object if any values are provided
-      const availabilityDetails =
-        form.restockDate || form.leadTimeDays || form.quantity
-          ? {
-              status: form.availability as AvailabilityStatus,
-              restockDate: form.restockDate ? new Date(form.restockDate).getTime() : undefined,
-              leadTimeDays: form.leadTimeDays ? Number(form.leadTimeDays) : undefined,
-              quantity: form.quantity ? Number(form.quantity) : undefined,
-            }
-          : undefined;
-
-      const data = {
+      const data: any = {
         name: form.name,
-        slug,
         description: form.description,
         materialType: form.materialType,
-        color: form.color,
-        colorTags: form.colorTags
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-        price: form.price ? Number(form.price) : null,
-        pricePerSqFt: form.pricePerSqFt ? Number(form.pricePerSqFt) : null,
-        pricePerSheet: form.pricePerSheet ? Number(form.pricePerSheet) : null,
-        priceUnit: form.priceUnit || 'per sq ft',
-        availability: form.availability,
-        useCases: form.useCases
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-        countryOfOrigin: form.countryOfOrigin.trim() || undefined,
-        featured: form.featured,
-        hidden: form.hidden,
-        images: form.images,
-        rankOrder: Number(form.rankOrder) || 0,
-
-        // Phase 3 fields
-        visibility: form.visibility,
+        colorTags: form.colorTags,
+        color: form.colorTags[0] || '',
         categories: form.categories,
-        tags: form.tags,
+        visibility: form.visibility,
+        availability: form.availability,
+        featured: form.featured,
         finish: form.finish,
-        durabilityRating: form.durabilityRating ? Number(form.durabilityRating) : undefined,
-        maintenanceNotes: form.maintenanceNotes.trim() || undefined,
-        origin: form.origin.trim() || undefined,
-        dimensions,
-        availabilityDetails,
+        characteristics: form.characteristics,
+        images: finalImages,
       };
+
+      if (form.pricePerSqFt) data.pricePerSqFt = parseFloat(form.pricePerSqFt);
+      if (form.pricePerSheet) data.pricePerSheet = parseFloat(form.pricePerSheet);
+      if (form.origin) data.origin = form.origin;
+      if (form.maintenanceNotes) data.maintenanceNotes = form.maintenanceNotes;
 
       if (editingId) {
         await updateProduct(editingId, data);
+        toast.success('Product updated');
       } else {
         await createProduct(data);
+        toast.success('Product created');
       }
 
       setFormOpen(false);
-      await loadProducts();
+      await loadProducts(true);
     } catch (err) {
       console.error(err);
-      alert('Failed to save product. Check console.');
+      toast.error('Failed to save product');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleToggleHide = async (product: Product) => {
-    await updateProduct(product.id, { hidden: !product.hidden });
-    await loadProducts();
-  };
-
-  const handleAvailabilityChange = async (product: Product, availability: AvailabilityStatus) => {
-    await updateProduct(product.id, { availability });
-    setProducts((prev) => prev.map((p) => (p.id === product.id ? { ...p, availability } : p)));
-  };
-
-  const handleDelete = async (id: string) => {
-    const product = products.find((p) => p.id === id);
-    if (product?.images?.length) await deleteCfImages(product.images);
-    await deleteProduct(id);
-    setDeleteConfirm(null);
-    await loadProducts();
-  };
-
-  const handleBulkHide = async () => {
-    await Promise.all([...selected].map((id) => updateProduct(id, { hidden: true })));
-    setSelected(new Set());
-    await loadProducts();
-  };
-
-  const handleBulkShow = async () => {
-    await Promise.all([...selected].map((id) => updateProduct(id, { hidden: false })));
-    setSelected(new Set());
-    await loadProducts();
-  };
-
-  const handleBulkDelete = async () => {
-    if (!confirm(`Delete ${selected.size} product${selected.size !== 1 ? 's' : ''}? This cannot be undone.`)) return;
-    setBulkDeleting(true);
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const toDelete = products.filter((p) => selected.has(p.id));
-      await Promise.allSettled(toDelete.map((p) => deleteCfImages(p.images ?? [])));
-      await Promise.all([...selected].map((id) => deleteProduct(id)));
-      setSelected(new Set());
-      await loadProducts();
+      await deleteProduct(deleteTarget);
+      toast.success('Product deleted');
+      await loadProducts(true);
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to delete product');
     } finally {
-      setBulkDeleting(false);
+      setDeleting(false);
+      setDeleteTarget(null);
     }
   };
 
   return (
-    <div className='max-w-7xl mx-auto px-6 py-8'>
-      {/* Page header */}
-      <div className='flex items-center justify-between mb-8'>
-        <p className='text-foreground-muted text-sm'>Add, edit, and manage your stone catalog.</p>
-        <button onClick={openNew} className='flex items-center gap-2 px-4 py-2 bg-gold text-background text-xs font-semibold uppercase tracking-wider hover:bg-gold-light transition-colors'>
+    <div className='space-y-6'>
+      <div className='flex items-center justify-between'>
+        <div>
+          <h1 className='text-2xl font-bold text-admin-text-primary'>Products</h1>
+          <p className='text-admin-text-secondary text-sm'>Manage stone products and materials.</p>
+        </div>
+        <button
+          onClick={openNew}
+          className='flex items-center gap-2 px-4 py-2 bg-admin-accent-primary text-white text-xs font-semibold uppercase tracking-wider hover:bg-admin-accent-primary-hover transition-colors rounded-lg'
+        >
           <HiPlus size={14} />
-          Add Product
+          New Product
         </button>
       </div>
-      {/* Product form modal */}
-      {formOpen && (
-        <div className='fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-background/85 backdrop-blur-md p-4'>
-          <div className='w-full max-w-3xl bg-surface border border-border/60 my-8 rounded-2xl shadow-2xl shadow-black/70 overflow-hidden'>
-            {/* Gold shimmer line */}
-            <div className='h-px bg-linear-to-r from-transparent via-gold/40 to-transparent' />
 
-            {/* Modal header */}
-            <div className='flex items-center justify-between px-6 py-5 border-b border-border/60 bg-linear-to-br from-surface to-background/50'>
-              <div>
-                <h2 className='font-display text-xl font-semibold'>{editingId ? 'Edit Product' : 'New Product'}</h2>
-                <p className='text-xs text-foreground-muted mt-0.5'>Fill in the details below to {editingId ? 'update this' : 'add a new'} product.</p>
-              </div>
-              <button
-                onClick={() => setFormOpen(false)}
-                className='w-9 h-9 flex items-center justify-center text-foreground-muted hover:text-foreground bg-white/5 hover:bg-white/10 rounded-xl transition-all'
-              >
-                <HiX size={17} />
+      {loading ? (
+        <AdminTableSkeleton columns={6} />
+      ) : (
+        <AdminDataTable
+          columns={columns}
+          data={products}
+          searchColumn='name'
+          searchPlaceholder='Search by product name, material or category…'
+          pageSize={15}
+          emptyState={
+            <div className='flex flex-col items-center gap-3 py-4'>
+              <p className='text-admin-text-muted text-sm'>No products found.</p>
+              <button onClick={openNew} className='text-sm font-medium text-admin-accent-primary hover:text-admin-accent-primary-hover transition-colors'>
+                Create your first product →
               </button>
             </div>
+          }
+        />
+      )}
 
-            <form onSubmit={handleSave} className='divide-y divide-border/50'>
-              {/* ── Basic Details ── */}
-              <div className='px-6 py-6 space-y-4'>
-                <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Basic Details</p>
-                <div className='bg-white/2 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-4'>
-                  <div className='sm:col-span-2'>
-                    <label className='admin-label'>Product Name *</label>
-                    <input name='name' value={form.name} onChange={handleChange} required className='admin-input' placeholder='Black Galaxy Granite' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Material Type *</label>
-                    <FormSelect name='materialType' value={form.materialType} onChange={handleChange}>
-                      {MATERIAL_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {MATERIAL_LABELS[t]}
-                        </option>
-                      ))}
-                    </FormSelect>
-                  </div>
-                  <div>
-                    <label className='admin-label'>Availability</label>
-                    <FormSelect name='availability' value={form.availability} onChange={handleChange}>
-                      <option value='in_stock'>In Stock</option>
-                      <option value='limited'>Limited Stock</option>
-                      <option value='by_order'>By Order</option>
-                      <option value='out_of_stock'>Out of Stock</option>
-                    </FormSelect>
-                  </div>
-                  <div>
-                    <label className='admin-label'>Primary Color</label>
-                    <input name='color' value={form.color} onChange={handleChange} className='admin-input' placeholder='Black with gold flecks' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Country of Origin</label>
-                    <input name='countryOfOrigin' value={form.countryOfOrigin} onChange={handleChange} className='admin-input' placeholder='Italy, India, Brazil…' />
-                  </div>
-                  <div className='sm:col-span-2'>
-                    <label className='admin-label'>
-                      Color Tags <span className='text-foreground-muted font-normal normal-case tracking-normal'>— comma-separated</span>
-                    </label>
-                    <input name='colorTags' value={form.colorTags} onChange={handleChange} className='admin-input' placeholder='black, gold, dark, veined' />
-                  </div>
-                  <div className='sm:col-span-2'>
-                    <label className='admin-label'>
-                      Use Cases <span className='text-foreground-muted font-normal normal-case tracking-normal'>— comma-separated</span>
-                    </label>
-                    <input name='useCases' value={form.useCases} onChange={handleChange} className='admin-input' placeholder='kitchen countertops, flooring, wall cladding, bathroom' />
-                  </div>
-                  <div className='sm:col-span-2'>
-                    <label className='admin-label'>Description</label>
-                    <textarea
-                      name='description'
-                      value={form.description}
-                      onChange={handleChange}
-                      rows={3}
-                      className='admin-input resize-none'
-                      placeholder="Describe the stone's finish, veining pattern, and best applications…"
-                    />
-                  </div>
+      {/* ── Product form modal (Radix Dialog — Esc + outside click to close) ── */}
+      <ProductFormDialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          if (!open && !saving) setFormOpen(false);
+        }}
+        form={form}
+        setForm={setForm}
+        editingId={editingId}
+        saving={saving}
+        onSave={handleSave}
+        onAddColorTag={addColorTag}
+        onRemoveColorTag={removeColorTag}
+        handleChange={handleChange}
+      />
+
+      {/* ── Delete confirmation (Radix AlertDialog) ── */}
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+        title='Delete product?'
+        description='This action cannot be undone. The product will be permanently removed from the catalog.'
+        confirmLabel={deleting ? 'Deleting…' : 'Delete product'}
+        onConfirm={confirmDelete}
+        variant='danger'
+      />
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────
+   Product form dialog
+───────────────────────────────────────────────────────── */
+
+interface ProductFormDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  form: ReturnType<typeof emptyForm>;
+  setForm: React.Dispatch<React.SetStateAction<ReturnType<typeof emptyForm>>>;
+  editingId: string | null;
+  saving: boolean;
+  onSave: (e: React.FormEvent) => void;
+  onAddColorTag: () => void;
+  onRemoveColorTag: (color: string) => void;
+  handleChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
+}
+
+function ProductFormDialog({ open, onOpenChange, form, setForm, editingId, saving, onSave, onAddColorTag, onRemoveColorTag, handleChange }: ProductFormDialogProps) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className='fixed inset-0 z-50 bg-black/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-200' />
+        <Dialog.Content
+          className='fixed left-1/2 top-1/2 z-50 w-full max-w-2xl -translate-x-1/2 -translate-y-1/2 max-h-[90vh] flex flex-col rounded-2xl border border-admin-border-subtle bg-admin-surface text-admin-text-primary shadow-2xl overflow-hidden data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] duration-200'
+          aria-describedby={undefined}
+        >
+          {/* Header */}
+          <div className='flex items-center justify-between gap-3 px-6 py-5 border-b border-admin-border-subtle bg-admin-surface-2 shrink-0'>
+            <div>
+              <Dialog.Title className='text-base font-semibold text-admin-text-primary'>{editingId ? 'Edit Product' : 'New Product'}</Dialog.Title>
+              <p className='text-xs text-admin-text-muted mt-0.5'>{editingId ? 'Update the product details below.' : 'Fill in the details to add a new product to the catalog.'}</p>
+            </div>
+            <Dialog.Close asChild>
+              <button className='p-2 hover:bg-admin-surface rounded-xl transition-colors text-admin-text-muted hover:text-admin-text-primary' aria-label='Close'>
+                <HiX size={17} />
+              </button>
+            </Dialog.Close>
+          </div>
+
+          {/* Scrollable form */}
+          <form onSubmit={onSave} className='flex-1 overflow-y-auto px-6 py-6 space-y-7'>
+            {/* 1 — Images */}
+            <section>
+              <SectionHeading step={1} title='Product Images' subtitle='Upload up to 3 photos. Hover an image to set it as cover, replace, or remove it. Images are uploaded when you save.' />
+              <ImageManager images={form.images} onChange={(imgs) => setForm((prev) => ({ ...prev, images: imgs }))} maxImages={3} />
+            </section>
+
+            <Divider />
+
+            {/* 2 — Basic Info */}
+            <section className='space-y-4'>
+              <SectionHeading step={2} title='Basic Information' />
+              <div>
+                <label className='admin-label'>Product Name *</label>
+                <input type='text' name='name' value={form.name} onChange={handleChange} required className='admin-input' placeholder='e.g., Calacatta Gold Marble' />
+              </div>
+              <div>
+                <label className='admin-label'>Description</label>
+                <textarea
+                  name='description'
+                  value={form.description}
+                  onChange={handleChange}
+                  rows={3}
+                  className='admin-input resize-none'
+                  placeholder='Describe the appearance, texture, and ideal use cases…'
+                />
+              </div>
+            </section>
+
+            <Divider />
+
+            {/* 3 — Material Details */}
+            <section className='space-y-4'>
+              <SectionHeading step={3} title='Material Details' />
+
+              <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
+                <div>
+                  <label className='admin-label'>Material Type *</label>
+                  <select name='materialType' value={form.materialType} onChange={handleChange} required className='admin-input'>
+                    <option value='granite'>Granite</option>
+                    <option value='marble'>Marble</option>
+                    <option value='quartz'>Quartz</option>
+                    <option value='quartzite'>Quartzite</option>
+                    <option value='limestone'>Limestone</option>
+                    <option value='travertine'>Travertine</option>
+                    <option value='sandstone'>Sandstone</option>
+                    <option value='slate'>Slate</option>
+                    <option value='onyx'>Onyx</option>
+                    <option value='coral_stone'>Coral Stone</option>
+                    <option value='flagstone'>Flagstone</option>
+                    <option value='other'>Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className='admin-label'>Finish</label>
+                  <select name='finish' value={form.finish} onChange={handleChange} className='admin-input'>
+                    {PRODUCT_FINISHES.map((f) => (
+                      <option key={f} value={f}>
+                        {f.charAt(0).toUpperCase() + f.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className='admin-label'>Origin</label>
+                  <input type='text' name='origin' value={form.origin} onChange={handleChange} className='admin-input' placeholder='Country / region' />
                 </div>
               </div>
 
-              {/* ── Pricing ── */}
-              <div className='px-6 py-6 space-y-4'>
-                <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Pricing (TTD)</p>
-                <div className='bg-white/2 rounded-xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-4'>
-                  <div>
-                    <label className='admin-label'>Per Sq Ft</label>
-                    <input type='number' name='pricePerSqFt' value={form.pricePerSqFt} onChange={handleChange} className='admin-input' placeholder='120' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Per Sheet</label>
-                    <input type='number' name='pricePerSheet' value={form.pricePerSheet} onChange={handleChange} className='admin-input' placeholder='4500' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Custom Price</label>
-                    <input type='number' name='price' value={form.price} onChange={handleChange} className='admin-input' placeholder='850' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Custom Unit</label>
-                    <input name='priceUnit' value={form.priceUnit} onChange={handleChange} className='admin-input' placeholder='per sq ft' />
-                  </div>
-                </div>
-              </div>
-
-              {/* ── Visibility & Categories (NEW) ── */}
-              <div className='px-6 py-6 space-y-4'>
-                <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Visibility &amp; Categories</p>
-                <div className='bg-white/2 rounded-xl p-4 space-y-4'>
-                  <div>
-                    <label className='admin-label'>Visibility Status *</label>
-                    <FormSelect name='visibility' value={form.visibility} onChange={handleChange}>
-                      {VISIBILITY_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label} — {opt.description}
-                        </option>
-                      ))}
-                    </FormSelect>
-                  </div>
-                  <div>
-                    <label className='admin-label mb-2 block'>Product Categories</label>
-                    <div className='grid grid-cols-2 sm:grid-cols-3 gap-3'>
-                      {PRODUCT_CATEGORIES.map((cat) => (
-                        <label key={cat} className='flex items-center gap-2 cursor-pointer select-none'>
-                          <input type='checkbox' checked={form.categories.includes(cat)} onChange={() => handleCategoryToggle(cat)} className='accent-gold w-4 h-4 rounded' />
-                          <span className='text-sm'>{CATEGORY_LABELS[cat]}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* ── Product Specifications (NEW) ── */}
-              <div className='px-6 py-6 space-y-4'>
-                <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Product Specifications</p>
-                <div className='bg-white/2 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-4'>
-                  <div>
-                    <label className='admin-label'>Finish Type</label>
-                    <FormSelect name='finish' value={form.finish} onChange={handleChange}>
-                      {PRODUCT_FINISHES.map((f) => (
-                        <option key={f} value={f}>
-                          {FINISH_LABELS[f]}
-                        </option>
-                      ))}
-                    </FormSelect>
-                  </div>
-                  <div>
-                    <label className='admin-label'>Durability Rating (1-10, Mohs)</label>
-                    <input type='number' name='durabilityRating' value={form.durabilityRating} onChange={handleChange} className='admin-input' placeholder='7' min='1' max='10' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Origin / Source</label>
-                    <input name='origin' value={form.origin} onChange={handleChange} className='admin-input' placeholder='e.g., Italy, India, Brazil' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Maintenance Notes</label>
-                    <input name='maintenanceNotes' value={form.maintenanceNotes} onChange={handleChange} className='admin-input' placeholder='e.g., Seal annually, avoid acidic cleaners' />
-                  </div>
-                </div>
-              </div>
-
-              {/* ── Dimensions (NEW) ── */}
-              <div className='px-6 py-6 space-y-4'>
-                <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Dimensions (Optional)</p>
-                <div className='bg-white/2 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-4'>
-                  <div>
-                    <label className='admin-label'>Length (mm)</label>
-                    <input type='number' name='dimensionLength' value={form.dimensionLength} onChange={handleChange} className='admin-input' placeholder='2000' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Width (mm)</label>
-                    <input type='number' name='dimensionWidth' value={form.dimensionWidth} onChange={handleChange} className='admin-input' placeholder='1000' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Thickness (mm)</label>
-                    <input type='number' name='dimensionThickness' value={form.dimensionThickness} onChange={handleChange} className='admin-input' placeholder='30' />
-                  </div>
-                </div>
-              </div>
-
-              {/* ── Availability Details (NEW) ── */}
-              <div className='px-6 py-6 space-y-4'>
-                <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Availability Details (Optional)</p>
-                <div className='bg-white/2 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-4'>
-                  <div>
-                    <label className='admin-label'>Restock Date</label>
-                    <input type='date' name='restockDate' value={form.restockDate} onChange={handleChange} className='admin-input' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Lead Time (days)</label>
-                    <input type='number' name='leadTimeDays' value={form.leadTimeDays} onChange={handleChange} className='admin-input' placeholder='14' />
-                  </div>
-                  <div>
-                    <label className='admin-label'>Quantity Available</label>
-                    <input type='number' name='quantity' value={form.quantity} onChange={handleChange} className='admin-input' placeholder='5' />
-                  </div>
-                </div>
-              </div>
-
-              {/* ── Visibility & Display Priority ── */}
-              <div className='px-6 py-6 space-y-4'>
-                <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Visibility &amp; Display Priority</p>
-                <div className='bg-white/2 rounded-xl p-4 space-y-4'>
-                  <div className='flex flex-wrap items-center gap-5'>
-                    <label className='flex items-center gap-2.5 cursor-pointer text-sm select-none'>
-                      <input type='checkbox' name='featured' checked={form.featured} onChange={handleChange} className='accent-gold w-4 h-4 rounded' />
-                      <span>Featured</span>
-                      <span className='text-foreground-muted text-xs'>(shown on homepage)</span>
-                    </label>
-                    <label className='flex items-center gap-2.5 cursor-pointer text-sm select-none'>
-                      <input type='checkbox' name='hidden' checked={form.hidden} onChange={handleChange} className='accent-gold w-4 h-4 rounded' />
-                      <span>Hidden</span>
-                      <span className='text-foreground-muted text-xs'>(invisible to public)</span>
-                    </label>
-                  </div>
-                  <div className='flex items-start gap-3 pt-1 border-t border-border/40'>
-                    <div>
-                      <label className='admin-label mb-1'>Display Priority</label>
-                      <input type='number' name='rankOrder' value={form.rankOrder} onChange={handleChange} className='admin-input w-24 text-center' placeholder='0' />
-                    </div>
-                    <p className='text-xs text-foreground-muted mt-6 leading-relaxed'>
-                      Controls sort order in the catalog. A lower number appears earlier — set&nbsp;<strong className='text-foreground/70'>1</strong> to pin a product to the top, or leave at&nbsp;
-                      <strong className='text-foreground/70'>0</strong> for default (newest first).
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* ── Images ── */}
-              <div className='px-6 py-6 space-y-4'>
-                <p className='text-[10px] text-gold uppercase tracking-[0.18em] font-semibold'>Images</p>
-                <div className='bg-white/2 rounded-xl p-4'>
-                  <ImageUploader
-                    label='Up to 3 images — the first is used as the main display image'
-                    value={form.images}
-                    onChange={(urls) => setForm((prev) => ({ ...prev, images: urls }))}
-                    maxImages={3}
+              {/* Colors */}
+              <div>
+                <label className='admin-label'>Available Colors</label>
+                <div className='flex gap-2'>
+                  <input
+                    type='text'
+                    name='colorInput'
+                    value={form.colorInput}
+                    onChange={handleChange}
+                    className='admin-input flex-1'
+                    placeholder='e.g., Black, Cream, Galaxy Blue'
+                    onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), onAddColorTag())}
                   />
+                  <button
+                    type='button'
+                    onClick={onAddColorTag}
+                    className='px-4 py-2 bg-admin-surface-2 hover:bg-admin-surface border border-admin-border-subtle text-admin-text-secondary hover:text-admin-text-primary rounded-lg text-xs font-medium transition-colors'
+                  >
+                    Add
+                  </button>
                 </div>
+                {form.colorTags.length > 0 && (
+                  <div className='flex flex-wrap gap-1.5 mt-2.5'>
+                    {form.colorTags.map((color) => (
+                      <span
+                        key={color}
+                        className='inline-flex items-center gap-1.5 bg-admin-accent-primary/10 border border-admin-accent-primary/30 text-admin-accent-primary px-2.5 py-1 rounded-full text-xs font-medium'
+                      >
+                        {color}
+                        <button type='button' onClick={() => onRemoveColorTag(color)} className='hover:text-red-400 transition-colors' aria-label={`Remove ${color}`}>
+                          <HiX size={11} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {/* ── Actions ── */}
-              <div className='flex gap-3 px-6 py-5 bg-background/30'>
-                <button
-                  type='submit'
-                  disabled={saving}
-                  className='px-7 py-2.5 bg-gold hover:bg-gold-light text-background text-sm font-semibold tracking-wide rounded-lg transition-all shadow-md shadow-gold/20 disabled:opacity-60'
+              {/* Characteristics */}
+              <div>
+                <label className='admin-label'>Stone Characteristics</label>
+                <div className='grid grid-cols-2 sm:grid-cols-3 gap-2.5 mt-2'>
+                  {[
+                    { key: 'veining', label: 'Veining' },
+                    { key: 'speckled', label: 'Speckled' },
+                    { key: 'fossils', label: 'Fossils' },
+                    { key: 'layered', label: 'Layered / Banded' },
+                    { key: 'glassParticles', label: 'Glass Particles' },
+                    { key: 'crystalFilled', label: 'Crystal Formations' },
+                    { key: 'variegated', label: 'Multi-Color Variations' },
+                    { key: 'translucent', label: 'Translucent' },
+                    { key: 'metallic', label: 'Metallic Veins / Flecks' },
+                    { key: 'porous', label: 'Porous / Textured' },
+                  ].map(({ key, label }) => {
+                    const checked = (form.characteristics as any)[key] as boolean;
+                    return (
+                      <button
+                        key={key}
+                        type='button'
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            characteristics: { ...prev.characteristics, [key]: !checked },
+                          }))
+                        }
+                        className='flex items-center gap-2 text-left group'
+                      >
+                        <span
+                          className={`w-4 h-4 shrink-0 rounded border flex items-center justify-center transition-colors ${
+                            checked ? 'bg-admin-accent-primary border-admin-accent-primary' : 'border-admin-border-subtle group-hover:border-admin-accent-primary/50'
+                          }`}
+                        >
+                          {checked && <HiCheck size={11} className='text-white' />}
+                        </span>
+                        <span className='text-xs text-admin-text-secondary group-hover:text-admin-text-primary transition-colors'>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            <Divider />
+
+            {/* 4 — Pricing */}
+            <section className='space-y-4'>
+              <SectionHeading step={4} title='Pricing' subtitle='Set one or both pricing modes — they appear on the product page.' />
+              <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
+                <div>
+                  <label className='admin-label'>Price Per Sq Ft (TTD)</label>
+                  <input type='number' name='pricePerSqFt' value={form.pricePerSqFt} onChange={handleChange} className='admin-input' step='0.01' placeholder='e.g., 150.00' />
+                </div>
+                <div>
+                  <label className='admin-label'>Price Per Sheet (TTD)</label>
+                  <input type='number' name='pricePerSheet' value={form.pricePerSheet} onChange={handleChange} className='admin-input' step='0.01' placeholder='e.g., 2500.00' />
+                </div>
+              </div>
+            </section>
+
+            <Divider />
+
+            {/* 5 — Categories */}
+            <section className='space-y-3'>
+              <SectionHeading step={5} title='Categories' />
+              <div className='grid grid-cols-2 sm:grid-cols-3 gap-2.5'>
+                {PRODUCT_CATEGORIES.map((cat) => {
+                  const checked = form.categories.includes(cat);
+                  return (
+                    <button
+                      key={cat}
+                      type='button'
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          categories: checked ? prev.categories.filter((c) => c !== cat) : [...prev.categories, cat],
+                        }))
+                      }
+                      className='flex items-center gap-2 text-left group'
+                    >
+                      <span
+                        className={`w-4 h-4 shrink-0 rounded border flex items-center justify-center transition-colors ${
+                          checked ? 'bg-admin-accent-primary border-admin-accent-primary' : 'border-admin-border-subtle group-hover:border-admin-accent-primary/50'
+                        }`}
+                      >
+                        {checked && <HiCheck size={11} className='text-white' />}
+                      </span>
+                      <span className='text-xs text-admin-text-secondary group-hover:text-admin-text-primary transition-colors capitalize'>{cat.replace(/-/g, ' ')}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <Divider />
+
+            {/* 6 — Status */}
+            <section className='space-y-4'>
+              <SectionHeading step={6} title='Status & Visibility' />
+              <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
+                <div>
+                  <label className='admin-label'>Visibility</label>
+                  <select name='visibility' value={form.visibility} onChange={handleChange} className='admin-input'>
+                    <option value='public'>Public (Live)</option>
+                    <option value='draft'>Draft</option>
+                    <option value='hidden'>Hidden</option>
+                    <option value='coming-soon'>Coming Soon</option>
+                    <option value='out-of-stock'>Out of Stock</option>
+                  </select>
+                </div>
+                <div>
+                  <label className='admin-label'>Availability</label>
+                  <select name='availability' value={form.availability} onChange={handleChange} className='admin-input'>
+                    <option value='in_stock'>In Stock</option>
+                    <option value='limited'>Limited Stock</option>
+                    <option value='out_of_stock'>Out of Stock</option>
+                    <option value='by_order'>By Order</option>
+                  </select>
+                </div>
+              </div>
+              <button type='button' onClick={() => setForm((prev) => ({ ...prev, featured: !prev.featured }))} className='flex items-center gap-3 text-left group w-fit'>
+                <span
+                  className={`w-4 h-4 shrink-0 rounded border flex items-center justify-center transition-colors ${
+                    form.featured ? 'bg-admin-accent-primary border-admin-accent-primary' : 'border-admin-border-subtle group-hover:border-admin-accent-primary/50'
+                  }`}
                 >
-                  {saving ? 'Saving…' : editingId ? 'Update Product' : 'Create Product'}
-                </button>
+                  {form.featured && <HiCheck size={11} className='text-white' />}
+                </span>
+                <div>
+                  <span className='text-sm font-medium text-admin-text-primary'>Featured Product</span>
+                  <p className='text-xs text-admin-text-muted'>Displayed in the featured section on the homepage</p>
+                </div>
+              </button>
+            </section>
+
+            <Divider />
+
+            {/* 7 — Maintenance */}
+            <section className='space-y-3'>
+              <SectionHeading step={7} title='Care & Maintenance' subtitle='Optional notes shown to customers on the product page.' />
+              <textarea
+                name='maintenanceNotes'
+                value={form.maintenanceNotes}
+                onChange={handleChange}
+                rows={2}
+                className='admin-input resize-none'
+                placeholder='e.g., "Requires sealing annually. Avoid acidic cleaners."'
+              />
+            </section>
+
+            {/* Footer */}
+            <div className='flex items-center justify-end gap-3 pt-4 border-t border-admin-border-subtle'>
+              <Dialog.Close asChild>
                 <button
                   type='button'
-                  onClick={() => setFormOpen(false)}
-                  className='px-5 py-2.5 border border-border/60 hover:border-foreground-muted/40 text-sm text-foreground-muted hover:text-foreground rounded-lg transition-all'
+                  disabled={saving}
+                  className='px-4 py-2.5 text-sm font-medium text-admin-text-secondary hover:text-admin-text-primary transition-colors disabled:opacity-50 rounded-xl hover:bg-admin-surface-2'
                 >
                   Cancel
                 </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Filter bar */}
-      <div className='flex flex-wrap items-center gap-3 mb-6'>
-        <div className='relative flex-1 min-w-45'>
-          <HiSearch size={14} className='absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none' />
-          <input className='admin-input pl-8' placeholder='Search products…' value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <div className='relative'>
-          <select className='admin-input w-auto appearance-none pr-8 cursor-pointer' value={filterMaterial} onChange={(e) => setFilterMaterial(e.target.value as MaterialType | '')}>
-            <option value=''>All materials</option>
-            {MATERIAL_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {MATERIAL_LABELS[t]}
-              </option>
-            ))}
-          </select>
-          <div className='pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted'>
-            <HiChevronDown size={13} />
-          </div>
-        </div>
-        <div className='flex border border-border rounded overflow-hidden text-xs'>
-          {(['all', 'visible', 'hidden'] as const).map((v) => (
-            <button
-              key={v}
-              onClick={() => setFilterVisibility(v)}
-              className={`px-3 py-2 capitalize transition-colors ${filterVisibility === v ? 'bg-gold text-black font-semibold' : 'text-foreground-muted hover:text-foreground'}`}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
-        <span className='text-xs text-foreground-muted ml-auto'>
-          {filteredProducts.length} product{filteredProducts.length !== 1 ? 's' : ''}
-        </span>
-      </div>
-
-      {/* Bulk action bar */}
-      {selected.size > 0 && (
-        <div className='flex items-center gap-3 px-4 py-2.5 bg-surface border border-gold/30 rounded mb-4'>
-          <span className='text-sm text-foreground-muted'>{selected.size} selected</span>
-          <div className='flex gap-2 ml-auto'>
-            <button onClick={handleBulkShow} className='px-3 py-1.5 text-xs border border-border hover:border-gold text-foreground-muted hover:text-gold rounded transition-colors'>
-              Show
-            </button>
-            <button onClick={handleBulkHide} className='px-3 py-1.5 text-xs border border-border hover:border-gold text-foreground-muted hover:text-gold rounded transition-colors'>
-              Hide
-            </button>
-            <button
-              onClick={handleBulkDelete}
-              disabled={bulkDeleting}
-              className='px-3 py-1.5 text-xs border border-red-800 text-red-400 hover:bg-red-900/30 rounded transition-colors disabled:opacity-50'
-            >
-              {bulkDeleting ? 'Deleting…' : 'Delete'}
-            </button>
-            <button onClick={() => setSelected(new Set())} className='px-3 py-1.5 text-xs text-foreground-muted hover:text-foreground transition-colors'>
-              Clear
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Products table */}
-      {loading ? (
-        <div className='flex items-center justify-center py-20'>
-          <div className='w-6 h-6 border-2 border-gold border-t-transparent rounded-full animate-spin' />
-        </div>
-      ) : products.length === 0 ? (
-        <div className='py-20 text-center border border-border'>
-          <p className='text-foreground-muted text-sm mb-4'>No products yet.</p>
-          <button onClick={openNew} className='px-5 py-2 border border-gold text-gold hover:bg-gold hover:text-background text-sm transition-colors'>
-            Add First Product
-          </button>
-        </div>
-      ) : (
-        <div className='border border-border overflow-hidden'>
-          <table className='w-full text-sm'>
-            <thead className='bg-surface border-b border-border'>
-              <tr>
-                <th className='px-4 py-3 w-10'>
-                  <input type='checkbox' checked={allSelected} onChange={toggleSelectAll} className='accent-gold cursor-pointer' />
-                </th>
-                <th className='text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted'>Name</th>
-                <th className='text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted hidden md:table-cell'>Type</th>
-                <th className='text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted hidden lg:table-cell'>Availability</th>
-                <th className='text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted hidden sm:table-cell'>Views</th>
-                <th className='text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted'>Status</th>
-                <th className='text-right px-4 py-3 text-xs font-semibold uppercase tracking-wider text-foreground-muted'>Actions</th>
-              </tr>
-            </thead>
-            <tbody className='divide-y divide-border'>
-              {filteredProducts.map((product) => (
-                <tr key={product.id} className={`hover:bg-surface transition-colors ${product.hidden ? 'opacity-50' : ''}`}>
-                  <td className='px-4 py-3'>
-                    <input type='checkbox' checked={selected.has(product.id)} onChange={() => toggleSelect(product.id)} className='accent-gold cursor-pointer' />
-                  </td>
-                  <td className='px-4 py-3'>
-                    <div>
-                      <p className='font-medium'>{product.name}</p>
-                      {product.featured && <span className='text-[10px] text-gold uppercase tracking-wider'>Featured</span>}
-                    </div>
-                  </td>
-                  <td className='px-4 py-3 text-foreground-muted capitalize hidden md:table-cell'>{product.materialType}</td>
-                  <td className='px-4 py-3 hidden lg:table-cell'>
-                    <select
-                      value={product.availability}
-                      onChange={(e) => handleAvailabilityChange(product, e.target.value as AvailabilityStatus)}
-                      className='text-xs bg-background border border-border text-foreground px-2 py-1 rounded outline-none focus:border-gold transition-colors'
-                    >
-                      <option value='in_stock'>In Stock</option>
-                      <option value='limited'>Limited</option>
-                      <option value='by_order'>By Order</option>
-                      <option value='out_of_stock'>Out of Stock</option>
-                    </select>
-                  </td>
-                  <td className='px-4 py-3 text-foreground-muted hidden sm:table-cell'>{product.viewCount}</td>
-                  <td className='px-4 py-3'>
-                    <span className={`text-[11px] font-medium ${product.hidden ? 'text-foreground-muted' : 'text-emerald-400'}`}>{product.hidden ? 'Hidden' : 'Visible'}</span>
-                  </td>
-                  <td className='px-4 py-3'>
-                    <div className='flex items-center gap-2 justify-end'>
-                      <Link href={`/product/${product.slug}`} target='_blank' className='p-1.5 text-foreground-muted hover:text-foreground transition-colors' title='View'>
-                        <HiEye size={16} />
-                      </Link>
-                      <button onClick={() => handleToggleHide(product)} className='p-1.5 text-foreground-muted hover:text-gold transition-colors' title={product.hidden ? 'Show' : 'Hide'}>
-                        {product.hidden ? <HiEye size={16} /> : <HiEyeOff size={16} />}
-                      </button>
-                      <button onClick={() => openEdit(product)} className='p-1.5 text-foreground-muted hover:text-gold transition-colors' title='Edit'>
-                        <HiPencil size={16} />
-                      </button>
-                      <button onClick={() => setDeleteConfirm(product.id)} className='p-1.5 text-foreground-muted hover:text-red-400 transition-colors' title='Delete'>
-                        <HiTrash size={16} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Delete confirm dialog */}
-      {deleteConfirm && (
-        <div className='fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4'>
-          <div className='bg-surface border border-border p-6 max-w-sm w-full'>
-            <h3 className='font-display text-xl font-semibold mb-2'>Delete Product?</h3>
-            <p className='text-sm text-foreground-muted mb-6'>This action cannot be undone. The product and all associated data will be permanently deleted.</p>
-            <div className='flex gap-3'>
-              <button onClick={() => handleDelete(deleteConfirm)} className='px-5 py-2 bg-red-900 hover:bg-red-800 text-red-100 text-sm font-semibold transition-colors'>
-                Delete Permanently
-              </button>
-              <button onClick={() => setDeleteConfirm(null)} className='px-5 py-2 border border-border text-sm hover:border-foreground-muted transition-colors'>
-                Cancel
+              </Dialog.Close>
+              <button
+                type='submit'
+                disabled={saving}
+                className='flex items-center gap-2 px-6 py-2.5 text-sm font-semibold bg-admin-accent-primary text-white rounded-xl hover:bg-admin-accent-primary-hover transition-colors disabled:opacity-60 disabled:cursor-not-allowed min-w-32 justify-center'
+              >
+                {saving ? (
+                  <>
+                    <span className='w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin' />
+                    Saving…
+                  </>
+                ) : editingId ? (
+                  'Save Changes'
+                ) : (
+                  'Create Product'
+                )}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
 
-      {/* Admin input styles via Tailwind @apply workaround */}
-      <style>{`
-        .admin-label { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--foreground-muted); margin-bottom: 6px; }
-        .admin-input { width: 100%; background: var(--background); border: 1px solid var(--border); color: var(--foreground); font-size: 14px; padding: 10px 14px; outline: none; border-radius: 8px; transition: border-color 0.2s, box-shadow 0.2s; }
-        .admin-input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 12%, transparent); }
-        .admin-input::placeholder { color: color-mix(in srgb, var(--foreground-muted) 45%, transparent); }
-        select.admin-input { appearance: none; }
-        select.admin-input option { background: var(--surface); }
-      `}</style>
+/* ── Shared UI helpers ── */
+
+function SectionHeading({ step, title, subtitle }: { step: number; title: string; subtitle?: string }) {
+  return (
+    <div className='flex items-start gap-3 mb-4'>
+      <span className='w-6 h-6 shrink-0 rounded-full bg-admin-accent-primary/15 text-admin-accent-primary text-xs font-bold flex items-center justify-center mt-0.5'>{step}</span>
+      <div>
+        <h3 className='text-sm font-semibold text-admin-text-primary'>{title}</h3>
+        {subtitle && <p className='text-xs text-admin-text-muted mt-0.5'>{subtitle}</p>}
+      </div>
     </div>
   );
+}
+
+function Divider() {
+  return <hr className='border-admin-border-subtle' />;
 }

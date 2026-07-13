@@ -16,7 +16,7 @@ export default function cfImageLoader({ src, width, quality }: LoaderParams): st
     // split('/') → ['https:', '', 'imagedelivery.net', hash, id, variant]
     // slice(0, 5) → ['https:', '', 'imagedelivery.net', hash, id]
     const base = src.split('/').slice(0, 5).join('/');
-    return `${base}/w=${width},q=${quality ?? 85}`;
+    return `${base}/w=${width},q=${quality ?? 90},format=auto`;
   }
   // Firebase Storage, Unsplash, blob previews, local public paths — direct serve
   return src;

@@ -120,7 +120,7 @@ function ReportsContent() {
     <div className='p-6 space-y-8'>
       {loading ? (
         <div className='flex items-center justify-center py-20'>
-          <div className='w-6 h-6 border-2 border-gold border-t-transparent rounded-full animate-spin' />
+          <div className='w-6 h-6 border-2 border-admin-accent-primary border-t-transparent rounded-full animate-spin' />
         </div>
       ) : (
         <>
@@ -136,38 +136,38 @@ function ReportsContent() {
               { label: 'Clients', value: clients.length },
               { label: 'Total Views', value: products.reduce((s, p) => s + p.viewCount, 0).toLocaleString() },
             ].map((k) => (
-              <div key={k.label} className='bg-surface border border-border rounded-lg p-4'>
-                <p className='text-xs text-foreground-muted uppercase tracking-wider mb-1'>{k.label}</p>
-                <p className='text-xl font-semibold text-foreground'>{k.value}</p>
+              <div key={k.label} className='bg-admin-surface border border-admin-border-subtle rounded-lg p-4'>
+                <p className='text-xs text-admin-text-secondary uppercase tracking-wider mb-1'>{k.label}</p>
+                <p className='text-xl font-semibold text-admin-text-primary'>{k.value}</p>
               </div>
             ))}
           </div>
 
           {/* Revenue chart */}
-          <div className='bg-surface border border-border rounded-lg p-6'>
-            <h3 className='text-sm font-semibold text-foreground mb-4'>Revenue — Last 6 Months (TTD)</h3>
+          <div className='bg-admin-surface border border-admin-border-subtle rounded-lg p-6'>
+            <h3 className='text-sm font-semibold text-admin-text-primary mb-4'>Revenue — Last 6 Months (TTD)</h3>
             <ResponsiveContainer width='100%' height={220}>
               <LineChart data={revenueData} margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray='3 3' stroke='rgba(201,168,76,0.1)' />
-                <XAxis dataKey='month' tick={{ fill: 'var(--foreground-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: 'var(--foreground-muted)', fontSize: 11 }} axisLine={false} tickLine={false} width={60} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
+                <XAxis dataKey='month' tick={{ fill: 'var(--admin-text-secondary)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: 'var(--admin-text-secondary)', fontSize: 11 }} axisLine={false} tickLine={false} width={60} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
                 <Tooltip
-                  contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--foreground)', fontSize: 12 }}
+                  contentStyle={{ background: 'var(--admin-surface)', border: '1px solid var(--admin-border-subtle)', color: 'var(--admin-text-primary)', fontSize: 12 }}
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   formatter={(v: any) => (v ? [`TTD ${v.toLocaleString('en-TT', { minimumFractionDigits: 2 })}`, 'Revenue'] : ['', 'Revenue'])}
                 />
-                <Line type='monotone' dataKey='revenueTTD' stroke='var(--gold)' strokeWidth={2} dot={{ fill: 'var(--gold)', r: 3 }} activeDot={{ r: 5 }} />
+                <Line type='monotone' dataKey='revenueTTD' stroke='var(--admin-accent-primary)' strokeWidth={2} dot={{ fill: 'var(--admin-accent-primary)', r: 3 }} activeDot={{ r: 5 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
 
           {/* Job pipeline */}
-          <div className='bg-surface border border-border rounded-lg p-6'>
-            <h3 className='text-sm font-semibold text-foreground mb-4'>Job Pipeline by Status</h3>
+          <div className='bg-admin-surface border border-admin-border-subtle rounded-lg p-6'>
+            <h3 className='text-sm font-semibold text-admin-text-primary mb-4'>Job Pipeline by Status</h3>
             <div className='overflow-x-auto'>
               <table className='w-full text-sm'>
                 <thead>
-                  <tr className='border-b border-border text-xs text-foreground-muted uppercase tracking-wider'>
+                  <tr className='border-b border-admin-border-subtle text-xs text-admin-text-secondary uppercase tracking-wider'>
                     <th className='text-left py-2'>Status</th>
                     <th className='text-right py-2'>Count</th>
                     <th className='text-right py-2'>Total Value (TTD)</th>
@@ -181,11 +181,11 @@ function ReportsContent() {
                       const statusJobs = jobs.filter((j) => j.status === status);
                       const total = statusJobs.reduce((s, j) => s + j.totalAmountTTD, 0);
                       return (
-                        <tr key={status} className='border-b border-border/50'>
-                          <td className='py-2 text-foreground'>{STATUS_LABELS[status] ?? status}</td>
-                          <td className='py-2 text-right text-foreground-muted'>{count}</td>
-                          <td className='py-2 text-right text-foreground'>${total.toLocaleString('en-TT', { minimumFractionDigits: 2 })}</td>
-                          <td className='py-2 text-right text-foreground-muted'>${(total / TTD_USD).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+                        <tr key={status} className='border-b border-admin-border-subtle/50'>
+                          <td className='py-2 text-admin-text-primary'>{STATUS_LABELS[status] ?? status}</td>
+                          <td className='py-2 text-right text-admin-text-secondary'>{count}</td>
+                          <td className='py-2 text-right text-admin-text-primary'>${total.toLocaleString('en-TT', { minimumFractionDigits: 2 })}</td>
+                          <td className='py-2 text-right text-admin-text-secondary'>${(total / TTD_USD).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
                         </tr>
                       );
                     })}
@@ -195,12 +195,12 @@ function ReportsContent() {
           </div>
 
           {/* Top products */}
-          <div className='bg-surface border border-border rounded-lg p-6'>
-            <h3 className='text-sm font-semibold text-foreground mb-4'>Top 10 Products by Views</h3>
+          <div className='bg-admin-surface border border-admin-border-subtle rounded-lg p-6'>
+            <h3 className='text-sm font-semibold text-admin-text-primary mb-4'>Top 10 Products by Views</h3>
             <div className='overflow-x-auto'>
               <table className='w-full text-sm'>
                 <thead>
-                  <tr className='border-b border-border text-xs text-foreground-muted uppercase tracking-wider'>
+                  <tr className='border-b border-admin-border-subtle text-xs text-admin-text-secondary uppercase tracking-wider'>
                     <th className='text-left py-2'>#</th>
                     <th className='text-left py-2'>Product</th>
                     <th className='text-left py-2'>Type</th>
@@ -210,12 +210,12 @@ function ReportsContent() {
                 </thead>
                 <tbody>
                   {topProducts.map((p, i) => (
-                    <tr key={p.id} className='border-b border-border/50'>
-                      <td className='py-2 text-foreground-muted'>{i + 1}</td>
-                      <td className='py-2 text-foreground font-medium'>{p.name}</td>
-                      <td className='py-2 text-foreground-muted capitalize'>{p.materialType}</td>
-                      <td className='py-2 text-right text-foreground'>{p.viewCount.toLocaleString()}</td>
-                      <td className='py-2 text-right text-foreground-muted'>{p.inquiryCount.toLocaleString()}</td>
+                    <tr key={p.id} className='border-b border-admin-border-subtle/50'>
+                      <td className='py-2 text-admin-text-secondary'>{i + 1}</td>
+                      <td className='py-2 text-admin-text-primary font-medium'>{p.name}</td>
+                      <td className='py-2 text-admin-text-secondary capitalize'>{p.materialType}</td>
+                      <td className='py-2 text-right text-admin-text-primary'>{p.viewCount.toLocaleString()}</td>
+                      <td className='py-2 text-right text-admin-text-secondary'>{p.inquiryCount.toLocaleString()}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -224,26 +224,26 @@ function ReportsContent() {
           </div>
 
           {/* Export */}
-          <div className='bg-surface border border-border rounded-lg p-6'>
-            <h3 className='text-sm font-semibold text-foreground mb-4'>Export Data</h3>
+          <div className='bg-admin-surface border border-admin-border-subtle rounded-lg p-6'>
+            <h3 className='text-sm font-semibold text-admin-text-primary mb-4'>Export Data</h3>
             <div className='flex flex-wrap gap-3'>
               <button
                 onClick={() => exportJobsCSV(jobs)}
-                className='flex items-center gap-2 px-4 py-2 border border-border text-foreground-muted hover:border-gold hover:text-gold text-sm rounded transition-colors'
+                className='flex items-center gap-2 px-4 py-2 border border-admin-border-subtle text-admin-text-secondary hover:border-admin-accent-primary hover:text-admin-accent-primary text-sm rounded transition-colors'
               >
                 <HiDownload size={15} />
                 Jobs CSV
               </button>
               <button
                 onClick={() => exportProductsCSV(products)}
-                className='flex items-center gap-2 px-4 py-2 border border-border text-foreground-muted hover:border-gold hover:text-gold text-sm rounded transition-colors'
+                className='flex items-center gap-2 px-4 py-2 border border-admin-border-subtle text-admin-text-secondary hover:border-admin-accent-primary hover:text-admin-accent-primary text-sm rounded transition-colors'
               >
                 <HiDownload size={15} />
                 Products CSV
               </button>
               <button
                 onClick={() => exportClientsCSV(clients)}
-                className='flex items-center gap-2 px-4 py-2 border border-border text-foreground-muted hover:border-gold hover:text-gold text-sm rounded transition-colors'
+                className='flex items-center gap-2 px-4 py-2 border border-admin-border-subtle text-admin-text-secondary hover:border-admin-accent-primary hover:text-admin-accent-primary text-sm rounded transition-colors'
               >
                 <HiDownload size={15} />
                 Clients CSV

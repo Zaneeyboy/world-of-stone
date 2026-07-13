@@ -4,7 +4,7 @@
  * Used throughout admin forms, filters, and queries
  */
 
-export const PRODUCT_CATEGORIES = ['kitchen-tops', 'walls', 'flooring', 'bathrooms', 'outdoor', 'stairs', 'fireplaces', 'decorative', 'other'] as const;
+export const PRODUCT_CATEGORIES = ['kitchen-tops', 'backsplash', 'walls', 'flooring', 'bathrooms', 'outdoor', 'stairs', 'fireplaces', 'decorative', 'other'] as const;
 
 export const PRODUCT_FINISHES = ['polished', 'honed', 'brushed', 'flamed', 'riven', 'other'] as const;
 

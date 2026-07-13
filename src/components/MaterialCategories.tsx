@@ -3,39 +3,51 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
+import type { MaterialType } from '@/types';
 
-const categories = [
-  {
-    name: 'Granite',
-    slug: 'granite',
-    desc: 'Extraordinarily durable, heat-resistant, and available in over 60 unique colorways.',
-    detail: 'Kitchens · Flooring · Feature Walls',
-    image: 'https://images.unsplash.com/photo-1558618047-3c8c76aa7a84?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    name: 'Marble',
-    slug: 'marble',
-    desc: 'Timeless veined elegance — the material of choice for luxury interiors and architectural statements.',
-    detail: 'Bathrooms · Vanities · Staircases',
-    image: 'https://images.unsplash.com/photo-1567538096621-38d2284b23ff?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    name: 'Quartz',
-    slug: 'quartz',
-    desc: 'Precision-engineered for modern living — consistent colour and virtually zero maintenance.',
-    detail: 'Countertops · Worksurfaces · Retail',
-    image: 'https://images.unsplash.com/photo-1600607688969-a5bfcd646154?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    name: 'Exotic Stone',
-    slug: 'exotic',
-    desc: 'Rare imported varieties — onyx, quartzite, and semi-precious slabs from around the world.',
-    detail: 'Feature Pieces · Bespoke Projects',
-    image: 'https://images.unsplash.com/photo-1614292253389-bd2c1f89cd0e?auto=format&fit=crop&w=800&q=80',
-  },
-];
+interface CategoryCard {
+  slug: MaterialType;
+  name: string;
+  count: number;
+  image?: string;
+}
 
-export default function MaterialCategories() {
+interface MaterialCategoriesProps {
+  categories: CategoryCard[];
+}
+
+const CATEGORY_COPY: Record<MaterialType, { desc: string; detail: string; fallbackImage: string }> = {
+  granite: {
+    desc: 'Durable, low-maintenance stone ideal for high-traffic surfaces and statement installations.',
+    detail: 'Countertops · Flooring · Feature Walls',
+    fallbackImage: 'https://imagedelivery.net/ecdEo-DBm7G7aeUYmdFLBA/ddc0ec99-84aa-4f56-47bc-8dda5d8ea700/w=1200',
+  },
+  marble: {
+    desc: 'Elegant veining and refined character for premium interiors and timeless architectural spaces.',
+    detail: 'Vanities · Walls · Staircases',
+    fallbackImage: 'https://images.unsplash.com/photo-1567538096621-38d2284b23ff?auto=format&fit=crop&w=1200&q=85',
+  },
+  quartz: {
+    desc: 'Engineered consistency with strong performance for modern kitchens and commercial worktops.',
+    detail: 'Countertops · Islands · Retail Surfaces',
+    fallbackImage: 'https://images.unsplash.com/photo-1600607688969-a5bfcd646154?auto=format&fit=crop&w=1200&q=85',
+  },
+  onyx: {
+    desc: 'Distinctive translucency and dramatic movement for luxury accents and signature focal points.',
+    detail: 'Backlit Panels · Bars · Feature Pieces',
+    fallbackImage: 'https://images.unsplash.com/photo-1614292253389-bd2c1f89cd0e?auto=format&fit=crop&w=1200&q=85',
+  },
+  quartzite: { desc: '', detail: '', fallbackImage: '' },
+  limestone: { desc: '', detail: '', fallbackImage: '' },
+  travertine: { desc: '', detail: '', fallbackImage: '' },
+  sandstone: { desc: '', detail: '', fallbackImage: '' },
+  slate: { desc: '', detail: '', fallbackImage: '' },
+  coral_stone: { desc: '', detail: '', fallbackImage: '' },
+  flagstone: { desc: '', detail: '', fallbackImage: '' },
+  other: { desc: '', detail: '', fallbackImage: '' },
+};
+
+export default function MaterialCategories({ categories }: MaterialCategoriesProps) {
   return (
     <section className='bg-background'>
       {/* Header */}
@@ -65,7 +77,7 @@ export default function MaterialCategories() {
             <Link href={`/catalog?material=${cat.slug}`} className='group relative flex flex-col justify-end h-72 lg:h-96 overflow-hidden border-r border-t border-border last:border-r-0'>
               {/* Stone image */}
               <Image
-                src={cat.image}
+                src={cat.image || CATEGORY_COPY[cat.slug].fallbackImage}
                 alt={cat.name}
                 fill
                 className='object-cover object-center transition-transform duration-700 group-hover:scale-105'
@@ -73,23 +85,26 @@ export default function MaterialCategories() {
               />
 
               {/* Permanent dark gradient so text is always legible */}
-              <div className='absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/10 group-hover:from-black/70 transition-all duration-500' />
+              <div className='absolute inset-0 bg-linear-to-t from-black/92 via-black/58 via-45% to-black/12 group-hover:from-black/84 transition-all duration-500' />
 
               {/* Gold shimmer on hover */}
-              <div className='absolute inset-0 bg-gradient-to-br from-gold/0 to-gold/0 group-hover:from-gold/10 group-hover:to-gold/0 transition-all duration-500' />
+              <div className='absolute inset-0 bg-linear-to-br from-gold/0 to-gold/0 group-hover:from-gold/10 group-hover:to-gold/0 transition-all duration-500' />
 
               {/* Content */}
-              <div className='relative z-10 p-7'>
+              <div className='relative z-10 p-7 md:p-8'>
                 {/* Gold accent line */}
                 <div className='h-px bg-gold/50 group-hover:bg-gold mb-4 transition-colors duration-300 w-8 group-hover:w-14' style={{ transitionProperty: 'width, background-color' }} />
 
-                <h3 className='font-display text-2xl font-semibold text-white mb-1.5 group-hover:text-gold-light transition-colors duration-300'>{cat.name}</h3>
-                <p className='text-white/55 text-xs leading-relaxed mb-3 group-hover:text-white/75 transition-colors duration-300'>{cat.desc}</p>
-                <p className='text-[10px] text-gold/60 uppercase tracking-[0.2em] group-hover:text-gold transition-colors duration-300'>{cat.detail}</p>
+                <h3 className='font-display text-[1.7rem] md:text-[1.9rem] font-semibold text-white mb-2 group-hover:text-gold-light transition-colors duration-300'>{cat.name}</h3>
+                <p className='text-white/78 text-sm leading-relaxed mb-3 group-hover:text-white/92 transition-colors duration-300'>{CATEGORY_COPY[cat.slug].desc}</p>
+                <div className='flex items-center justify-between gap-3'>
+                  <p className='text-xs text-gold/85 uppercase tracking-[0.18em] group-hover:text-gold-light transition-colors duration-300'>{CATEGORY_COPY[cat.slug].detail}</p>
+                  <span className='rounded-full bg-black/45 px-2.5 py-1 text-xs font-semibold text-white'>{cat.count}</span>
+                </div>
               </div>
 
               {/* Bottom border accent */}
-              <div className='absolute bottom-0 left-0 right-0 h-[2px] bg-gold/0 group-hover:bg-gold/60 transition-colors duration-500' />
+              <div className='absolute bottom-0 left-0 right-0 h-0.5 bg-gold/0 group-hover:bg-gold/60 transition-colors duration-500' />
             </Link>
           </motion.div>
         ))}

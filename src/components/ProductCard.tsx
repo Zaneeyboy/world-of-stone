@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import type { Product, Promotion } from '@/types';
-import { FaWhatsapp } from 'react-icons/fa';
-import { HiEye } from 'react-icons/hi';
 import { motion } from 'framer-motion';
+import cfImageLoader from '@/lib/cfImageLoader';
+import { trackEvent } from '@/lib/firestore';
 
 const availabilityLabel: Record<Product['availability'], string> = {
   in_stock: 'In Stock',
@@ -37,130 +37,78 @@ const materialLabel: Record<Product['materialType'], string> = {
 interface ProductCardProps {
   product: Product;
   promotions?: Promotion[];
+  eager?: boolean;
 }
 
-export default function ProductCard({ product, promotions = [] }: ProductCardProps) {
-  const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '18686204109';
-  const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE) || 6.78;
-
-  const waMessage = encodeURIComponent(`Hi, I'm interested in *${product.name}*.\nhttps://worldofstone.tt/product/${product.slug}\n\nCould you please send pricing and availability?`);
+export default function ProductCard({ product, promotions = [], eager = false }: ProductCardProps) {
+  const hasValidSlug = typeof product.slug === 'string' && product.slug.trim().length > 0 && product.slug !== 'undefined' && product.slug !== 'null';
+  const productPath = `/product/${hasValidSlug ? product.slug : product.id}`;
 
   const hasPromo = promotions.some((p) => p.active && (p.productIds?.length === 0 || p.productIds?.includes(product.id)));
+  const primaryImage = product.images[0];
+  const hasKnownBrokenUnsplash = primaryImage?.includes('photo-1558618047-3c8c76aa7a84') ?? false;
+  const safeImage = hasKnownBrokenUnsplash ? undefined : primaryImage;
 
-  function PriceDisplay() {
-    if (product.pricePerSqFt) {
-      return (
-        <div>
-          <p className='text-gold font-semibold text-sm'>
-            TTD {product.pricePerSqFt.toLocaleString()}
-            <span className='text-foreground-muted font-normal text-xs'>/sq ft</span>
-          </p>
-          <p className='text-foreground-muted text-[10px]'>≈ USD {(product.pricePerSqFt / TTD_USD).toFixed(2)}/sq ft</p>
-        </div>
-      );
-    }
-    if (product.pricePerSheet) {
-      return (
-        <div>
-          <p className='text-gold font-semibold text-sm'>
-            TTD {product.pricePerSheet.toLocaleString()}
-            <span className='text-foreground-muted font-normal text-xs'>/sheet</span>
-          </p>
-          <p className='text-foreground-muted text-[10px]'>≈ USD {(product.pricePerSheet / TTD_USD).toFixed(2)}/sheet</p>
-        </div>
-      );
-    }
-    if (product.price) {
-      return (
-        <div>
-          <p className='text-gold font-semibold text-sm'>
-            TTD {product.price.toLocaleString()}
-            {product.priceUnit && <span className='text-foreground-muted font-normal text-xs ml-1'>{product.priceUnit}</span>}
-          </p>
-          <p className='text-foreground-muted text-[10px]'>≈ USD {(product.price / TTD_USD).toFixed(2)}</p>
-        </div>
-      );
-    }
-    return <p className='text-foreground-muted text-sm'>Price on inquiry</p>;
+  const hasSqFtPrice = typeof product.pricePerSqFt === 'number' && product.pricePerSqFt > 0;
+  const hasSheetPrice = typeof product.pricePerSheet === 'number' && product.pricePerSheet > 0;
+  const hasFallbackPrice = typeof product.price === 'number' && product.price > 0;
+
+  let primaryPrice: string | null = null;
+  if (hasSqFtPrice) {
+    primaryPrice = `Starting from TTD ${product.pricePerSqFt!.toLocaleString()}/sq ft`;
+  } else if (hasSheetPrice) {
+    primaryPrice = `Starting from TTD ${product.pricePerSheet!.toLocaleString()}/sheet`;
+  } else if (hasFallbackPrice) {
+    primaryPrice = product.priceUnit ? `Starting from TTD ${product.price!.toLocaleString()} ${product.priceUnit}` : `Starting from TTD ${product.price!.toLocaleString()}`;
   }
 
   return (
-    <motion.article
-      className='group relative bg-surface border border-border overflow-hidden flex flex-col'
-      whileHover={{ y: -4, boxShadow: '0 20px 40px rgba(0,0,0,0.4)', borderColor: 'rgba(201,168,76,0.4)' }}
-      transition={{ duration: 0.2 }}
-    >
-      {/* Image */}
-      <Link href={`/product/${product.slug}`} className='relative block aspect-[4/3] overflow-hidden bg-surface-2'>
-        {product.images[0] ? (
-          <motion.div className='relative w-full h-full' whileHover={{ scale: 1.06 }} transition={{ duration: 0.45 }}>
-            <Image src={product.images[0]} alt={product.name} fill sizes='(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw' className='object-cover' />
-          </motion.div>
-        ) : (
-          <div className='absolute inset-0 flex items-center justify-center bg-surface-2 stone-texture'>
-            <span className='text-foreground-muted text-xs uppercase tracking-widest'>No image</span>
-          </div>
-        )}
+    <Link href={productPath} className='block' onClick={() => trackEvent('product_click', product.id, { source: 'product-card' })}>
+      <motion.article
+        className='group relative overflow-hidden rounded-xl border border-border bg-surface'
+        whileHover={{ y: -5, boxShadow: '0 22px 44px rgba(0,0,0,0.16)', borderColor: 'rgba(199,105,31,0.34)' }}
+        transition={{ duration: 0.2 }}
+      >
+        <div className='relative aspect-4/5.5 overflow-hidden bg-surface-2'>
+          {safeImage ? (
+            <motion.div className='relative h-full w-full transform-gpu'>
+              <Image
+                src={safeImage}
+                alt={product.name}
+                fill
+                loader={cfImageLoader}
+                quality={96}
+                loading={eager ? 'eager' : 'lazy'}
+                priority={eager}
+                sizes='(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw'
+                className='object-cover [image-rendering:auto]'
+              />
+              <div className='pointer-events-none absolute inset-0 bg-linear-to-t from-black/72 via-black/24 to-transparent' />
+            </motion.div>
+          ) : (
+            <div className='absolute inset-0 flex items-center justify-center bg-surface-2 stone-texture'>
+              <span className='text-xs uppercase tracking-widest text-foreground-muted'>No image</span>
+            </div>
+          )}
 
-        {/* Badges */}
-        <div className='absolute top-3 left-3 flex flex-col gap-1.5'>
-          {hasPromo && <span className='px-2 py-0.5 bg-gold text-background text-[10px] font-semibold uppercase tracking-wider'>Promo</span>}
-          {product.featured && !hasPromo && <span className='px-2 py-0.5 bg-gold text-background text-[10px] font-semibold uppercase tracking-wider'>Featured</span>}
-          <span className={`px-2 py-0.5 border text-[10px] font-medium uppercase tracking-wider bg-background/80 ${availabilityColor[product.availability]}`}>
-            {availabilityLabel[product.availability]}
-          </span>
+          <div className='absolute right-3 top-3 z-10 flex flex-col items-end gap-1.5'>
+            {(hasPromo || product.featured) && <span className='rounded-full bg-black/40 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/95 backdrop-blur-sm'>Featured</span>}
+            <span className={`rounded-full border px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider bg-black/40 backdrop-blur-sm ${availabilityColor[product.availability]}`}>
+              {availabilityLabel[product.availability]}
+            </span>
+          </div>
+
+          <div className='absolute inset-x-0 bottom-0 z-10 p-3 sm:p-4'>
+            <div className='flex flex-col gap-1.5 min-[360px]:flex-row min-[360px]:items-end min-[360px]:justify-between min-[360px]:gap-3'>
+              <div>
+                <p className='text-[11px] uppercase tracking-[0.18em] text-white/85'>{materialLabel[product.materialType]}</p>
+                <h3 className='mt-1 font-display text-lg sm:text-xl font-semibold leading-tight text-white'>{product.name}</h3>
+              </div>
+              {primaryPrice && <p className='text-left min-[360px]:text-right text-[11px] sm:text-xs font-semibold text-white/95'>{primaryPrice}</p>}
+            </div>
+          </div>
         </div>
-
-        {/* View count */}
-        {product.viewCount > 0 && (
-          <div className='absolute bottom-3 right-3 flex items-center gap-1 bg-background/70 backdrop-blur-sm px-2 py-1 text-[10px] text-foreground-muted'>
-            <HiEye size={12} />
-            <span>{product.viewCount}</span>
-          </div>
-        )}
-      </Link>
-
-      {/* Content */}
-      <div className='flex flex-col flex-1 p-4'>
-        <div className='flex items-start justify-between gap-2 mb-2'>
-          <Link href={`/product/${product.slug}`}>
-            <h3 className='font-display text-lg font-semibold leading-tight hover:text-gold transition-colors'>{product.name}</h3>
-          </Link>
-          <span className='text-[10px] uppercase tracking-widest text-foreground-muted border border-border px-1.5 py-0.5 whitespace-nowrap'>{materialLabel[product.materialType]}</span>
-        </div>
-
-        {/* Color tags */}
-        {product.colorTags.length > 0 && (
-          <div className='flex flex-wrap gap-1.5 mb-3'>
-            {product.colorTags.slice(0, 3).map((tag) => (
-              <span key={tag} className='text-[10px] bg-surface-2 text-foreground-muted px-2 py-0.5 rounded-sm'>
-                {tag}
-              </span>
-            ))}
-          </div>
-        )}
-
-        <p className='text-sm text-foreground-muted line-clamp-2 flex-1 mb-4'>{product.description}</p>
-
-        <div className='flex items-center justify-between mt-auto pt-3 border-t border-border'>
-          {/* Price */}
-          <div>
-            <PriceDisplay />
-          </div>
-
-          {/* WhatsApp inquiry */}
-          <a
-            href={`https://wa.me/${WHATSAPP_NUMBER}?text=${waMessage}`}
-            target='_blank'
-            rel='noopener noreferrer'
-            className='flex items-center gap-1.5 px-3 py-1.5 border border-[#25D366]/40 text-[#25D366] hover:bg-[#25D366] hover:text-white text-xs font-medium transition-all duration-200'
-            aria-label={`Inquire about ${product.name} on WhatsApp`}
-          >
-            <FaWhatsapp size={14} />
-            <span>Inquire</span>
-          </a>
-        </div>
-      </div>
-    </motion.article>
+      </motion.article>
+    </Link>
   );
 }

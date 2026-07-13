@@ -1,7 +1,7 @@
 'use client';
 
 import { FaWhatsapp } from 'react-icons/fa';
-import { incrementProductInquiry } from '@/lib/firestore';
+import { incrementProductInquiry, trackEvent } from '@/lib/firestore';
 
 const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '27000000000';
 
@@ -31,6 +31,11 @@ export default function WhatsAppButton({ productId, productName, productSlug, la
       } catch {
         // non-critical — don't block the user
       }
+      trackEvent('product_whatsapp_click', productId, {
+        hasSlug: Boolean(productSlug),
+        hasName: Boolean(productName),
+        source: variant,
+      });
     }
     window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${buildMessage()}`, '_blank', 'noopener,noreferrer');
   };
@@ -40,7 +45,7 @@ export default function WhatsAppButton({ productId, productName, productSlug, la
       <button
         onClick={handleClick}
         aria-label='Contact us on WhatsApp'
-        className='fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full bg-[#25D366] flex items-center justify-center shadow-2xl hover:scale-110 transition-transform duration-200 group'
+        className='fixed right-5 sm:right-6 bottom-24 sm:bottom-24 md:bottom-6 z-90 w-14 h-14 rounded-full bg-[#25D366] inline-flex items-center justify-center shadow-2xl ring-2 ring-[#25D366]/30 hover:scale-110 hover:ring-[#25D366]/50 transition-all duration-200 group'
       >
         <FaWhatsapp size={28} className='text-white' />
         <span className='absolute right-16 bg-surface border border-border text-foreground text-sm px-3 py-1.5 rounded whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none shadow-lg'>

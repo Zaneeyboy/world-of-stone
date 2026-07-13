@@ -2,6 +2,7 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   images: {
+    qualities: [70, 75, 90, 96],
     remotePatterns: [
       {
         // Firebase Storage

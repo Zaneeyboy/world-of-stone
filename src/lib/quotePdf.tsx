@@ -1,10 +1,16 @@
 import { Document, Page, Text, View, StyleSheet, Font } from '@react-pdf/renderer';
 import type { Job, JobLineItem, JobStatus, ServiceType } from '@/types';
+import { getQuotePaymentTermLabel } from './quoteTerms';
 
 // Register fonts (using built-in Helvetica for reliability)
 // If you want custom fonts, add them here with Font.register()
 
 const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE) || 6.78;
+const COMPANY_NAME = process.env.NEXT_PUBLIC_COMPANY_NAME || 'World of Stone';
+const COMPANY_ADDRESS = process.env.NEXT_PUBLIC_COMPANY_ADDRESS || 'LP #17 Saddle Road, Maraval, Trinidad & Tobago';
+const COMPANY_PHONE = process.env.NEXT_PUBLIC_DIRECT_PHONE_NUMBER || process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '+1 (868) 000-0000';
+const COMPANY_EMAIL = process.env.NEXT_PUBLIC_COMPANY_EMAIL || 'info@worldofstone.tt';
+const COMPANY_WEBSITE = process.env.NEXT_PUBLIC_COMPANY_WEBSITE || 'worldofstone.tt';
 
 function fmtTTD(n: number) {
   return n.toLocaleString('en-TT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -72,6 +78,12 @@ const styles = StyleSheet.create({
     color: '#9e9b8e',
     marginTop: 4,
     letterSpacing: 1.5,
+  },
+  companyMeta: {
+    fontSize: 8.5,
+    color: '#9e9b8e',
+    marginTop: 2,
+    lineHeight: 1.4,
   },
   quoteRef: {
     textAlign: 'right',
@@ -239,6 +251,12 @@ const styles = StyleSheet.create({
     fontFamily: 'Helvetica-Bold',
     marginBottom: 6,
   },
+  termsSection: {
+    marginTop: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#2a2824',
+  },
   notesText: {
     fontSize: 9,
     color: '#9e9b8e',
@@ -302,6 +320,8 @@ export function QuotePDF({ job }: QuotePDFProps) {
     day: 'numeric',
   });
 
+  const paymentTerms = getQuotePaymentTermLabel(job.paymentTerms);
+
   return (
     <Document title={`${job.jobNumber} — ${job.clientName}`} author='World of Stone'>
       <Page size='A4' style={styles.page}>
@@ -312,6 +332,10 @@ export function QuotePDF({ job }: QuotePDFProps) {
               World <Text style={styles.brandGold}>of Stone</Text>
             </Text>
             <Text style={styles.brandSub}>TRINIDAD & TOBAGO</Text>
+            <Text style={styles.companyMeta}>{COMPANY_NAME}</Text>
+            <Text style={styles.companyMeta}>{COMPANY_ADDRESS}</Text>
+            <Text style={styles.companyMeta}>{COMPANY_PHONE}</Text>
+            <Text style={styles.companyMeta}>{COMPANY_EMAIL}</Text>
           </View>
           <View style={styles.quoteRef}>
             <Text style={styles.quoteRefLabel}>Quote Reference</Text>
@@ -369,12 +393,17 @@ export function QuotePDF({ job }: QuotePDFProps) {
           </View>
         ) : null}
 
+        <View style={styles.termsSection}>
+          <Text style={styles.notesLabel}>Payment Terms</Text>
+          <Text style={styles.notesText}>{paymentTerms}</Text>
+        </View>
+
         {/* Footer */}
         <View style={styles.footer}>
           <Text style={styles.footerText}>
             {'This quote is valid for 30 days from the date of issue.\nPrices are in Trinidad & Tobago Dollars (TTD).\nExchange rate used: 1 USD ≈ ' + TTD_USD + ' TTD.'}
           </Text>
-          <Text style={styles.footerBrand}>{'World of Stone\nworldofstone.tt'}</Text>
+          <Text style={styles.footerBrand}>{`${COMPANY_NAME}\n${COMPANY_WEBSITE}`}</Text>
         </View>
       </Page>
     </Document>

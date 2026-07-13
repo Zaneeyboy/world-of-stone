@@ -7,8 +7,12 @@ import WhatsAppButton from '@/components/WhatsAppButton';
 import { FaWhatsapp } from 'react-icons/fa';
 import { HiPhone, HiMail, HiLocationMarker } from 'react-icons/hi';
 import { motion } from 'framer-motion';
+import { createLead } from '@/lib/firestore';
 
 const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '18686204109';
+const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
+const MAPS_URL = process.env.NEXT_PUBLIC_MAPS_URL ?? 'https://maps.app.goo.gl/8q9uzZbqeAodc49x9';
+const MAPS_EMBED_URL = process.env.NEXT_PUBLIC_MAPS_EMBED_URL ?? 'https://maps.google.com/maps?q=10.5712466,-61.4061419&z=17&output=embed';
 
 interface FormState {
   name: string;
@@ -34,9 +38,23 @@ export default function ContactForm() {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatus('sending');
+
+    // Save lead to Firestore (fire-and-forget — don't block WhatsApp open)
+    createLead({
+      clientName: form.name,
+      clientPhone: form.phone,
+      clientEmail: form.email || undefined,
+      productIds: [],
+      materialTypes: [],
+      categories: [],
+      source: 'contact-form',
+      status: 'new',
+      notes: `Subject: ${form.subject}\n\n${form.message}`,
+      tags: [],
+    }).catch((err) => console.error('Failed to save lead:', err));
 
     // Build pre-filled WhatsApp message and open it directly
     const waText = encodeURIComponent(
@@ -81,7 +99,7 @@ export default function ContactForm() {
                   rel='noopener noreferrer'
                   className='flex items-center gap-4 p-5 border border-[#25D366]/30 hover:border-[#25D366] bg-[#25D366]/5 hover:bg-[#25D366]/10 transition-all duration-200 mb-6 group'
                 >
-                  <div className='w-12 h-12 rounded-full bg-[#25D366] flex items-center justify-center flex-shrink-0'>
+                  <div className='w-12 h-12 rounded-full bg-[#25D366] flex items-center justify-center shrink-0'>
                     <FaWhatsapp size={22} className='text-white' />
                   </div>
                   <div>
@@ -93,7 +111,7 @@ export default function ContactForm() {
                 {/* Other contacts */}
                 <div className='space-y-4'>
                   <div className='flex items-start gap-3'>
-                    <div className='w-8 h-8 border border-border flex items-center justify-center flex-shrink-0 mt-0.5'>
+                    <div className='w-8 h-8 border border-border flex items-center justify-center shrink-0 mt-0.5'>
                       <HiPhone size={14} className='text-gold' />
                     </div>
                     <div>
@@ -105,7 +123,7 @@ export default function ContactForm() {
                   </div>
 
                   <div className='flex items-start gap-3'>
-                    <div className='w-8 h-8 border border-border flex items-center justify-center flex-shrink-0 mt-0.5'>
+                    <div className='w-8 h-8 border border-border flex items-center justify-center shrink-0 mt-0.5'>
                       <HiMail size={14} className='text-gold' />
                     </div>
                     <div>
@@ -117,15 +135,25 @@ export default function ContactForm() {
                   </div>
 
                   <div className='flex items-start gap-3'>
-                    <div className='w-8 h-8 border border-border flex items-center justify-center flex-shrink-0 mt-0.5'>
+                    <div className='w-8 h-8 border border-border flex items-center justify-center shrink-0 mt-0.5'>
                       <HiLocationMarker size={14} className='text-gold' />
                     </div>
                     <div>
                       <p className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-0.5'>Location</p>
-                      <a href='https://maps.app.goo.gl/8q9uzZbqeAodc49x9' target='_blank' rel='noopener noreferrer' className='text-sm hover:text-gold transition-colors'>
-                        106 Bejucal Road, Trinidad
+                      <a href={MAPS_URL} target='_blank' rel='noopener noreferrer' className='text-sm hover:text-gold transition-colors'>
+                        106 Bejucal Road, Cunupia, Trinidad
                       </a>
                       <p className='text-xs text-foreground-muted mt-0.5'>Mon–Fri 8am–5pm · Sat 9am–1pm</p>
+                    </div>
+                  </div>
+
+                  <div className='flex items-start gap-3'>
+                    <div className='w-8 h-8 border border-border flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-bold tracking-tight text-gold'>PC</div>
+                    <div>
+                      <p className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-0.5'>PocketCard</p>
+                      <a href={POCKETCARD_URL} target='_blank' rel='noopener noreferrer' className='text-sm hover:text-gold transition-colors'>
+                        Connect with World of Stone on PocketCard
+                      </a>
                     </div>
                   </div>
                 </div>
@@ -134,7 +162,7 @@ export default function ContactForm() {
               {/* Map */}
               <div className='aspect-video border border-border overflow-hidden'>
                 <iframe
-                  src='https://maps.google.com/maps?q=10.5712466,-61.4061419&z=17&output=embed'
+                  src={MAPS_EMBED_URL}
                   width='100%'
                   height='100%'
                   style={{ border: 0 }}

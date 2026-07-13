@@ -50,8 +50,9 @@ export default function RecentProjects({ projects }: RecentProjectsProps) {
                 viewport={{ once: true, margin: '-60px' }}
                 transition={{ duration: 0.45, delay: i * 0.08, ease: 'easeOut' }}
               >
+                <Link href={`/projects/${project.id}`} className='absolute inset-0 z-20' aria-label={`Open ${project.title}`} />
                 {/* Image */}
-                <div className='relative aspect-[4/3] overflow-hidden bg-surface-2'>
+                <div className='relative aspect-4/3 overflow-hidden bg-surface-2'>
                   {project.images[0] ? (
                     <Image
                       src={project.images[0]}

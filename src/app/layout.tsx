@@ -3,7 +3,10 @@ import { Inter, Cormorant_Garamond } from 'next/font/google';
 import './globals.css';
 import PromotionBanner from '@/components/PromotionBanner';
 import PromotionPopup from '@/components/PromotionPopup';
+import { ToastProvider } from '@/components/ToastProvider';
 import { getActivePromotions } from '@/lib/firestore';
+import { AuthProvider } from '@/lib/auth-context';
+import PublicMobileBottomNav from '@/components/PublicMobileBottomNav';
 import type { Promotion } from '@/types';
 
 const inter = Inter({
@@ -66,10 +69,14 @@ export default async function RootLayout({
 
   return (
     <html lang='en' className={`${inter.variable} ${cormorant.variable} h-full`}>
-      <body className='min-h-full flex flex-col bg-background text-foreground antialiased'>
-        <PromotionBanner promotions={promotions} />
-        {children}
-        <PromotionPopup promotions={promotions} />
+      <body className='min-h-full flex flex-col bg-background text-foreground antialiased pb-24 md:pb-0'>
+        <AuthProvider>
+          <ToastProvider />
+          <PromotionBanner promotions={promotions} />
+          {children}
+          <PublicMobileBottomNav />
+          <PromotionPopup promotions={promotions} />
+        </AuthProvider>
       </body>
     </html>
   );

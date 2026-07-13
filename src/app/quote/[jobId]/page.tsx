@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getJobByToken } from '@/lib/firestore';
+import { getQuotePaymentTermLabel } from '@/lib/quoteTerms';
 import type { Job, JobLineItem, JobStatus, ServiceType } from '@/types';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
@@ -98,6 +99,7 @@ export default async function QuotePage({ params, searchParams }: PageProps) {
 
   const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE) || 6.78;
   const dateStr = new Date(job.createdAt).toLocaleDateString('en-TT', { year: 'numeric', month: 'long', day: 'numeric' });
+  const paymentTerms = getQuotePaymentTermLabel(job.paymentTerms);
 
   return (
     <>
@@ -120,9 +122,7 @@ export default async function QuotePage({ params, searchParams }: PageProps) {
                 <p className='font-mono text-sm text-foreground-muted'>Quote Reference</p>
                 <p className='font-display text-xl font-semibold mt-0.5'>{job.jobNumber}</p>
                 <p className='text-foreground-muted text-xs mt-1'>{dateStr}</p>
-                <span className={`inline-block mt-2 px-2 py-0.5 border text-[10px] font-medium uppercase tracking-wider ${STATUS_COLORS[job.status]}`}>
-                  {STATUS_LABELS[job.status]}
-                </span>
+                <span className={`inline-block mt-2 px-2 py-0.5 border text-[10px] font-medium uppercase tracking-wider ${STATUS_COLORS[job.status]}`}>{STATUS_LABELS[job.status]}</span>
               </div>
             </div>
 
@@ -204,6 +204,11 @@ export default async function QuotePage({ params, searchParams }: PageProps) {
             </div>
           )}
 
+          <div className='border border-border p-6 mb-6'>
+            <p className='text-xs font-semibold uppercase tracking-[0.15em] text-gold mb-3'>Payment Terms</p>
+            <p className='text-foreground-muted text-sm leading-relaxed'>{paymentTerms}</p>
+          </div>
+
           {/* Footer CTA */}
           <div className='border border-border p-6 text-center'>
             <p className='text-foreground-muted text-sm mb-4'>Questions about this quote? Contact us directly.</p>
@@ -226,8 +231,7 @@ export default async function QuotePage({ params, searchParams }: PageProps) {
           </div>
 
           <p className='text-center text-xs text-foreground-muted mt-8'>
-            This quote is valid for 30 days from the date of issue. Prices are in Trinidad & Tobago Dollars (TTD).
-            Exchange rate used: 1 USD ≈ {TTD_USD} TTD.
+            This quote is valid for 30 days from the date of issue. Prices are in Trinidad & Tobago Dollars (TTD). Exchange rate used: 1 USD ≈ {TTD_USD} TTD.
           </p>
         </div>
       </main>

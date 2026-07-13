@@ -34,6 +34,19 @@ export interface ProductImageMetadata {
   };
 }
 
+export interface MaterialCharacteristics {
+  veining?: boolean; // Visible veining patterns
+  speckled?: boolean; // Colored splotches
+  glassParticles?: boolean; // Glass-like inclusions
+  crystalFilled?: boolean; // Crystal formations
+  porous?: boolean; // Porous/textured surface
+  fossils?: boolean; // Fossil inclusions
+  layered?: boolean; // Visible layers/banding
+  variegated?: boolean; // Multiple color variations
+  translucent?: boolean; // Light transmission (onyx, alabaster)
+  metallic?: boolean; // Metallic veins or flecks
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -51,12 +64,17 @@ export interface Product {
 
   // ─── IMAGES & METADATA ────────────────────────────────
   images: string[]; // Cloudflare URLs
+  coverImageIndex?: number; // which image is the primary/cover image (default: 0)
   imageMetadata?: ProductImageMetadata; // track Cloudflare IDs for cleanup
 
   // ─── VISIBILITY & CATEGORIZATION (NEW) ─────────────────
   visibility: ProductVisibility; // public | draft | hidden | coming-soon | out-of-stock
   categories: string[]; // e.g. ["kitchen-tops", "walls", "flooring"]
   tags: ProductTag[]; // structured color + finish combos
+
+  // ─── MATERIAL CHARACTERISTICS ──────────────────────────
+  characteristics?: MaterialCharacteristics; // veining, speckled, glass particles, etc.
+  searchTags?: string[]; // for advanced filtering (e.g., ["veined", "speckled", "luxury"])
 
   // ─── AVAILABILITY (ENHANCED) ──────────────────────────
   availability: AvailabilityStatus; // legacy field
@@ -80,6 +98,7 @@ export interface Product {
   // ─── ANALYTICS & LEAD CAPTURE ─────────────────────────
   viewCount: number;
   inquiryCount: number;
+  shareCount?: number;
   leadCaptureEnabled?: boolean; // show inquiry form on product page
   inquiryTemplate?: string; // pre-fill text for quote requests
 
@@ -99,6 +118,12 @@ export interface Project {
   category: 'kitchen' | 'flooring' | 'commercial' | 'bathroom' | 'outdoor' | 'other';
   images: string[];
   beforeImages?: string[];
+  location?: string;
+  linkedMaterialIds?: string[];
+  linkedMaterialNames?: string[];
+  materialTypes?: MaterialType[];
+  materialUses?: string[];
+  colors?: string[];
   featured: boolean;
   completedAt?: number;
   createdAt: number;
@@ -159,7 +184,7 @@ export interface JobLineItem {
 
 export interface Job {
   id: string;
-  jobNumber: string; // e.g. WOS-2026-001
+  jobNumber: string; // e.g. 000001
   clientName: string;
   clientPhone: string;
   clientEmail?: string;
@@ -175,6 +200,7 @@ export interface Job {
   invoiceNumber?: string; // e.g. INV-2026-001
   invoicedAt?: number;
   paymentDueDate?: number;
+  paymentTerms?: 'fifty_down_completion' | 'on_completion';
   paymentTermsDays?: 7 | 14 | 30;
   vatPercent?: number; // 0 or 12.5 (TT VAT rate)
   // Client link (Phase D)
@@ -249,6 +275,25 @@ export interface Lead {
 export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'overdue' | 'partial' | 'cancelled';
 
 export type PaymentMethod = 'bank-transfer' | 'cash' | 'check' | 'card' | 'other';
+
+// ─── TESTIMONIALS ────────────────────────────────────────────────────────────
+
+export type TestimonialStatus = 'pending' | 'approved' | 'rejected';
+
+export interface Testimonial {
+  id: string;
+  clientName: string;
+  clientEmail?: string;
+  clientCompany?: string;
+  testimonialText: string;
+  rating?: number; // 1-5 stars (optional)
+  imagePath?: string; // Cloudflare image path for profile picture
+  source: 'website' | 'email' | 'referral' | 'other'; // Where the testimonial came from
+  status: TestimonialStatus; // pending = awaiting approval, approved = shows publicly
+  createdAt: number;
+  approvedAt?: number; // When admin approved
+  approvedBy?: string; // Admin user ID who approved
+}
 
 export interface InvoiceLineItem {
   id: string;

@@ -13,7 +13,7 @@ type Props = {
 export async function generateStaticParams() {
   try {
     const products = await getProducts(undefined, 'newest', 100);
-    return products.map((p) => ({ slug: p.slug }));
+    return products.filter((p) => typeof p.slug === 'string' && p.slug.trim().length > 0).map((p) => ({ slug: p.slug }));
   } catch {
     return [];
   }
@@ -29,8 +29,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     };
   }
 
-  const title = `${product.name} — ${product.materialType.charAt(0).toUpperCase() + product.materialType.slice(1)}`;
-  const description = product.description.slice(0, 160);
+  const materialType = product.materialType.charAt(0).toUpperCase() + product.materialType.slice(1);
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://worldofstone.co.za';
+  const resolvedProductPath = typeof product.slug === 'string' && product.slug.trim().length > 0 ? product.slug : product.id;
+  const title = `${product.name} | World of Stone`;
+  const description = `${materialType} by World of Stone. ${product.description}`.slice(0, 170);
   const image = product.images[0] ?? undefined;
 
   return {
@@ -40,7 +43,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title,
       description,
       type: 'website',
-      url: `https://worldofstone.co.za/product/${product.slug}`,
+      siteName: 'World of Stone',
+      url: `${siteUrl}/product/${resolvedProductPath}`,
       images: image ? [{ url: image, width: 1200, height: 630, alt: product.name }] : [],
     },
     twitter: {
@@ -49,25 +53,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description,
       images: image ? [image] : [],
     },
-    other: {
-      // Product structured data
-      'application/ld+json': JSON.stringify({
-        '@context': 'https://schema.org',
-        '@type': 'Product',
-        name: product.name,
-        description: product.description,
-        image: product.images,
-        brand: { '@type': 'Brand', name: 'World of Stone' },
-        offers: product.price
-          ? {
-              '@type': 'Offer',
-              price: product.price,
-              priceCurrency: 'ZAR',
-              priceUnit: product.priceUnit ?? 'per m²',
-              availability: product.availability === 'in_stock' ? 'https://schema.org/InStock' : 'https://schema.org/LimitedAvailability',
-            }
-          : undefined,
-      }),
+    alternates: {
+      canonical: `${siteUrl}/product/${resolvedProductPath}`,
     },
   };
 }
@@ -82,8 +69,31 @@ export default async function ProductPage({ params }: Props) {
     notFound();
   }
 
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://worldofstone.co.za';
+  const resolvedProductPath = typeof product.slug === 'string' && product.slug.trim().length > 0 ? product.slug : product.id;
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    description: product.description,
+    image: product.images,
+    sku: product.id,
+    brand: { '@type': 'Brand', name: 'World of Stone' },
+    url: `${siteUrl}/product/${resolvedProductPath}`,
+    offers:
+      product.pricePerSqFt || product.pricePerSheet || product.price
+        ? {
+            '@type': 'Offer',
+            price: product.pricePerSqFt || product.pricePerSheet || product.price,
+            priceCurrency: 'TTD',
+            availability: product.availability === 'in_stock' ? 'https://schema.org/InStock' : 'https://schema.org/LimitedAvailability',
+          }
+        : undefined,
+  };
+
   return (
     <>
+      <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <Navbar />
       <ProductDetailClient product={product} />
       <Footer />

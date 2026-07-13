@@ -11,7 +11,7 @@ const stats = [
 
 export default function StatsBanner() {
   return (
-    <section className='bg-surface border-y border-border'>
+    <section className='bg-surface-2 border-y border-border'>
       <div className='max-w-7xl mx-auto px-6 lg:px-8 py-0'>
         <div className='grid grid-cols-2 lg:grid-cols-4 divide-x divide-border'>
           {stats.map((stat, i) => (
@@ -23,10 +23,8 @@ export default function StatsBanner() {
               transition={{ duration: 0.45, delay: i * 0.08, ease: 'easeOut' }}
               className='flex flex-col items-center justify-center py-10 px-4'
             >
-              <p className='font-display text-[2.4rem] md:text-[2.8rem] font-light text-gold-light leading-none mb-2 tracking-tight'>
-                {stat.value}
-              </p>
-              <p className='text-[10px] text-foreground-muted uppercase tracking-[0.22em] text-center'>{stat.label}</p>
+              <p className='font-display text-[2.4rem] md:text-[2.9rem] font-medium text-gold leading-none mb-2 tracking-tight'>{stat.value}</p>
+              <p className='text-xs md:text-sm text-foreground/85 uppercase tracking-[0.16em] text-center font-medium'>{stat.label}</p>
             </motion.div>
           ))}
         </div>
