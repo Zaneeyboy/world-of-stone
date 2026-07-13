@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { verifyAdminRequest } from '@/lib/serverAdminAuth';
+
+export const runtime = 'nodejs';
 
 const ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
 const API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
 
 export async function POST(_req: NextRequest) {
+  const auth = await verifyAdminRequest(_req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
   if (!ACCOUNT_ID || !API_TOKEN) {
     return NextResponse.json({ error: 'Cloudflare credentials not configured' }, { status: 500 });
   }
@@ -37,6 +45,11 @@ export async function POST(_req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const auth = await verifyAdminRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
   if (!ACCOUNT_ID || !API_TOKEN) {
     return NextResponse.json({ error: 'Cloudflare credentials not configured' }, { status: 500 });
   }

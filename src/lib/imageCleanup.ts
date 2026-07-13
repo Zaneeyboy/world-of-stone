@@ -42,8 +42,11 @@ export function extractCloudflareImageId(imageUrl: string): string | null {
 export async function deleteCloudflareImage(imageId: string): Promise<void> {
   // Client-side calls cannot access server secrets; use internal API route.
   if (typeof window !== 'undefined') {
+    const { getFirebaseAuthHeaders } = await import('@/lib/clientAuthHeaders');
+    const headers = await getFirebaseAuthHeaders();
     const response = await fetch(`/api/upload?id=${encodeURIComponent(imageId)}`, {
       method: 'DELETE',
+      headers,
     });
 
     if (!response.ok) {
@@ -115,7 +118,9 @@ export async function uploadStagedImages(stagedImages: (string | File)[]): Promi
       }
 
       // Get upload URL from API
-      const uploadRes = await fetch('/api/upload', { method: 'POST' });
+      const { getFirebaseAuthHeaders } = await import('@/lib/clientAuthHeaders');
+      const headers = await getFirebaseAuthHeaders();
+      const uploadRes = await fetch('/api/upload', { method: 'POST', headers });
       if (!uploadRes.ok) throw new Error('Failed to get Cloudflare upload URL');
       const { uploadURL, id } = (await uploadRes.json()) as { uploadURL: string; id: string };
 

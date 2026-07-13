@@ -6,6 +6,7 @@ import Link from 'next/link';
 import AdminShell from '@/components/admin/AdminShell';
 import { getProductById, updateProduct, generateSlug } from '@/lib/firestore';
 import { extractCloudflareImageId, uploadStagedImages } from '@/lib/imageCleanup';
+import { getFirebaseAuthHeaders } from '@/lib/clientAuthHeaders';
 import type { Product, MaterialType, ProductFinish, MaterialCharacteristics } from '@/types';
 import { HiArrowLeft, HiStar, HiX, HiChevronLeft, HiChevronRight, HiEye } from 'react-icons/hi';
 import ImageUploader from '@/components/ImageUploader';
@@ -128,7 +129,9 @@ export default function ProductDetailPage() {
       const imageId = extractCloudflareImageId(oldImage);
       if (imageId) {
         // Fire and forget - don't block UI
-        fetch(`/api/upload?id=${encodeURIComponent(imageId)}`, { method: 'DELETE' }).catch((err) => console.error('Image delete from CF failed:', err));
+        getFirebaseAuthHeaders()
+          .then((headers) => fetch(`/api/upload?id=${encodeURIComponent(imageId)}`, { method: 'DELETE', headers }))
+          .catch((err) => console.error('Image delete from CF failed:', err));
       }
     }
   };

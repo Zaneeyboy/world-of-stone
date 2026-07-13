@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import Image from 'next/image';
 import { HiPhotograph, HiX, HiStar, HiPencil } from 'react-icons/hi';
+import { getFirebaseAuthHeaders } from '@/lib/clientAuthHeaders';
 
 const ACCOUNT_HASH = process.env.NEXT_PUBLIC_CLOUDFLARE_ACCOUNT_HASH ?? '';
 
@@ -40,7 +41,8 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
   const [replacingIdx, setReplacingIdx] = useState<number | null>(null);
 
   const uploadFile = async (file: File): Promise<string> => {
-    const res = await fetch('/api/upload', { method: 'POST' });
+    const headers = await getFirebaseAuthHeaders();
+    const res = await fetch('/api/upload', { method: 'POST', headers });
     if (!res.ok) throw new Error('Failed to get upload URL');
     const { uploadURL, id } = (await res.json()) as { uploadURL: string; id: string };
     const form = new FormData();
@@ -146,7 +148,8 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
       onChange(next);
       // Only delete from Cloudflare if not in staging mode and if old URL was from Cloudflare
       if (!stagingMode && oldId) {
-        fetch(`/api/upload?id=${encodeURIComponent(oldId)}`, { method: 'DELETE' });
+        const headers = await getFirebaseAuthHeaders();
+        await fetch(`/api/upload?id=${encodeURIComponent(oldId)}`, { method: 'DELETE', headers });
       }
     } finally {
       setReplacingIdx(null);

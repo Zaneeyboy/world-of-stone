@@ -14,6 +14,7 @@ import { HiPencil, HiTrash, HiPlus, HiX, HiPhotograph, HiStar, HiCheck } from 'r
 import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
 import { getCache, setCache, CACHE_KEYS } from '@/lib/adminCache';
 import Image from 'next/image';
+import { getFirebaseAuthHeaders } from '@/lib/clientAuthHeaders';
 
 export default function AdminProductsPage() {
   return (
@@ -34,7 +35,8 @@ function buildDeliveryUrl(id: string) {
 }
 
 async function uploadSingleFile(file: File): Promise<string> {
-  const res = await fetch('/api/upload', { method: 'POST' });
+  const headers = await getFirebaseAuthHeaders();
+  const res = await fetch('/api/upload', { method: 'POST', headers });
   if (!res.ok) throw new Error('Failed to get upload URL');
   const { uploadURL, id } = (await res.json()) as { uploadURL: string; id: string };
   const body = new FormData();
