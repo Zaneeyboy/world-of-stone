@@ -1,0 +1,43 @@
+# World of Stone — full AI-readable site summary
+
+World of Stone provides premium stone materials and installation services for residential, hospitality and commercial projects in Trinidad and Tobago.
+
+## What the business does
+- Supplies natural and engineered stone materials
+- Fabricates and installs stone surfaces and features
+- Handles end-to-end delivery from consultation through installation
+
+## Primary service areas
+- Kitchen tops and backsplashes
+- Waterfall edges
+- Vanities and bathroom surfaces
+- Staircase cladding
+- Wall cladding
+- Pool edge coping
+- Fountains and water features
+- Stone flooring
+
+## Site sections
+- Home: brand overview, process and trust signals
+- Catalog: filterable product/material listings
+- Product detail pages: specifications, pricing and media
+- Projects: completed work and references
+- Services: offering details and use cases
+- About: company background and location
+- Contact: inquiry entry point
+
+## Public data expectations
+- Publicly visible testimonials should be approved testimonials only.
+- Rejected testimonials remain internal records and are not shown publicly.
+
+## Canonical source URLs
+- https://worldofstone.co.za/
+- https://worldofstone.co.za/catalog
+- https://worldofstone.co.za/services
+- https://worldofstone.co.za/projects
+- https://worldofstone.co.za/about
+- https://worldofstone.co.za/contact
+
+## Technical discovery pointers
+- Sitemap: https://worldofstone.co.za/sitemap.xml
+- Robots: https://worldofstone.co.za/robots.txt

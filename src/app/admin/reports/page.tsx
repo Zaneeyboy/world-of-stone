@@ -2,11 +2,11 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import AdminShell from '@/components/admin/AdminShell';
-import { getAllProductsAdmin, getJobs, getClients, getRevenueByMonth, getJobStats } from '@/lib/firestore';
+import { getAllProductsAdmin, getJobs, getClients, getRevenueByMonth, getJobStats, getAllBlogPostsAdmin, getBlogViewStats } from '@/lib/firestore';
 import type { RevenueMonth } from '@/lib/firestore';
 import type { Product, Job, Client } from '@/types';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import { HiDownload } from 'react-icons/hi';
+import { HiDownload, HiRefresh } from 'react-icons/hi';
 
 // ─── CSV helpers ──────────────────────────────────────────────────────────────
 
@@ -89,17 +89,33 @@ function ReportsContent() {
   const [clients, setClients] = useState<Client[]>([]);
   const [revenueData, setRevenueData] = useState<RevenueMonth[]>([]);
   const [jobStats, setJobStats] = useState<{ byStatus: Partial<Record<string, number>>; totalRevenueTTD: number; pipelineValueTTD: number } | null>(null);
+  const [blogStats, setBlogStats] = useState<{ totalViews: number; topPosts: Array<{ title: string; views: number }> }>({ totalViews: 0, topPosts: [] });
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [p, j, c, rev, stats] = await Promise.all([getAllProductsAdmin(), getJobs(), getClients(), getRevenueByMonth(6), getJobStats()]);
+      const [p, j, c, rev, stats, blogPosts, blogViews] = await Promise.all([
+        getAllProductsAdmin(),
+        getJobs(),
+        getClients(),
+        getRevenueByMonth(6),
+        getJobStats(),
+        getAllBlogPostsAdmin(),
+        getBlogViewStats(),
+      ]);
       setProducts(p);
       setJobs(j);
       setClients(c);
       setRevenueData(rev);
       setJobStats(stats);
+
+      const topPosts = blogPosts
+        .map((post) => ({ title: post.title, views: blogViews.byPostId[post.id] ?? 0 }))
+        .sort((a, b) => b.views - a.views)
+        .slice(0, 5);
+      setBlogStats({ totalViews: blogViews.totalViews, topPosts });
     } catch (err) {
       console.error(err);
     } finally {
@@ -111,6 +127,15 @@ function ReportsContent() {
     load();
   }, [load]);
 
+  const refreshReports = async () => {
+    setRefreshing(true);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const topProducts = [...products].sort((a, b) => b.viewCount - a.viewCount).slice(0, 10);
 
   const paidRevenue = jobStats?.totalRevenueTTD ?? 0;
@@ -118,6 +143,17 @@ function ReportsContent() {
 
   return (
     <div className='p-6 space-y-8'>
+      <div className='flex justify-end'>
+        <button
+          onClick={() => void refreshReports()}
+          disabled={loading || refreshing}
+          className='inline-flex items-center gap-2 px-4 py-2 border border-admin-border-subtle text-admin-text-secondary hover:border-admin-accent-primary hover:text-admin-accent-primary text-sm rounded transition-colors disabled:opacity-60 disabled:cursor-not-allowed'
+        >
+          <HiRefresh size={15} className={refreshing ? 'animate-spin' : ''} />
+          {refreshing ? 'Refreshing...' : 'Refresh Data'}
+        </button>
+      </div>
+
       {loading ? (
         <div className='flex items-center justify-center py-20'>
           <div className='w-6 h-6 border-2 border-admin-accent-primary border-t-transparent rounded-full animate-spin' />
@@ -134,6 +170,7 @@ function ReportsContent() {
               { label: 'Products', value: products.length },
               { label: 'Hidden Products', value: products.filter((p) => p.hidden).length },
               { label: 'Clients', value: clients.length },
+              { label: 'Blog Views', value: blogStats.totalViews.toLocaleString() },
               { label: 'Total Views', value: products.reduce((s, p) => s + p.viewCount, 0).toLocaleString() },
             ].map((k) => (
               <div key={k.label} className='bg-admin-surface border border-admin-border-subtle rounded-lg p-4'>
@@ -141,6 +178,30 @@ function ReportsContent() {
                 <p className='text-xl font-semibold text-admin-text-primary'>{k.value}</p>
               </div>
             ))}
+          </div>
+
+          <div className='bg-admin-surface border border-admin-border-subtle rounded-lg p-6'>
+            <h3 className='text-sm font-semibold text-admin-text-primary mb-4'>Top Blog Posts by Views</h3>
+            <div className='overflow-x-auto'>
+              <table className='w-full text-sm'>
+                <thead>
+                  <tr className='border-b border-admin-border-subtle text-xs text-admin-text-secondary uppercase tracking-wider'>
+                    <th className='text-left py-2'>#</th>
+                    <th className='text-left py-2'>Post</th>
+                    <th className='text-right py-2'>Views</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {blogStats.topPosts.map((post, index) => (
+                    <tr key={`${post.title}-${index}`} className='border-b border-admin-border-subtle/50'>
+                      <td className='py-2 text-admin-text-secondary'>{index + 1}</td>
+                      <td className='py-2 text-admin-text-primary'>{post.title}</td>
+                      <td className='py-2 text-right text-admin-text-primary'>{post.views.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           {/* Revenue chart */}

@@ -30,8 +30,19 @@ const defaultForm: FormState = {
   subject: 'General Inquiry',
 };
 
-export default function ContactForm() {
-  const [form, setForm] = useState<FormState>(defaultForm);
+type ContactFormProps = {
+  initialSubject?: string;
+  initialMessage?: string;
+};
+
+export default function ContactForm({ initialSubject, initialMessage }: ContactFormProps) {
+  const getInitialForm = (): FormState => ({
+    ...defaultForm,
+    subject: initialSubject ?? defaultForm.subject,
+    message: initialMessage ?? defaultForm.message,
+  });
+
+  const [form, setForm] = useState<FormState>(getInitialForm);
   const [status, setStatus] = useState<'idle' | 'sending' | 'success'>('idle');
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -64,7 +75,7 @@ export default function ContactForm() {
 
     setStatus('success');
     setTimeout(() => {
-      setForm(defaultForm);
+      setForm(getInitialForm());
       setStatus('idle');
     }, 3500);
   };

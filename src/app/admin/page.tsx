@@ -23,6 +23,7 @@ function DashboardContent() {
   const [funnelData, setFunnelData] = useState<Array<any>>([]);
   const [recentActivity, setRecentActivity] = useState<Array<any>>([]);
   const [loading, setLoading] = useState(true);
+  const [accessError, setAccessError] = useState<string | null>(null);
 
   useEffect(() => {
     const loadDashboard = async () => {
@@ -34,7 +35,13 @@ function DashboardContent() {
         setFunnelData(funnelDataLoaded);
         setRecentActivity(activityData);
       } catch (error) {
-        console.error('Failed to load dashboard metrics:', error);
+        const code = (error as { code?: string })?.code;
+        if (code === 'permission-denied') {
+          setAccessError('Your account is signed in but does not have admin permissions for dashboard data. Please ask an administrator to grant your account access.');
+        } else {
+          console.error('Failed to load dashboard metrics:', error);
+          setAccessError('Unable to load dashboard data right now. Please refresh the page in a moment.');
+        }
       } finally {
         setLoading(false);
       }
@@ -47,6 +54,12 @@ function DashboardContent() {
 
   return (
     <div className='p-6 space-y-8 max-w-7xl pb-20 lg:pb-0'>
+      {accessError && (
+        <section className='rounded-xl border border-admin-accent-warning/40 bg-admin-accent-warning-light/40 px-4 py-3'>
+          <p className='text-sm text-admin-text-primary'>{accessError}</p>
+        </section>
+      )}
+
       {/* KPI Cards */}
       <section>
         <h2 className='text-sm font-semibold text-admin-text-secondary mb-4 uppercase tracking-wide'>Overview</h2>

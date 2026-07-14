@@ -66,8 +66,8 @@ export function AdminDataTable<T>({ columns, data, searchColumn, searchPlacehold
       </div>
 
       {/* Table */}
-      <div className='border border-admin-border-subtle rounded-xl overflow-hidden'>
-        <div className='overflow-x-auto'>
+      <div className='border border-admin-border-subtle rounded-xl overflow-visible'>
+        <div className='overflow-x-auto rounded-xl overflow-y-visible'>
           <table className='w-full text-sm'>
             <thead>
               {getHeaderGroups().map((headerGroup) => (

@@ -29,6 +29,19 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /blog_posts/{id} {
+      allow read: if resource.data.status == 'published'
+        || (
+          resource.data.status == 'scheduled'
+          && (
+            (resource.data.scheduledFor is int && resource.data.scheduledFor <= request.time.toMillis())
+            || (resource.data.scheduledFor is timestamp && resource.data.scheduledFor <= request.time)
+          )
+        )
+        || isAdmin();
+      allow write: if isAdmin();
+    }
+
     // Admin-only collections
     match /jobs/{id} {
       allow read, write: if isAdmin();
@@ -44,6 +57,11 @@ service cloud.firestore {
 
     match /invoices/{id} {
       allow read, write: if isAdmin();
+    }
+
+    match /admin_audit_logs/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     match /counters/{id} {

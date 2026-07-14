@@ -5,13 +5,24 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import PageWrapper from '@/components/PageWrapper';
+import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import { FaInstagram } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { HiLocationMarker } from 'react-icons/hi';
 
+const SITE_URL = 'https://worldofstone.co.za';
+
 export const metadata: Metadata = {
   title: 'About Us',
   description: 'Learn about World of Stone — our story, experience, and commitment to premium stone materials for residential, commercial, and hospitality projects across Trinidad & Tobago.',
+  alternates: {
+    canonical: `${SITE_URL}/about`,
+  },
+  openGraph: {
+    title: 'About Us | World of Stone',
+    description: 'Learn about World of Stone and our commitment to premium materials and expert installation.',
+    url: `${SITE_URL}/about`,
+  },
 };
 
 const milestones = [
@@ -28,8 +39,17 @@ const MAPS_URL = process.env.NEXT_PUBLIC_MAPS_URL ?? 'https://maps.app.goo.gl/8q
 const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
 
 export default function AboutPage() {
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+
   return (
     <>
+      <SeoBreadcrumbJsonLd
+        siteUrl={siteUrl}
+        items={[
+          { name: 'Home', path: '/' },
+          { name: 'About', path: '/about' },
+        ]}
+      />
       <Navbar />
       <PageWrapper>
         {/* Hero */}

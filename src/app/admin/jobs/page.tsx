@@ -10,7 +10,8 @@ import { getJobs, createJob, updateJob, deleteJob, getNextJobNumber, getClients 
 import { QuotePDF } from '@/lib/quotePdf';
 import { DEFAULT_QUOTE_PAYMENT_TERM } from '@/lib/quoteTerms';
 import type { Job, JobStatus, JobLineItem, ServiceType, Client } from '@/types';
-import { HiPencil, HiTrash, HiPlus, HiX, HiDownload, HiChevronDown, HiSearch, HiChevronUp } from 'react-icons/hi';
+import { HiPencil, HiTrash, HiPlus, HiX, HiDownload, HiChevronDown, HiSearch, HiChevronUp, HiLink, HiMail } from 'react-icons/hi';
+import { FaWhatsapp } from 'react-icons/fa';
 import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
 import { getCache, setCache, CACHE_KEYS } from '@/lib/adminCache';
 
@@ -293,6 +294,39 @@ function JobsContent() {
             <button
               onClick={(e) => {
                 e.stopPropagation();
+                void handleCopyTestimonialLink(row.original);
+              }}
+              className='inline-flex items-center gap-1.5 px-2 py-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors text-xs text-admin-text-secondary hover:text-admin-accent-primary'
+              title='Copy testimonial request link'
+            >
+              <HiLink size={15} className='text-admin-text-muted hover:text-admin-accent-primary' />
+              Testimonial Link
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOpenWhatsappFollowUp(row.original);
+              }}
+              className='inline-flex items-center gap-1.5 px-2 py-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors text-xs text-admin-text-secondary hover:text-admin-accent-primary'
+              title='Open WhatsApp follow-up message'
+            >
+              <FaWhatsapp size={14} className='text-admin-text-muted hover:text-admin-accent-primary' />
+              WhatsApp
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOpenEmailFollowUp(row.original);
+              }}
+              className='inline-flex items-center gap-1.5 px-2 py-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors text-xs text-admin-text-secondary hover:text-admin-accent-primary'
+              title='Open email follow-up draft'
+            >
+              <HiMail size={15} className='text-admin-text-muted hover:text-admin-accent-primary' />
+              Email
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
                 handleDeleteJob(row.original.id);
               }}
               className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
@@ -402,6 +436,75 @@ function JobsContent() {
       console.error(err);
       toast.error('Failed to generate PDF');
     }
+  };
+
+  const handleCopyTestimonialLink = async (job: Job) => {
+    const base = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
+    const params = new URLSearchParams({
+      jobId: job.id,
+      projectTitle: job.title,
+      token: job.accessToken,
+    });
+    const link = `${base}/testimonials?${params.toString()}`;
+
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success('Testimonial request link copied.');
+    } catch {
+      toast.error('Unable to copy link.');
+    }
+  };
+
+  const buildFollowUpMessage = (job: Job) => {
+    const base = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
+    const googleReviewUrl = process.env.NEXT_PUBLIC_GOOGLE_REVIEW_URL || '';
+    const params = new URLSearchParams({
+      jobId: job.id,
+      projectTitle: job.title,
+      token: job.accessToken,
+    });
+    const testimonialUrl = `${base}/testimonials?${params.toString()}`;
+
+    const lines = [
+      `Hi ${job.clientName},`,
+      '',
+      `Thank you for trusting World of Stone for "${job.title}" (Job #${job.jobNumber}).`,
+      'We would appreciate your feedback:',
+      '',
+      googleReviewUrl ? `Google Review: ${googleReviewUrl}` : null,
+      `Project Feedback + Photos: ${testimonialUrl}`,
+      '',
+      'Thank you again for your support.',
+      'World of Stone',
+    ].filter(Boolean);
+
+    return lines.join('\n');
+  };
+
+  const normalizePhoneForWhatsapp = (phone: string) => phone.replace(/[^\d]/g, '');
+
+  const handleOpenWhatsappFollowUp = (job: Job) => {
+    const phone = normalizePhoneForWhatsapp(job.clientPhone || '');
+    if (!phone) {
+      toast.error('Client phone number is missing.');
+      return;
+    }
+
+    const message = buildFollowUpMessage(job);
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleOpenEmailFollowUp = (job: Job) => {
+    if (!job.clientEmail) {
+      toast.error('Client email is missing.');
+      return;
+    }
+
+    const subject = `World of Stone follow-up for Job #${job.jobNumber}`;
+    const body = buildFollowUpMessage(job);
+    const mailto = `mailto:${encodeURIComponent(job.clientEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    window.location.href = mailto;
   };
 
   const handleSave = async (jobForm: JobForm) => {

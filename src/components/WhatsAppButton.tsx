@@ -59,7 +59,7 @@ export default function WhatsAppButton({ productId, productName, productSlug, la
     return (
       <button
         onClick={handleClick}
-        className='flex items-center gap-3 px-8 py-4 bg-[#25D366] hover:bg-[#20bc5c] text-white font-semibold transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]'
+        className='flex items-center gap-3 px-8 py-4 rounded-xl bg-[#25D366] hover:bg-[#20bc5c] text-white font-semibold transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]'
       >
         <FaWhatsapp size={22} />
         <span>{label}</span>
@@ -71,7 +71,7 @@ export default function WhatsAppButton({ productId, productName, productSlug, la
   return (
     <button
       onClick={handleClick}
-      className='flex items-center gap-2 px-5 py-2.5 border border-[#25D366] text-[#25D366] hover:bg-[#25D366] hover:text-white text-sm font-medium transition-all duration-200'
+      className='flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#25D366] text-[#25D366] hover:bg-[#25D366] hover:text-white text-sm font-medium transition-all duration-200'
     >
       <FaWhatsapp size={18} />
       <span>{label}</span>

@@ -67,9 +67,50 @@ export default async function RootLayout({
     // Firestore unavailable during build or before setup — degrade gracefully
   }
 
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://worldofstone.co.za';
+  const organizationJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    '@id': `${siteUrl}#organization`,
+    name: 'World of Stone',
+    url: siteUrl,
+    logo: `${siteUrl}/android-chrome-512x512.png`,
+    sameAs: [process.env.NEXT_PUBLIC_INSTAGRAM_URL, process.env.NEXT_PUBLIC_TIKTOK_URL].filter(Boolean),
+  };
+
+  const localBusinessJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'LocalBusiness',
+    '@id': `${siteUrl}#local-business`,
+    name: 'World of Stone',
+    url: siteUrl,
+    image: `${siteUrl}/android-chrome-512x512.png`,
+    telephone: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || undefined,
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: '106 Bejucal Road',
+      addressLocality: 'Cunupia',
+      addressCountry: 'TT',
+    },
+    areaServed: 'Trinidad and Tobago',
+    openingHours: ['Mo-Fr 08:00-17:00', 'Sa 09:00-13:00'],
+  };
+
+  const websiteJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    '@id': `${siteUrl}#website`,
+    url: siteUrl,
+    name: 'World of Stone',
+    publisher: { '@id': `${siteUrl}#organization` },
+  };
+
   return (
     <html lang='en' className={`${inter.variable} ${cormorant.variable} h-full`}>
       <body className='min-h-full flex flex-col bg-background text-foreground antialiased pb-24 md:pb-0'>
+        <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }} />
+        <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessJsonLd) }} />
+        <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }} />
         <AuthProvider>
           <ToastProvider />
           <PromotionBanner promotions={promotions} />

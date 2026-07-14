@@ -2,13 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { HiMenu, HiX, HiLockClosed } from 'react-icons/hi';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const navLinks = [
   { href: '/', label: 'Home' },
   { href: '/catalog', label: 'Materials' },
+  { href: '/services', label: 'Services' },
+  { href: '/blog', label: 'Blog' },
   { href: '/projects', label: 'Projects' },
   { href: '/about', label: 'About' },
   { href: '/contact', label: 'Contact' },
@@ -17,14 +19,38 @@ const navLinks = [
 export default function Navbar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const navContainerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (!open) return;
+
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!navContainerRef.current?.contains(target)) {
+        setOpen(false);
+      }
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
   return (
     <header className='fixed top-0 left-0 right-0 z-50 bg-white/95 shadow-lg backdrop-blur-md border-b border-border'>
-      <nav className='max-w-7xl mx-auto px-6 lg:px-8 h-18 flex items-center justify-between'>
+      <nav ref={navContainerRef} className='max-w-7xl mx-auto px-6 lg:px-8 h-18 flex items-center justify-between'>
         {/* Logo */}
         <Link href='/' className='flex items-center gap-2.5 group'>
           <div className='w-8 h-8 rounded-lg bg-linear-to-br from-stone to-gold flex items-center justify-center text-white font-bold text-sm font-display shadow-md group-hover:shadow-lg transition-shadow'>
@@ -34,7 +60,7 @@ export default function Navbar() {
         </Link>
 
         {/* Desktop nav */}
-        <ul className='hidden md:flex items-center gap-10'>
+        <ul className='hidden lg:flex items-center gap-8 xl:gap-10'>
           {navLinks.map((link) => (
             <li key={link.href}>
               <Link href={link.href} className={`text-sm font-medium transition-colors duration-200 relative ${pathname === link.href ? 'text-gold' : 'text-foreground-muted hover:text-foreground'}`}>
@@ -46,7 +72,7 @@ export default function Navbar() {
         </ul>
 
         {/* CTA */}
-        <div className='hidden md:flex items-center gap-4'>
+        <div className='hidden lg:flex items-center gap-3 xl:gap-4'>
           <Link href='/admin/login' className='p-2 transition-colors text-foreground-muted hover:text-foreground' aria-label='Admin'>
             <HiLockClosed size={16} />
           </Link>
@@ -56,14 +82,14 @@ export default function Navbar() {
         </div>
 
         {/* Mobile toggle */}
-        <button suppressHydrationWarning onClick={() => setOpen(!open)} className='md:hidden p-2 transition-colors text-foreground hover:text-gold' aria-label='Toggle menu'>
+        <button suppressHydrationWarning onClick={() => setOpen(!open)} className='lg:hidden p-2 transition-colors text-foreground hover:text-gold' aria-label='Toggle menu'>
           {open ? <HiX size={24} /> : <HiMenu size={24} />}
         </button>
       </nav>
       <AnimatePresence>
         {open && (
           <motion.div
-            className='md:hidden overflow-hidden bg-white/95 backdrop-blur-md border-t border-border'
+            className='lg:hidden overflow-hidden bg-white/95 backdrop-blur-md border-t border-border'
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}

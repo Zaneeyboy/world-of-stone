@@ -140,6 +140,41 @@ export interface Promotion {
   expiresAt?: number;
 }
 
+// ─── BLOG ─────────────────────────────────────────────────────────────────────
+
+export type BlogPostStatus = 'draft' | 'published' | 'scheduled' | 'archived';
+
+export type BlogCategory = 'design-tips' | 'material-guide' | 'project-showcase' | 'maintenance' | 'trends' | 'company-news' | 'other';
+
+export interface BlogPost {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  body: string;
+  status: BlogPostStatus;
+  featured: boolean;
+  category: BlogCategory;
+  tags: string[];
+  keywords: string[];
+  featuredImage: string;
+  featuredImageAlt: string;
+  socialImage: string;
+  socialImageAlt: string;
+  socialTitle?: string;
+  socialDescription?: string;
+  metaDescription: string;
+  authorName: string;
+  publishedAt?: number;
+  scheduledFor?: number;
+  archivedAt?: number;
+  rankOrder?: number;
+  viewCount: number;
+  clickCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface InquiryPayload {
   productId?: string;
   productName?: string;
@@ -288,6 +323,11 @@ export interface Testimonial {
   testimonialText: string;
   rating?: number; // 1-5 stars (optional)
   imagePath?: string; // Cloudflare image path for profile picture
+  proofImages?: string[]; // Optional client-submitted proof images (max 3)
+  linkedProjectId?: string;
+  linkedJobId?: string;
+  projectTitle?: string;
+  invitationToken?: string;
   source: 'website' | 'email' | 'referral' | 'other'; // Where the testimonial came from
   status: TestimonialStatus; // pending = awaiting approval, approved = shows publicly
   createdAt: number;

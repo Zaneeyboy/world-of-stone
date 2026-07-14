@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { HiChevronLeft, HiChevronRight, HiEye, HiOutlineShare, HiOutlineClipboard } from 'react-icons/hi';
+import { HiChevronLeft, HiChevronRight, HiEye } from 'react-icons/hi';
 import type { Product } from '@/types';
-import { incrementProductShare, incrementProductView, trackEvent } from '@/lib/firestore';
+import { incrementProductView, trackEvent } from '@/lib/firestore';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import cfImageLoader from '@/lib/cfImageLoader';
+import ProductShareActions from '@/components/product/ProductShareActions';
+import BlogConnectSection from '@/components/blog/BlogConnectSection';
 
 const materialLabel: Record<Product['materialType'], string> = {
   granite: 'Granite',
@@ -53,22 +55,6 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
   const shareTitle = `${product.name} | World of Stone`;
   const shareText = `${materialLabel[product.materialType]} - ${product.description.slice(0, 120)}`;
 
-  const handleShare = async () => {
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
-        incrementProductShare(product.id).catch(() => {});
-        trackEvent('product_share', product.id, { mode: 'native' });
-        return;
-      }
-      await navigator.clipboard.writeText(shareUrl);
-      incrementProductShare(product.id).catch(() => {});
-      trackEvent('product_share', product.id, { mode: 'clipboard-fallback' });
-    } catch {
-      // Ignore cancellation/errors silently.
-    }
-  };
-
   useEffect(() => {
     incrementProductView(product.id).catch(() => {});
     trackEvent('product_view', product.id);
@@ -90,8 +76,13 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
 
   const characteristicEntries = Object.entries(product.characteristics ?? {}).filter(([, enabled]) => Boolean(enabled));
   const hasAnyPrice = typeof product.pricePerSqFt === 'number' || typeof product.pricePerSheet === 'number' || typeof product.price === 'number';
-  const formattedPricePerSqFt = typeof product.pricePerSqFt === 'number' ? `TTD ${product.pricePerSqFt.toLocaleString()}/sq ft` : 'Not specified';
-  const formattedPricePerSheet = typeof product.pricePerSheet === 'number' ? `TTD ${product.pricePerSheet.toLocaleString()}/sheet` : 'Not specified';
+  const formatMoney = (value: number) => `$${value.toLocaleString('en-TT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const formattedPricePerSqFt = typeof product.pricePerSqFt === 'number' ? `${formatMoney(product.pricePerSqFt)} / sq ft` : 'Not specified';
+  const formattedPricePerSheet = typeof product.pricePerSheet === 'number' ? `${formatMoney(product.pricePerSheet)} / sheet` : 'Not specified';
+  const sheetLengthMm = product.dimensions?.length;
+  const sheetWidthMm = product.dimensions?.width;
+  const sheetAreaSqM = sheetLengthMm && sheetWidthMm ? (sheetLengthMm * sheetWidthMm) / 1000000 : undefined;
+  const sheetSizeLabel = sheetLengthMm && sheetWidthMm ? `${sheetLengthMm}mm × ${sheetWidthMm}mm` : null;
 
   const whatsappMessage = [
     `Hi, I'm interested in *${product.name}* (${materialTypeText}).`,
@@ -210,40 +201,21 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
             {/* Name */}
             <h1 className='font-display text-3xl md:text-5xl font-semibold leading-tight'>{product.name}</h1>
 
-            <div className='flex items-center gap-3'>
-              <button
-                onClick={handleShare}
-                className='inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-border hover:border-gold text-sm text-foreground hover:text-gold transition-colors'
-              >
-                <HiOutlineShare size={16} />
-                Share
-              </button>
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(shareUrl);
-                  incrementProductShare(product.id).catch(() => {});
-                  trackEvent('product_share', product.id, { mode: 'copy-link' });
-                }}
-                className='inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-border hover:border-gold text-sm text-foreground-muted hover:text-foreground transition-colors'
-              >
-                <HiOutlineClipboard size={16} />
-                Copy Link
-              </button>
-            </div>
+            <ProductShareActions productId={product.id} title={shareTitle} description={shareText} url={shareUrl} />
 
             {/* Color */}
-            <div className='flex items-center gap-2'>
-              <span className='text-xs text-foreground-muted uppercase tracking-wider'>Color:</span>
-              <span className='text-sm'>{product.color || 'Not specified'}</span>
-              <div className='flex gap-1.5 ml-2'>
+            <div className='rounded-xl border border-border bg-surface/60 p-4'>
+              <p className='text-[11px] uppercase tracking-wider text-foreground-muted mb-2'>Color Profile</p>
+              <p className='text-base font-semibold text-foreground'>{product.color || 'Not specified'}</p>
+              <div className='flex flex-wrap gap-2 mt-3'>
                 {productColorTags.length > 0 ? (
                   productColorTags.map((tag) => (
-                    <span key={tag} className='text-[10px] bg-surface-2 text-foreground-muted px-2 py-0.5 rounded-sm'>
+                    <span key={tag} className='text-xs bg-white border border-border text-foreground-muted px-2.5 py-1 rounded-full'>
                       {tag}
                     </span>
                   ))
                 ) : (
-                  <span className='text-[10px] bg-surface-2 text-foreground-muted px-2 py-0.5 rounded-sm'>No color tags</span>
+                  <span className='text-xs bg-white border border-border text-foreground-muted px-2.5 py-1 rounded-full'>No color tags</span>
                 )}
               </div>
             </div>
@@ -251,14 +223,18 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
             {/* Price */}
             <div className='py-4 border-y border-border'>
               <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
-                <div>
+                <div className='rounded-xl border border-border bg-surface/40 p-4'>
                   <p className='text-[11px] uppercase tracking-wider text-foreground-muted'>Price Per Sq Ft</p>
-                  <p className='font-display text-2xl font-semibold text-gold mt-1'>{formattedPricePerSqFt}</p>
+                  <p className='font-display text-2xl font-bold text-gold mt-1'>{formattedPricePerSqFt}</p>
                   {typeof product.pricePerSqFt === 'number' && <p className='text-xs text-foreground-muted mt-1'>Includes fabrication and installation.</p>}
                 </div>
-                <div>
+                <div className='rounded-xl border border-border bg-surface/40 p-4'>
                   <p className='text-[11px] uppercase tracking-wider text-foreground-muted'>Price Per Sheet</p>
-                  <p className='font-display text-2xl font-semibold text-gold mt-1'>{formattedPricePerSheet}</p>
+                  <p className='font-display text-2xl font-bold text-gold mt-1'>{formattedPricePerSheet}</p>
+                  <p className='text-xs text-foreground-muted mt-1'>
+                    {sheetSizeLabel ? `Sheet Size: ${sheetSizeLabel}` : 'Sheet size not specified'}
+                    {typeof sheetAreaSqM === 'number' ? ` (${sheetAreaSqM.toFixed(2)} m²)` : ''}
+                  </p>
                 </div>
                 {!hasAnyPrice && <p className='sm:col-span-2 text-xs text-red-300'>Price data is missing for this product record.</p>}
               </div>
@@ -271,30 +247,36 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
             </div>
 
             <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
-              <div className='border border-border bg-surface-2 p-3'>
+              <div className='border border-border bg-surface-2 p-3 rounded-xl'>
                 <p className='text-[11px] uppercase tracking-wider text-foreground-muted'>Material Type</p>
                 <p className='text-sm mt-1'>{materialTypeText}</p>
               </div>
               {(product.origin || product.countryOfOrigin) && (
-                <div className='border border-border bg-surface-2 p-3'>
+                <div className='border border-border bg-surface-2 p-3 rounded-xl'>
                   <p className='text-[11px] uppercase tracking-wider text-foreground-muted'>Origin</p>
                   <p className='text-sm mt-1'>{product.origin || product.countryOfOrigin}</p>
                 </div>
               )}
               {product.finish && (
-                <div className='border border-border bg-surface-2 p-3'>
+                <div className='border border-border bg-surface-2 p-3 rounded-xl'>
                   <p className='text-[11px] uppercase tracking-wider text-foreground-muted'>Finish</p>
                   <p className='text-sm mt-1 capitalize'>{product.finish}</p>
                 </div>
               )}
               {product.dimensions?.thickness && (
-                <div className='border border-border bg-surface-2 p-3'>
+                <div className='border border-border bg-surface-2 p-3 rounded-xl'>
                   <p className='text-[11px] uppercase tracking-wider text-foreground-muted'>Thickness</p>
                   <p className='text-sm mt-1'>{product.dimensions.thickness} mm</p>
                 </div>
               )}
+              {sheetSizeLabel && (
+                <div className='border border-border bg-surface-2 p-3 rounded-xl'>
+                  <p className='text-[11px] uppercase tracking-wider text-foreground-muted'>Sheet Dimensions</p>
+                  <p className='text-sm mt-1'>{sheetSizeLabel}</p>
+                </div>
+              )}
               {product.availabilityDetails?.quantity !== undefined && (
-                <div className='border border-border bg-surface-2 p-3'>
+                <div className='border border-border bg-surface-2 p-3 rounded-xl'>
                   <p className='text-[11px] uppercase tracking-wider text-foreground-muted'>In Stock Quantity</p>
                   <p className='text-sm mt-1'>{product.availabilityDetails.quantity}</p>
                 </div>
@@ -338,8 +320,10 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
 
             {/* CTAs */}
             <div className='pt-4 border-t border-border flex flex-col sm:flex-row gap-4'>
-              <WhatsAppButton variant='cta' productId={product.id} productName={product.name} productSlug={product.slug} label='Discuss on WhatsApp' message={whatsappMessage} />
+              <WhatsAppButton variant='cta' productId={product.id} productName={product.name} productSlug={product.slug} label='Request Details on WhatsApp' message={whatsappMessage} />
             </div>
+
+            <BlogConnectSection />
           </motion.div>
         </div>
       </div>

@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { HiViewGrid, HiCollection, HiUserGroup, HiCurrencyDollar, HiClipboardList } from 'react-icons/hi';
+import { HiViewGrid, HiCollection, HiUserGroup, HiCurrencyDollar, HiClipboardList, HiPencilAlt } from 'react-icons/hi';
 
 const navItems = [
   {
@@ -15,6 +15,11 @@ const navItems = [
     path: '/admin/products',
     label: 'Products',
     icon: HiCollection,
+  },
+  {
+    path: '/admin/blog',
+    label: 'Blog',
+    icon: HiPencilAlt,
   },
   {
     path: '/admin/leads',
@@ -38,7 +43,7 @@ export const MobileBottomNav: React.FC = () => {
 
   return (
     <nav className='fixed inset-x-0 bottom-0 z-60 border-t border-admin-border-subtle bg-admin-surface/95 shadow-lg backdrop-blur-md lg:hidden' role='navigation' aria-label='Admin mobile navigation'>
-      <div className='mx-auto grid h-15 w-full max-w-screen-sm grid-cols-5 items-center pb-[max(0.2rem,env(safe-area-inset-bottom))]'>
+      <div className='mx-auto grid h-15 w-full max-w-screen-sm grid-cols-6 items-center pb-[max(0.2rem,env(safe-area-inset-bottom))]'>
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = pathname === item.path || pathname.startsWith(item.path + '/');

@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Image from 'next/image';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { createTestimonial, checkTestimonialRateLimit } from '@/lib/firestore';
 import { toast } from 'sonner';
-import { HiCheckCircle, HiExclamationCircle, HiStar } from 'react-icons/hi';
+import { HiCheckCircle, HiExclamationCircle, HiPhotograph, HiStar, HiX } from 'react-icons/hi';
 import { motion } from 'framer-motion';
 
 const TESTIMONIAL_RATE_LIMIT = {
@@ -13,9 +14,20 @@ const TESTIMONIAL_RATE_LIMIT = {
 };
 
 const RATE_LIMIT_LOCAL_STORAGE_KEY = 'wos_testimonial_submissions';
+const ACCOUNT_HASH = process.env.NEXT_PUBLIC_CLOUDFLARE_ACCOUNT_HASH ?? '';
+
+function buildDeliveryUrl(imageId: string): string {
+  return `https://imagedelivery.net/${ACCOUNT_HASH}/${imageId}/public`;
+}
 
 export default function TestimonialForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const linkedProjectId = searchParams.get('projectId') ?? undefined;
+  const linkedJobId = searchParams.get('jobId') ?? undefined;
+  const projectTitle = searchParams.get('projectTitle') ?? undefined;
+  const invitationToken = searchParams.get('token') ?? undefined;
+
   const [form, setForm] = useState({
     clientName: '',
     clientEmail: '',
@@ -27,6 +39,8 @@ export default function TestimonialForm() {
 
   const [loading, setLoading] = useState(false);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
+  const [proofImages, setProofImages] = useState<string[]>([]);
+  const [uploadingImages, setUploadingImages] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -60,6 +74,53 @@ export default function TestimonialForm() {
     const submissions = (parsed[identity] ?? []).filter((stamp) => stamp >= windowStart);
 
     return submissions.length < TESTIMONIAL_RATE_LIMIT.maxSubmissions;
+  };
+
+  const uploadProofImages = async (files: File[]) => {
+    if (!ACCOUNT_HASH) {
+      toast.error('Image uploads are temporarily unavailable.');
+      return;
+    }
+
+    const allowed = files.slice(0, Math.max(0, 3 - proofImages.length));
+    if (allowed.length === 0) {
+      toast.error('You can upload up to 3 images.');
+      return;
+    }
+
+    setUploadingImages(true);
+    try {
+      const uploaded: string[] = [];
+      for (const file of allowed) {
+        const initRes = await fetch('/api/testimonial-upload', { method: 'POST' });
+        if (!initRes.ok) {
+          throw new Error('Failed to initialize upload');
+        }
+
+        const { uploadURL, id } = (await initRes.json()) as { uploadURL: string; id: string };
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const uploadRes = await fetch(uploadURL, {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (!uploadRes.ok) {
+          throw new Error('Failed to upload image');
+        }
+
+        uploaded.push(buildDeliveryUrl(id));
+      }
+
+      setProofImages((prev) => [...prev, ...uploaded].slice(0, 3));
+      toast.success(`${uploaded.length} image(s) uploaded.`);
+    } catch (error) {
+      console.error(error);
+      toast.error('Some images failed to upload. Please try again.');
+    } finally {
+      setUploadingImages(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -107,7 +168,10 @@ export default function TestimonialForm() {
           return;
         }
       } catch (rateLimitError) {
-        console.warn('Rate limit check skipped due to permissions/configuration:', rateLimitError);
+        const code = (rateLimitError as { code?: string })?.code;
+        if (code !== 'permission-denied') {
+          console.warn('Rate limit check skipped due to permissions/configuration:', rateLimitError);
+        }
       }
 
       await createTestimonial({
@@ -116,6 +180,11 @@ export default function TestimonialForm() {
         clientCompany: form.clientCompany || undefined,
         testimonialText: form.testimonialText,
         rating: form.rating,
+        proofImages: proofImages.length > 0 ? proofImages : undefined,
+        linkedProjectId,
+        linkedJobId,
+        projectTitle,
+        invitationToken,
         source: form.source,
         status: 'pending', // Needs admin approval
       });
@@ -131,6 +200,7 @@ export default function TestimonialForm() {
         rating: 5,
         source: 'website',
       });
+      setProofImages([]);
       setTimeout(() => {
         router.push('/');
       }, 1000);
@@ -153,6 +223,13 @@ export default function TestimonialForm() {
         <h2 className='text-3xl font-bold text-foreground mb-2'>Share Your Experience</h2>
         <p className='text-foreground-muted'>We'd love to hear about your experience with World of Stone</p>
       </div>
+
+      {(linkedProjectId || linkedJobId) && (
+        <div className='rounded-lg border border-gold/40 bg-gold/10 px-4 py-3'>
+          <p className='text-sm font-semibold text-foreground'>Project-linked testimonial</p>
+          <p className='text-xs text-foreground-muted mt-1'>{projectTitle ? `Project: ${projectTitle}` : 'Your testimonial will be linked to a specific project/job.'}</p>
+        </div>
+      )}
 
       {/* Name */}
       <div>
@@ -255,6 +332,50 @@ export default function TestimonialForm() {
         <p className='text-xs text-foreground-muted mt-1'>{form.testimonialText.length}/500 characters</p>
       </div>
 
+      {/* Optional proof images */}
+      <div>
+        <label className='block text-sm font-semibold text-foreground mb-2'>Proof Images (Optional, up to 3)</label>
+        <div className='rounded-lg border border-border bg-surface p-4 space-y-3'>
+          {proofImages.length > 0 && (
+            <div className='grid grid-cols-3 gap-2'>
+              {proofImages.map((url, idx) => (
+                <div key={`${url}-${idx}`} className='relative aspect-square rounded-md overflow-hidden border border-border'>
+                  <Image src={url} alt={`Proof image ${idx + 1}`} fill sizes='120px' className='object-cover' />
+                  <button
+                    type='button'
+                    onClick={() => setProofImages((prev) => prev.filter((_, i) => i !== idx))}
+                    className='absolute top-1 right-1 h-6 w-6 rounded-full bg-black/60 text-white inline-flex items-center justify-center'
+                    aria-label='Remove image'
+                  >
+                    <HiX size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <label className='inline-flex items-center gap-2 px-4 py-2 rounded-md border border-border text-sm text-foreground-muted hover:text-foreground hover:border-gold cursor-pointer transition-colors'>
+            <HiPhotograph size={16} />
+            {uploadingImages ? 'Uploading...' : 'Upload images'}
+            <input
+              type='file'
+              accept='image/*'
+              multiple
+              className='hidden'
+              disabled={uploadingImages || loading || proofImages.length >= 3}
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                if (files.length > 0) {
+                  void uploadProofImages(files);
+                }
+                e.currentTarget.value = '';
+              }}
+            />
+          </label>
+          <p className='text-xs text-foreground-muted'>Share completed-work photos to strengthen your testimonial visuals.</p>
+        </div>
+      </div>
+
       {/* Info Box */}
       <div className='bg-surface border border-border rounded-lg p-4 flex gap-3'>
         <HiExclamationCircle className='text-gold shrink-0 mt-0.5' size={20} />
@@ -264,7 +385,7 @@ export default function TestimonialForm() {
       {/* Submit Button */}
       <button
         type='submit'
-        disabled={loading}
+        disabled={loading || uploadingImages}
         className='w-full bg-gold hover:bg-gold-light disabled:opacity-50 text-surface font-semibold py-3 px-6 rounded-lg transition-colors duration-200 flex items-center justify-center gap-2'
       >
         {loading ? (

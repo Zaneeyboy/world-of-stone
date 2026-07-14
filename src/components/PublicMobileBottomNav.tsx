@@ -2,13 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { HiHome, HiCollection, HiPhotograph, HiInformationCircle, HiPhone } from 'react-icons/hi';
+import { HiHome, HiCollection, HiPhotograph, HiNewspaper, HiPhone } from 'react-icons/hi';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Home', icon: HiHome },
   { href: '/catalog', label: 'Materials', icon: HiCollection },
   { href: '/projects', label: 'Projects', icon: HiPhotograph },
-  { href: '/about', label: 'About', icon: HiInformationCircle },
+  { href: '/blog', label: 'Blog', icon: HiNewspaper },
   { href: '/contact', label: 'Contact', icon: HiPhone },
 ] as const;
 

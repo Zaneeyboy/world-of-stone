@@ -5,8 +5,9 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import PageWrapper from '@/components/PageWrapper';
-import { getProjectById } from '@/lib/firestore';
+import { getApprovedTestimonials, getProjectById } from '@/lib/firestore';
 import type { MaterialType, Project } from '@/types';
+import TestimonialCard from '@/components/TestimonialCard';
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -54,7 +55,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProjectDetailPage({ params }: Props) {
   const { id } = await params;
-  const project = await getProjectById(id);
+  const [project, approvedTestimonials] = await Promise.all([getProjectById(id), getApprovedTestimonials(300)]);
 
   if (!project) {
     return (
@@ -74,6 +75,8 @@ export default async function ProjectDetailPage({ params }: Props) {
       </>
     );
   }
+
+  const linkedTestimonials = approvedTestimonials.filter((testimonial) => testimonial.linkedProjectId === project.id).slice(0, 6);
 
   return (
     <>
@@ -163,8 +166,42 @@ export default async function ProjectDetailPage({ params }: Props) {
                   )}
                 </div>
               </div>
+              <div className='pt-2 border-t border-border'>
+                <p className='text-xs uppercase tracking-wider text-foreground-muted mb-2'>Client Follow Up</p>
+                <Link
+                  href={`/testimonials?projectId=${project.id}&projectTitle=${encodeURIComponent(project.title)}`}
+                  className='inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold uppercase tracking-wider border border-gold/60 text-gold hover:bg-gold hover:text-background transition-colors'
+                >
+                  Share Testimonial Link
+                </Link>
+              </div>
             </aside>
           </div>
+
+          <section className='mt-12 border-t border-border pt-10'>
+            <div className='flex items-center justify-between gap-3 mb-6'>
+              <div>
+                <p className='text-xs uppercase tracking-[0.18em] text-foreground-muted mb-1'>Client Feedback</p>
+                <h2 className='font-display text-3xl font-semibold'>Testimonials for This Project</h2>
+              </div>
+              <Link
+                href={`/testimonials?projectId=${project.id}&projectTitle=${encodeURIComponent(project.title)}`}
+                className='inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold uppercase tracking-wider border border-gold/60 text-gold hover:bg-gold hover:text-background transition-colors'
+              >
+                Request New Testimonial
+              </Link>
+            </div>
+
+            {linkedTestimonials.length > 0 ? (
+              <div className='grid grid-cols-1 md:grid-cols-2 gap-5'>
+                {linkedTestimonials.map((testimonial) => (
+                  <TestimonialCard key={testimonial.id} testimonial={testimonial} />
+                ))}
+              </div>
+            ) : (
+              <p className='text-sm text-foreground-muted'>No approved testimonials are linked to this project yet.</p>
+            )}
+          </section>
         </div>
       </PageWrapper>
       <Footer />

@@ -244,6 +244,43 @@ export async function cleanupProductImages(productId: string, images: string[]):
 }
 
 /**
+ * Clean up all Cloudflare-hosted images referenced by a blog post.
+ */
+export async function cleanupBlogPostImages(blogPostId: string, images: string[]): Promise<void> {
+  if (images.length === 0) return;
+
+  const uniqueImages = Array.from(new Set(images.filter(Boolean)));
+  const failures: Array<{ imageUrl: string; imageId: string; error: string }> = [];
+
+  for (const imageUrl of uniqueImages) {
+    if (!imageUrl.includes('imagedelivery.net')) {
+      continue;
+    }
+
+    const imageId = extractCloudflareImageId(imageUrl);
+    if (!imageId) {
+      failures.push({ imageUrl, imageId: 'unknown', error: 'Could not parse image URL' });
+      continue;
+    }
+
+    try {
+      await deleteCloudflareImage(imageId);
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      failures.push({ imageUrl, imageId, error: errorMsg });
+    }
+  }
+
+  if (failures.length > 0) {
+    try {
+      await logImageCleanupFailures(`blog:${blogPostId}`, failures);
+    } catch (logErr) {
+      console.error('Failed to log blog cleanup failures:', logErr);
+    }
+  }
+}
+
+/**
  * Log image cleanup failures to Firestore for admin review
  *
  * Creates a document in 'imagecleanupfailures' collection for transparency

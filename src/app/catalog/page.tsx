@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
+import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import ProductCard from '@/components/ProductCard';
 import { ProductListingSkeletonCard } from '@/components/Skeleton';
 import type { Product, MaterialType, FilterState, SortOption } from '@/types';
@@ -59,6 +60,7 @@ const defaultFilters: FilterState = {
 };
 
 const PAGE_SIZE_OPTIONS = [9, 12, 18] as const;
+const SITE_URL = 'https://worldofstone.co.za';
 
 interface AnimatedSelectOption<T extends string | number> {
   value: T;
@@ -324,6 +326,32 @@ function CatalogContent() {
     return result;
   }, [products, searchQuery, colorTagFilters, characteristicFilters, useCaseFilters, priceRangeFilter, countryFilter, priceRanges]);
 
+  const catalogJsonLd = useMemo(() => {
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+    return {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'CollectionPage',
+          '@id': `${siteUrl}/catalog#collection`,
+          url: `${siteUrl}/catalog`,
+          name: 'Stone Material Catalog',
+          description: 'Catalog of stone materials, finishes, and applications offered by World of Stone.',
+        },
+        {
+          '@type': 'ItemList',
+          '@id': `${siteUrl}/catalog#list`,
+          itemListElement: filteredProducts.slice(0, 100).map((product, index) => ({
+            '@type': 'ListItem',
+            position: index + 1,
+            name: product.name,
+            url: `${siteUrl}/product/${product.slug || product.id}`,
+          })),
+        },
+      ],
+    };
+  }, [filteredProducts]);
+
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / itemsPerPage));
 
   const paginatedProducts = useMemo(() => {
@@ -347,6 +375,14 @@ function CatalogContent() {
 
   return (
     <>
+      <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(catalogJsonLd) }} />
+      <SeoBreadcrumbJsonLd
+        siteUrl={process.env.NEXT_PUBLIC_SITE_URL || SITE_URL}
+        items={[
+          { name: 'Home', path: '/' },
+          { name: 'Catalog', path: '/catalog' },
+        ]}
+      />
       <Navbar />
       <motion.main className='min-h-screen pt-24' initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: 'easeOut' }}>
         {/* Header */}

@@ -1,0 +1,142 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import Image from 'next/image';
+import type { Testimonial } from '@/types';
+import { HiChevronLeft, HiChevronRight, HiStar } from 'react-icons/hi';
+import { AnimatePresence, motion } from 'framer-motion';
+
+interface TestimonialsCarouselProps {
+  testimonials: Testimonial[];
+  projectImagesById?: Record<string, string[]>;
+}
+
+const AUTOPLAY_MS = 7000;
+
+export default function TestimonialsCarousel({ testimonials, projectImagesById = {} }: TestimonialsCarouselProps) {
+  const [index, setIndex] = useState(0);
+
+  const slides = useMemo(() => testimonials, [testimonials]);
+
+  useEffect(() => {
+    if (slides.length <= 1) return;
+
+    const timer = window.setInterval(() => {
+      setIndex((prev) => (prev + 1) % slides.length);
+    }, AUTOPLAY_MS);
+
+    return () => window.clearInterval(timer);
+  }, [slides.length]);
+
+  useEffect(() => {
+    if (index > slides.length - 1) {
+      setIndex(0);
+    }
+  }, [index, slides.length]);
+
+  if (slides.length === 0) return null;
+
+  const goNext = () => setIndex((prev) => (prev + 1) % slides.length);
+  const goPrev = () => setIndex((prev) => (prev - 1 + slides.length) % slides.length);
+
+  const active = slides[index];
+  const stars = Math.max(1, Math.min(5, active.rating ?? 5));
+  const projectImages = active.linkedProjectId ? (projectImagesById[active.linkedProjectId] ?? []) : [];
+  const visualImages = (active.proofImages?.length ?? 0) > 0 ? (active.proofImages ?? []) : projectImages;
+  const hasVisuals = visualImages.length > 0;
+
+  const initials = active.clientName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((chunk) => chunk[0]?.toUpperCase() ?? '')
+    .join('');
+
+  return (
+    <div className='max-w-5xl mx-auto rounded-2xl border border-border bg-white p-5 md:p-7 shadow-[0_14px_36px_rgba(0,0,0,0.09)]'>
+      <div className='flex items-center justify-between gap-4 mb-5'>
+        <p className='text-xs uppercase tracking-[0.16em] text-foreground-muted'>Trusted by Clients</p>
+        <div className='flex items-center gap-2'>
+          <button
+            type='button'
+            onClick={goPrev}
+            className='inline-flex h-8 w-8 items-center justify-center rounded-full border border-border text-foreground-muted hover:text-foreground hover:border-gold transition-colors'
+            aria-label='Previous testimonials'
+          >
+            <HiChevronLeft size={16} />
+          </button>
+          <button
+            type='button'
+            onClick={goNext}
+            className='inline-flex h-8 w-8 items-center justify-center rounded-full border border-border text-foreground-muted hover:text-foreground hover:border-gold transition-colors'
+            aria-label='Next testimonials'
+          >
+            <HiChevronRight size={16} />
+          </button>
+        </div>
+      </div>
+
+      <AnimatePresence mode='wait'>
+        <motion.div
+          key={`slide-${index}`}
+          initial={{ opacity: 0, x: 24 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -24 }}
+          transition={{ duration: 0.4, ease: 'easeOut' }}
+          className='rounded-2xl border border-border bg-surface p-5 md:p-6'
+        >
+          <article className={`grid gap-6 min-h-[320px] ${hasVisuals ? 'grid-cols-1 lg:grid-cols-2 items-start' : 'grid-cols-1 items-center'}`}>
+            <div className={`space-y-4 ${hasVisuals ? '' : 'max-w-3xl mx-auto text-center py-6 md:py-8'}`}>
+              {!hasVisuals && <p className='text-5xl md:text-6xl leading-none text-gold/25 select-none'>“</p>}
+
+              <div className={`inline-flex items-center gap-3 ${hasVisuals ? '' : 'justify-center w-full -mt-2'}`}>
+                <div className='h-11 w-11 rounded-full bg-linear-to-br from-stone to-gold text-white text-sm font-semibold inline-flex items-center justify-center'>{initials || 'WS'}</div>
+                <div>
+                  <p className='text-sm font-semibold text-foreground'>{active.clientName}</p>
+                  <p className='text-xs text-foreground-muted'>{active.clientCompany || active.projectTitle || 'World of Stone Client'}</p>
+                </div>
+              </div>
+
+              <div className={`flex items-center gap-0.5 text-gold ${hasVisuals ? '' : 'justify-center'}`}>
+                {Array.from({ length: stars }).map((_, i) => (
+                  <HiStar key={i} size={14} />
+                ))}
+              </div>
+
+              <p className={`text-foreground font-medium ${hasVisuals ? 'text-lg md:text-xl leading-8' : 'text-xl md:text-2xl leading-9 md:leading-10 max-w-2xl mx-auto'}`}>
+                "{active.testimonialText}"
+              </p>
+
+              {!hasVisuals && <div className='h-px w-16 mx-auto bg-gold/35' />}
+            </div>
+
+            {hasVisuals && (
+              <div className='space-y-3'>
+                <p className='text-[11px] uppercase tracking-[0.14em] text-foreground-muted'>{(active.proofImages?.length ?? 0) > 0 ? 'Submitted Images' : 'Project Images'}</p>
+                <div className='grid grid-cols-3 gap-2.5'>
+                  {visualImages.slice(0, 3).map((img, idx) => (
+                    <div key={`${img}-${idx}`} className='relative aspect-[4/3] overflow-hidden rounded-lg border border-border bg-white'>
+                      <Image src={img} alt={`Project visual ${idx + 1}`} fill sizes='220px' className='object-cover' />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </article>
+        </motion.div>
+      </AnimatePresence>
+
+      <div className='mt-5 flex items-center justify-center gap-1.5'>
+        {slides.map((item, i) => (
+          <button
+            key={item.id}
+            type='button'
+            onClick={() => setIndex(i)}
+            className={`h-2 rounded-full transition-all ${i === index ? 'w-7 bg-gold' : 'w-2 bg-border hover:bg-gold/50'}`}
+            aria-label={`Show testimonial ${i + 1}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

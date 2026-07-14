@@ -190,8 +190,9 @@ body {
 
 .admin-input:disabled {
   background-color: var(--admin-surface-2);
-  color: var(--admin-text-muted);
+  color: var(--admin-text-secondary);
   cursor: not-allowed;
+  opacity: 0.7;
 }
 
 .admin-input::placeholder {
@@ -381,18 +382,20 @@ body {
 
 .admin-select:hover {
   border-color: var(--admin-border);
+  background-color: var(--admin-surface-hover);
 }
 
 .admin-select:focus {
   outline: none;
   border-color: var(--admin-accent-primary);
-  box-shadow: 0 0 0 3px rgba(8, 145, 178, 0.1);
+  box-shadow: 0 0 0 3px rgba(199, 105, 31, 0.14);
 }
 
 .admin-select:disabled {
   background-color: var(--admin-surface-2);
-  color: var(--admin-text-muted);
+  color: var(--admin-text-secondary);
   cursor: not-allowed;
+  opacity: 0.7;
 }
 
 /* Admin Badge Styling */
@@ -1176,4 +1179,48 @@ body {
 /* Delete confirm modal - smaller, centered */
 .admin-confirm-modal {
   animation: scale-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Modal control motion utilities */
+.admin-modal-control {
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease,
+    opacity 180ms ease;
+}
+
+.admin-modal-control:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.admin-preview-collapse {
+  will-change: max-height, opacity;
+  transition:
+    max-height 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 220ms ease;
+}
+
+.admin-focus-ring:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(199, 105, 31, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-modal-panel,
+  .animate-fade-up,
+  .animate-fade-in,
+  .animate-scale-in,
+  .animate-stagger > * {
+    animation: none !important;
+  }
+
+  .admin-modal-control,
+  .admin-preview-collapse,
+  .admin-action-btn,
+  .admin-button {
+    transition: none !important;
+    transform: none !important;
+  }
 }

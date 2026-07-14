@@ -1,9 +1,49 @@
 import Link from 'next/link';
-import { getApprovedTestimonials } from '@/lib/firestore';
-import TestimonialCard from '@/components/TestimonialCard';
+import { unstable_cache } from 'next/cache';
+import { getApprovedTestimonials, getProjectById } from '@/lib/firestore';
+import TestimonialsCarousel from '@/components/TestimonialsCarousel';
+
+const getDailyTestimonials = unstable_cache(
+  async () => {
+    const approved = await getApprovedTestimonials(200).catch(() => []);
+    if (approved.length <= 5) return approved;
+
+    const newestApproved = approved[0];
+    const pool = approved.slice(1);
+
+    // Deterministic day-seeded shuffle so all users see the same 5 for the day.
+    const daySeed = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    let seed = Number(daySeed) || 1;
+    const random = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+
+    const shuffled = [...pool];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+
+    return [newestApproved, ...shuffled.slice(0, 4)];
+  },
+  ['home-approved-testimonials-daily'],
+  { revalidate: 86400, tags: ['home-testimonials'] },
+);
 
 export default async function TestimonialSection() {
-  const testimonials = await getApprovedTestimonials(6).catch(() => []);
+  const testimonials = await getDailyTestimonials();
+  const linkedProjectIds = Array.from(new Set(testimonials.map((t) => t.linkedProjectId).filter((id): id is string => Boolean(id))));
+
+  const linkedProjects = await Promise.all(linkedProjectIds.map((projectId) => getProjectById(projectId).catch(() => null)));
+  const projectImagesById: Record<string, string[]> = {};
+
+  linkedProjectIds.forEach((projectId, index) => {
+    const project = linkedProjects[index];
+    if (project?.images?.length) {
+      projectImagesById[projectId] = project.images;
+    }
+  });
 
   return (
     <section className='py-16 md:py-24 bg-surface border-t border-border'>
@@ -15,14 +55,10 @@ export default async function TestimonialSection() {
           <p className='text-foreground-muted mt-4 max-w-2xl mx-auto text-lg'>Discover why businesses across the region trust World of Stone for premium materials and exceptional service.</p>
         </div>
 
-        {/* Testimonials Grid */}
+        {/* Testimonials Carousel */}
         {testimonials.length > 0 ? (
-          <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12'>
-            {testimonials.map((testimonial, idx) => (
-              <div key={testimonial.id}>
-                <TestimonialCard testimonial={testimonial} />
-              </div>
-            ))}
+          <div className='mb-12 max-w-5xl mx-auto'>
+            <TestimonialsCarousel testimonials={testimonials} projectImagesById={projectImagesById} />
           </div>
         ) : (
           <div className='mb-12 text-center'>

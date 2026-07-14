@@ -10,9 +10,10 @@ import ProcessSection from '@/components/ProcessSection';
 import TestimonialSection from '@/components/TestimonialSection';
 import ContactBanner from '@/components/ContactBanner';
 import WhatsAppButton from '@/components/WhatsAppButton';
-import { getProducts, getProjects } from '@/lib/firestore';
+import FeaturedBlogPost from '@/components/FeaturedBlogPost';
+import { getProducts, getProjects, getFeaturedBlogPosts } from '@/lib/firestore';
 import { unstable_cache } from 'next/cache';
-import type { MaterialType, Product } from '@/types';
+import type { MaterialType, Product, BlogPost } from '@/types';
 
 export const revalidate = 86400;
 
@@ -79,13 +80,22 @@ const getDailyPrimaryCategories = unstable_cache(
   { revalidate: 86400 },
 );
 
+const getDailyFeaturedBlogPosts = unstable_cache(
+  async (): Promise<BlogPost[]> => {
+    return getFeaturedBlogPosts(3).catch(() => []);
+  },
+  ['home-featured-blog-posts-daily'],
+  { revalidate: 86400 },
+);
+
 export default async function HomePage() {
-  const [featuredProducts, primaryCategories, recentProjects] = await Promise.all([
+  const [featuredProducts, primaryCategories, recentProjects, featuredBlogPosts] = await Promise.all([
     getDailyFeaturedMaterials(),
     getDailyPrimaryCategories(),
     getProjects(true)
       .then((p) => p.slice(0, 3))
       .catch(() => []),
+    getDailyFeaturedBlogPosts(),
   ]);
 
   return (
@@ -99,6 +109,7 @@ export default async function HomePage() {
         <AboutSection />
         <RecentProjects projects={recentProjects} />
         <ProcessSection />
+        <FeaturedBlogPost posts={featuredBlogPosts} />
         <TestimonialSection />
         <ContactBanner />
       </main>

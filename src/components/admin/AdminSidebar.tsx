@@ -9,6 +9,7 @@ import { getPendingTestimonials, getLeads } from '@/lib/firestore';
 const navItems = [
   { href: '/admin', label: 'Dashboard', icon: HiViewGrid, exact: true, soon: false, badge: undefined },
   { href: '/admin/products', label: 'Products', icon: HiCollection, exact: false, soon: false, badge: undefined },
+  { href: '/admin/blog', label: 'Blog', icon: HiCollection, exact: false, soon: false, badge: undefined },
   { href: '/admin/leads', label: 'Leads', icon: HiUserGroup, exact: false, soon: false, badge: 'new' },
   { href: '/admin/invoices', label: 'Invoices', icon: HiClipboardList, exact: false, soon: false, badge: undefined },
   { href: '/admin/projects', label: 'Projects', icon: HiPhotograph, exact: false, soon: false, badge: undefined },

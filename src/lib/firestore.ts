@@ -17,8 +17,28 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import type { Product, Project, Promotion, FilterState, SortOption, Job, JobStatus, Client, Lead, LeadStatus, LeadSource, Invoice, InvoiceStatus, Testimonial, TestimonialStatus } from '@/types';
-import { cleanupOrphanedImages, cleanupProductImages } from './imageCleanup';
+import { parseBlogContent } from './blogContent';
+import type {
+  Product,
+  Project,
+  Promotion,
+  FilterState,
+  SortOption,
+  Job,
+  JobStatus,
+  Client,
+  Lead,
+  LeadStatus,
+  LeadSource,
+  Invoice,
+  InvoiceStatus,
+  Testimonial,
+  TestimonialStatus,
+  BlogPost,
+  BlogPostStatus,
+  BlogCategory,
+} from '@/types';
+import { cleanupBlogPostImages, cleanupOrphanedImages, cleanupProductImages } from './imageCleanup';
 
 // ─── Collections ───────────────────────────────────────────────────────────
 const PRODUCTS = 'products';
@@ -29,6 +49,7 @@ const CLIENTS = 'clients';
 const COUNTERS = 'counters';
 const ANALYTICS = 'analytics_events';
 const TESTIMONIALS = 'testimonials';
+const BLOG_POSTS = 'blog_posts';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function tsToMs(ts: Timestamp | number): number {
@@ -79,6 +100,44 @@ function mapProject(id: string, data: any): Project {
     createdAt: tsToMs(data.createdAt),
     completedAt: data.completedAt ? tsToMs(data.completedAt) : undefined,
   } as Project;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapBlogPost(id: string, data: any): BlogPost {
+  return {
+    id,
+    title: data.title ?? 'Untitled Post',
+    slug: data.slug ?? id,
+    excerpt: data.excerpt ?? '',
+    body: data.body ?? '',
+    status: (data.status ?? 'draft') as BlogPostStatus,
+    featured: data.featured ?? false,
+    category: (data.category ?? 'other') as BlogCategory,
+    tags: data.tags ?? [],
+    keywords: data.keywords ?? [],
+    featuredImage: data.featuredImage ?? '',
+    featuredImageAlt: data.featuredImageAlt ?? '',
+    socialImage: data.socialImage ?? data.featuredImage ?? '',
+    socialImageAlt: data.socialImageAlt ?? data.featuredImageAlt ?? '',
+    socialTitle: data.socialTitle ?? '',
+    socialDescription: data.socialDescription ?? '',
+    metaDescription: data.metaDescription ?? '',
+    authorName: data.authorName ?? 'World of Stone',
+    publishedAt: data.publishedAt ? tsToMs(data.publishedAt) : undefined,
+    scheduledFor: data.scheduledFor ? tsToMs(data.scheduledFor) : undefined,
+    archivedAt: data.archivedAt ? tsToMs(data.archivedAt) : undefined,
+    rankOrder: data.rankOrder,
+    viewCount: data.viewCount ?? 0,
+    clickCount: data.clickCount ?? 0,
+    createdAt: tsToMs(data.createdAt),
+    updatedAt: tsToMs(data.updatedAt),
+  };
+}
+
+export function isBlogPostPubliclyVisible(post: Pick<BlogPost, 'status' | 'scheduledFor'>, now = Date.now()): boolean {
+  if (post.status === 'published') return true;
+  if (post.status === 'scheduled' && typeof post.scheduledFor === 'number' && post.scheduledFor <= now) return true;
+  return false;
 }
 
 // ─── Products ──────────────────────────────────────────────────────────────────
@@ -353,6 +412,230 @@ export async function updatePromotion(id: string, data: Partial<Omit<Promotion, 
   await updateDoc(doc(db, PROMOTIONS, id), data);
 }
 
+// ─── Blog ─────────────────────────────────────────────────────────────────────
+export async function getBlogPosts(status: BlogPostStatus | 'all' = 'published', limitCount = 20): Promise<BlogPost[]> {
+  const constraints: QueryConstraint[] = [];
+  if (status !== 'all') {
+    constraints.push(where('status', '==', status));
+  }
+  // For public published queries, avoid composite-index dependency (status + createdAt).
+  if (status !== 'published') {
+    constraints.push(orderBy('createdAt', 'desc'));
+  }
+  constraints.push(limit(status === 'published' ? Math.max(limitCount * 3, 100) : limitCount));
+
+  try {
+    const q = query(collection(db, BLOG_POSTS), ...constraints);
+    const snap = await getDocs(q);
+    let items = snap.docs.map((d) => mapBlogPost(d.id, d.data()));
+    if (status === 'published') {
+      items = items.filter((post) => isBlogPostPubliclyVisible(post));
+      items.sort((a, b) => (b.publishedAt ?? b.scheduledFor ?? b.createdAt) - (a.publishedAt ?? a.scheduledFor ?? a.createdAt));
+      return items.slice(0, limitCount);
+    }
+    return items;
+  } catch (err) {
+    const error = err as { code?: string };
+    if (error.code !== 'failed-precondition') {
+      throw err;
+    }
+
+    const fallbackQ =
+      status === 'published'
+        ? query(collection(db, BLOG_POSTS), where('status', '==', 'published'), limit(Math.max(limitCount * 3, 100)))
+        : query(collection(db, BLOG_POSTS), limit(Math.max(limitCount * 3, 100)));
+    const snap = await getDocs(fallbackQ);
+    let items = snap.docs.map((d) => mapBlogPost(d.id, d.data()));
+    if (status !== 'all') {
+      if (status === 'published') {
+        items = items.filter((p) => isBlogPostPubliclyVisible(p));
+      } else {
+        items = items.filter((p) => p.status === status);
+      }
+    }
+    items.sort((a, b) => (b.publishedAt ?? b.scheduledFor ?? b.createdAt) - (a.publishedAt ?? a.scheduledFor ?? a.createdAt));
+    return items.slice(0, limitCount);
+  }
+}
+
+export async function getFeaturedBlogPosts(limitCount = 3): Promise<BlogPost[]> {
+  const q = query(collection(db, BLOG_POSTS), where('status', '==', 'published'), where('featured', '==', true), orderBy('rankOrder', 'asc'), orderBy('publishedAt', 'desc'), limit(limitCount));
+  try {
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapBlogPost(d.id, d.data())).filter((post) => isBlogPostPubliclyVisible(post));
+  } catch (err) {
+    const error = err as { code?: string };
+    if (error.code !== 'failed-precondition') {
+      throw err;
+    }
+
+    const fallback = await getBlogPosts('published', 30);
+    return fallback
+      .filter((post) => post.featured)
+      .sort((a, b) => (a.rankOrder ?? Number.MAX_SAFE_INTEGER) - (b.rankOrder ?? Number.MAX_SAFE_INTEGER) || (b.publishedAt ?? 0) - (a.publishedAt ?? 0))
+      .slice(0, limitCount);
+  }
+}
+
+export async function getBlogPostBySlug(slug: string): Promise<BlogPost | null> {
+  const normalized = (slug || '').trim();
+  if (!normalized) return null;
+  const q = query(collection(db, BLOG_POSTS), where('slug', '==', normalized), where('status', '==', 'published'), limit(1));
+  const snap = await getDocs(q);
+  if (snap.empty) return null;
+  const d = snap.docs[0];
+  const post = mapBlogPost(d.id, d.data());
+  return post;
+}
+
+export async function getAllBlogPostsAdmin(): Promise<BlogPost[]> {
+  const q = query(collection(db, BLOG_POSTS), orderBy('createdAt', 'desc'));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => mapBlogPost(d.id, d.data()));
+}
+
+async function resolveUniqueBlogSlug(baseSlug: string, excludeId?: string): Promise<string> {
+  const root = baseSlug || 'post';
+  let candidate = root;
+  let suffix = 2;
+
+  while (true) {
+    const q = query(collection(db, BLOG_POSTS), where('slug', '==', candidate), limit(1));
+    const snap = await getDocs(q);
+
+    if (snap.empty) return candidate;
+
+    const found = snap.docs[0];
+    if (excludeId && found.id === excludeId) return candidate;
+
+    candidate = `${root}-${suffix}`;
+    suffix += 1;
+  }
+}
+
+function assertBlogPublishReadiness(post: {
+  status?: BlogPostStatus;
+  title?: string;
+  excerpt?: string;
+  body?: string;
+  featuredImage?: string;
+  featuredImageAlt?: string;
+  socialImage?: string;
+  socialImageAlt?: string;
+}): void {
+  if (post.status !== 'published') return;
+
+  const title = (post.title ?? '').trim();
+  const excerpt = (post.excerpt ?? '').trim();
+  const body = (post.body ?? '').trim();
+  const featuredImage = (post.featuredImage ?? '').trim();
+  const featuredImageAlt = (post.featuredImageAlt ?? '').trim();
+  const socialImage = (post.socialImage ?? '').trim();
+  const socialImageAlt = (post.socialImageAlt ?? '').trim();
+
+  if (!title) throw new Error('Published blog posts require a title.');
+  if (!excerpt) throw new Error('Published blog posts require an excerpt.');
+  if (!body) throw new Error('Published blog posts require content.');
+
+  if (socialImage && !socialImageAlt) {
+    throw new Error('Published blog posts require alt text for the social image.');
+  }
+
+  if (!socialImage && featuredImage && !featuredImageAlt) {
+    throw new Error('Published blog posts require alt text for the featured image when no social image is set.');
+  }
+
+  const blocks = parseBlogContent(body);
+  const imageBlocksMissingAlt = blocks.some((block) => block.type === 'image' && (block.url ?? '').trim() && !(block.alt ?? '').trim());
+  if (imageBlocksMissingAlt) {
+    throw new Error('All in-body images must include alt text before publishing.');
+  }
+}
+
+export async function createBlogPost(data: Omit<BlogPost, 'id' | 'createdAt' | 'updatedAt' | 'viewCount' | 'clickCount' | 'publishedAt'>): Promise<string> {
+  assertBlogPublishReadiness(data);
+
+  const now = Date.now();
+  const slug = await resolveUniqueBlogSlug(generateSlug(data.slug || data.title || 'post'));
+  const shouldPublish = data.status === 'published';
+
+  const ref = await addDoc(collection(db, BLOG_POSTS), {
+    ...data,
+    slug,
+    status: data.status ?? 'draft',
+    socialImage: data.socialImage ?? data.featuredImage ?? '',
+    socialImageAlt: data.socialImageAlt ?? data.featuredImageAlt ?? '',
+    socialTitle: data.socialTitle ?? '',
+    socialDescription: data.socialDescription ?? '',
+    viewCount: 0,
+    clickCount: 0,
+    publishedAt: shouldPublish ? now : null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  return ref.id;
+}
+
+export async function updateBlogPost(id: string, data: Partial<Omit<BlogPost, 'id' | 'createdAt' | 'viewCount'>>): Promise<void> {
+  const existingSnap = await getDoc(doc(db, BLOG_POSTS, id));
+  if (!existingSnap.exists()) {
+    throw new Error('Blog post not found.');
+  }
+  const existing = mapBlogPost(existingSnap.id, existingSnap.data());
+
+  const mergedForValidation = {
+    ...existing,
+    ...data,
+    title: data.title ?? existing.title,
+    excerpt: data.excerpt ?? existing.excerpt,
+    body: data.body ?? existing.body,
+    status: data.status ?? existing.status,
+    featuredImage: data.featuredImage ?? existing.featuredImage,
+    featuredImageAlt: data.featuredImageAlt ?? existing.featuredImageAlt,
+    socialImage: data.socialImage ?? existing.socialImage,
+    socialImageAlt: data.socialImageAlt ?? existing.socialImageAlt,
+  };
+
+  assertBlogPublishReadiness(mergedForValidation);
+
+  const updates: Record<string, unknown> = { ...data, updatedAt: serverTimestamp() };
+
+  if (typeof data.slug === 'string' || typeof data.title === 'string') {
+    const nextSlugBase = generateSlug(data.slug || data.title || 'post');
+    updates.slug = await resolveUniqueBlogSlug(nextSlugBase, id);
+  }
+
+  if (data.status === 'published' && !data.publishedAt) {
+    updates.publishedAt = Date.now();
+  }
+
+  await updateDoc(doc(db, BLOG_POSTS, id), updates);
+}
+
+export async function deleteBlogPost(id: string): Promise<void> {
+  const snap = await getDoc(doc(db, BLOG_POSTS, id));
+  if (snap.exists()) {
+    const post = mapBlogPost(snap.id, snap.data());
+    const bodyImages = parseBlogContent(post.body)
+      .filter((block) => block.type === 'image' && (block.url ?? '').trim().length > 0)
+      .map((block) => (block.url ?? '').trim());
+
+    const cleanupCandidates = [post.featuredImage, post.socialImage, ...bodyImages].filter((url) => url.trim().length > 0);
+    await cleanupBlogPostImages(id, cleanupCandidates);
+  }
+
+  await updateDoc(doc(db, BLOG_POSTS, id), {
+    status: 'archived',
+    archivedAt: Date.now(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function incrementBlogPostView(postId: string): Promise<void> {
+  await updateDoc(doc(db, BLOG_POSTS, postId), { viewCount: increment(1) });
+}
+
 // ─── Slug generation ───────────────────────────────────────────────────────────
 export function generateSlug(name: string): string {
   return name
@@ -512,7 +795,8 @@ export type AnalyticsEventType =
   | 'product_image_next'
   | 'product_image_prev'
   | 'product_image_select'
-  | 'quote_view';
+  | 'quote_view'
+  | 'blog_view';
 
 /**
  * Fire-and-forget analytics event tracking. Silently fails on error.
@@ -533,6 +817,27 @@ export function trackEvent(type: AnalyticsEventType, entityId: string, metadata?
 export interface DailyCount {
   date: string;
   count: number;
+}
+
+export interface BlogViewStats {
+  totalViews: number;
+  byPostId: Record<string, number>;
+}
+
+export async function getBlogViewStats(): Promise<BlogViewStats> {
+  const q = query(collection(db, ANALYTICS), where('type', '==', 'blog_view'));
+  const snap = await getDocs(q);
+
+  const byPostId: Record<string, number> = {};
+  for (const d of snap.docs) {
+    const data = d.data() as { entityId?: string };
+    const entityId = (data.entityId ?? '').trim();
+    if (!entityId) continue;
+    byPostId[entityId] = (byPostId[entityId] ?? 0) + 1;
+  }
+
+  const totalViews = Object.values(byPostId).reduce((sum, value) => sum + value, 0);
+  return { totalViews, byPostId };
 }
 
 export async function getProductAnalytics(productId: string, days = 30): Promise<{ views: DailyCount[]; inquiries: DailyCount[] }> {
@@ -920,9 +1225,16 @@ export async function getTestimonials(status?: TestimonialStatus, limitCount = 5
 }
 
 export async function getApprovedTestimonials(limitCount = 20): Promise<Testimonial[]> {
-  const q = query(collection(db, TESTIMONIALS), where('status', '==', 'approved'), orderBy('approvedAt', 'desc'), limit(limitCount));
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => mapTestimonial(d.id, d.data()));
+  try {
+    const ordered = query(collection(db, TESTIMONIALS), where('status', '==', 'approved'), orderBy('approvedAt', 'desc'), limit(limitCount));
+    const orderedSnap = await getDocs(ordered);
+    return orderedSnap.docs.map((d) => mapTestimonial(d.id, d.data()));
+  } catch {
+    // Fallback keeps testimonials visible if an index for approvedAt ordering is not available yet.
+    const fallback = query(collection(db, TESTIMONIALS), where('status', '==', 'approved'), limit(limitCount));
+    const fallbackSnap = await getDocs(fallback);
+    return fallbackSnap.docs.map((d) => mapTestimonial(d.id, d.data()));
+  }
 }
 
 export async function getPendingTestimonials(): Promise<Testimonial[]> {

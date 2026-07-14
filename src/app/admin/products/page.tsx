@@ -274,6 +274,9 @@ function emptyForm() {
     colorInput: '',
     pricePerSqFt: '',
     pricePerSheet: '',
+    sheetLength: '',
+    sheetWidth: '',
+    sheetThickness: '',
     categories: [] as string[],
     visibility: 'draft' as Product['visibility'],
     availability: 'in_stock' as Product['availability'],
@@ -385,6 +388,33 @@ function ProductsContent() {
         ),
       },
       {
+        id: 'views',
+        accessorFn: (row) => row.viewCount ?? 0,
+        header: 'Views',
+        cell: ({ row }) => <span className='text-sm font-medium text-admin-text-primary'>{(row.original.viewCount ?? 0).toLocaleString()}</span>,
+      },
+      {
+        id: 'clicks',
+        accessorFn: (row) => row.inquiryCount ?? 0,
+        header: 'Clicks',
+        cell: ({ row }) => <span className='text-sm font-medium text-admin-text-primary'>{(row.original.inquiryCount ?? 0).toLocaleString()}</span>,
+      },
+      {
+        id: 'shares',
+        accessorFn: (row) => row.shareCount ?? 0,
+        header: 'Shares',
+        cell: ({ row }) => <span className='text-sm font-medium text-admin-text-primary'>{(row.original.shareCount ?? 0).toLocaleString()}</span>,
+      },
+      {
+        id: 'engagement',
+        accessorFn: (row) => (row.viewCount ?? 0) + (row.inquiryCount ?? 0) + (row.shareCount ?? 0),
+        header: 'Total Engagement',
+        cell: ({ row }) => {
+          const total = (row.original.viewCount ?? 0) + (row.original.inquiryCount ?? 0) + (row.original.shareCount ?? 0);
+          return <span className='text-sm font-semibold text-admin-accent-primary'>{total.toLocaleString()}</span>;
+        },
+      },
+      {
         id: 'actions',
         header: '',
         enableSorting: false,
@@ -426,6 +456,9 @@ function ProductsContent() {
       colorInput: '',
       pricePerSqFt: product.pricePerSqFt?.toString() || '',
       pricePerSheet: product.pricePerSheet?.toString() || '',
+      sheetLength: product.dimensions?.length?.toString() || '',
+      sheetWidth: product.dimensions?.width?.toString() || '',
+      sheetThickness: product.dimensions?.thickness?.toString() || '',
       categories: product.categories || [],
       visibility: product.visibility,
       availability: product.availability,
@@ -504,6 +537,13 @@ function ProductsContent() {
 
       if (form.pricePerSqFt) data.pricePerSqFt = parseFloat(form.pricePerSqFt);
       if (form.pricePerSheet) data.pricePerSheet = parseFloat(form.pricePerSheet);
+      if (form.sheetLength || form.sheetWidth || form.sheetThickness) {
+        data.dimensions = {
+          ...(form.sheetLength ? { length: parseFloat(form.sheetLength) } : {}),
+          ...(form.sheetWidth ? { width: parseFloat(form.sheetWidth) } : {}),
+          ...(form.sheetThickness ? { thickness: parseFloat(form.sheetThickness) } : {}),
+        };
+      }
       if (form.origin) data.origin = form.origin;
       if (form.maintenanceNotes) data.maintenanceNotes = form.maintenanceNotes;
 
@@ -558,7 +598,7 @@ function ProductsContent() {
       </div>
 
       {loading ? (
-        <AdminTableSkeleton columns={6} />
+        <AdminTableSkeleton columns={10} />
       ) : (
         <AdminDataTable
           columns={columns}
@@ -813,6 +853,20 @@ function ProductFormDialog({ open, onOpenChange, form, setForm, editingId, savin
                 <div>
                   <label className='admin-label'>Price Per Sheet (TTD)</label>
                   <input type='number' name='pricePerSheet' value={form.pricePerSheet} onChange={handleChange} className='admin-input' step='0.01' placeholder='e.g., 2500.00' />
+                </div>
+              </div>
+              <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
+                <div>
+                  <label className='admin-label'>Sheet Length (mm)</label>
+                  <input type='number' name='sheetLength' value={form.sheetLength} onChange={handleChange} className='admin-input' step='1' placeholder='e.g., 3200' />
+                </div>
+                <div>
+                  <label className='admin-label'>Sheet Width (mm)</label>
+                  <input type='number' name='sheetWidth' value={form.sheetWidth} onChange={handleChange} className='admin-input' step='1' placeholder='e.g., 1600' />
+                </div>
+                <div>
+                  <label className='admin-label'>Sheet Thickness (mm)</label>
+                  <input type='number' name='sheetThickness' value={form.sheetThickness} onChange={handleChange} className='admin-input' step='1' placeholder='e.g., 20' />
                 </div>
               </div>
             </section>
