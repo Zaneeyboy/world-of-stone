@@ -110,11 +110,11 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
       </div>
 
       <div className='max-w-7xl mx-auto px-6 lg:px-8'>
-        <div className='grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-14'>
+        <div className='grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-14 items-start'>
           {/* Image Gallery */}
-          <div className='lg:max-w-130'>
+          <div className='md:max-w-[30rem] lg:max-w-130 md:sticky md:top-24 lg:static'>
             {/* Main image */}
-            <div className='relative aspect-3/4 overflow-hidden rounded-2xl bg-surface border border-border mb-3'>
+            <div className='relative aspect-3/4 md:aspect-[5/6] lg:aspect-3/4 overflow-hidden rounded-2xl bg-surface border border-border mb-3 md:max-h-[32rem] lg:max-h-none'>
               {productImages.length > 0 ? (
                 <>
                   <AnimatePresence mode='wait'>
@@ -132,7 +132,7 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
                         fill
                         loader={cfImageLoader}
                         quality={96}
-                        sizes='(max-width: 1024px) 100vw, 50vw'
+                        sizes='(max-width: 768px) 100vw, (max-width: 1020px) 46vw, 50vw'
                         className='object-cover'
                         priority
                       />
@@ -203,23 +203,6 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
 
             <ProductShareActions productId={product.id} title={shareTitle} description={shareText} url={shareUrl} />
 
-            {/* Color */}
-            <div className='rounded-xl border border-border bg-surface/60 p-4'>
-              <p className='text-[11px] uppercase tracking-wider text-foreground-muted mb-2'>Color Profile</p>
-              <p className='text-base font-semibold text-foreground'>{product.color || 'Not specified'}</p>
-              <div className='flex flex-wrap gap-2 mt-3'>
-                {productColorTags.length > 0 ? (
-                  productColorTags.map((tag) => (
-                    <span key={tag} className='text-xs bg-white border border-border text-foreground-muted px-2.5 py-1 rounded-full'>
-                      {tag}
-                    </span>
-                  ))
-                ) : (
-                  <span className='text-xs bg-white border border-border text-foreground-muted px-2.5 py-1 rounded-full'>No color tags</span>
-                )}
-              </div>
-            </div>
-
             {/* Price */}
             <div className='py-4 border-y border-border'>
               <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
@@ -244,6 +227,26 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
             <div>
               <h3 className='text-xs font-semibold uppercase tracking-widest text-gold mb-2'>Description</h3>
               <p className='text-foreground-muted text-sm leading-relaxed'>{product.description || 'No description provided.'}</p>
+            </div>
+
+            {/* Color */}
+            <div className='max-w-md rounded-2xl border border-border bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(246,242,234,0.9))] p-4 sm:p-5 shadow-[0_8px_24px_rgba(16,24,40,0.06)]'>
+              <div className='flex items-center justify-between gap-3'>
+                <p className='text-[11px] uppercase tracking-[0.16em] text-foreground-muted'>Color Profile</p>
+                <span className='inline-flex h-2.5 w-2.5 rounded-full bg-gold/80' aria-hidden='true' />
+              </div>
+              <p className='mt-2 text-base font-semibold text-foreground'>{product.color || 'Not specified'}</p>
+              <div className='flex flex-wrap gap-2 mt-3'>
+                {productColorTags.length > 0 ? (
+                  productColorTags.map((tag) => (
+                    <span key={tag} className='text-xs bg-white/90 border border-border text-foreground-muted px-2.5 py-1 rounded-full'>
+                      {tag}
+                    </span>
+                  ))
+                ) : (
+                  <span className='text-xs bg-white/90 border border-border text-foreground-muted px-2.5 py-1 rounded-full'>No color tags</span>
+                )}
+              </div>
             </div>
 
             <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
@@ -322,10 +325,10 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
             <div className='pt-4 border-t border-border flex flex-col sm:flex-row gap-4'>
               <WhatsAppButton variant='cta' productId={product.id} productName={product.name} productSlug={product.slug} label='Request Details on WhatsApp' message={whatsappMessage} />
             </div>
-
-            <ProductConnectSection productName={product.name} materialTypeLabel={materialTypeText} />
           </motion.div>
         </div>
+
+        <ProductConnectSection productName={product.name} materialTypeLabel={materialTypeText} />
       </div>
     </motion.main>
   );
