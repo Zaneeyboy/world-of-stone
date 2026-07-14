@@ -10,7 +10,7 @@ import { incrementProductView, trackEvent } from '@/lib/firestore';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import cfImageLoader from '@/lib/cfImageLoader';
 import ProductShareActions from '@/components/product/ProductShareActions';
-import BlogConnectSection from '@/components/blog/BlogConnectSection';
+import ProductConnectSection from '@/components/product/ProductConnectSection';
 
 const materialLabel: Record<Product['materialType'], string> = {
   granite: 'Granite',
@@ -323,7 +323,7 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
               <WhatsAppButton variant='cta' productId={product.id} productName={product.name} productSlug={product.slug} label='Request Details on WhatsApp' message={whatsappMessage} />
             </div>
 
-            <BlogConnectSection />
+            <ProductConnectSection productName={product.name} materialTypeLabel={materialTypeText} />
           </motion.div>
         </div>
       </div>
