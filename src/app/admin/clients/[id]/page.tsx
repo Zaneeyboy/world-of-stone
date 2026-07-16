@@ -48,9 +48,10 @@ export default function ClientDetailPage() {
   }, [id]);
 
   const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE ?? '6.78');
-  const paidJobs = jobs.filter((j) => j.status === 'paid' || j.status === 'invoiced');
+  const paidJobs = jobs.filter((j) => j.status === 'paid');
   const totalRevenue = paidJobs.reduce((s, j) => s + j.totalAmountTTD, 0);
-  const pipeline = jobs.filter((j) => !['paid', 'cancelled'].includes(j.status)).reduce((s, j) => s + j.totalAmountTTD, 0);
+  const pipeline = jobs.filter((j) => ['accepted', 'in_progress', 'completed', 'invoiced'].includes(j.status)).reduce((s, j) => s + j.totalAmountTTD, 0);
+  const acceptedPlusJobs = jobs.filter((j) => ['accepted', 'in_progress', 'completed', 'invoiced', 'paid'].includes(j.status));
 
   return (
     <AdminShell title={client?.name ?? 'Client'}>
@@ -107,7 +108,7 @@ export default function ClientDetailPage() {
             {/* Stats */}
             <div className='grid grid-cols-3 gap-4'>
               {[
-                { label: 'Total Jobs', value: jobs.length },
+                { label: 'Total Jobs', value: acceptedPlusJobs.length },
                 { label: 'Revenue (TTD)', value: `$${totalRevenue.toLocaleString('en-TT', { minimumFractionDigits: 2 })}` },
                 { label: 'Pipeline (TTD)', value: `$${pipeline.toLocaleString('en-TT', { minimumFractionDigits: 2 })}` },
               ].map((s) => (

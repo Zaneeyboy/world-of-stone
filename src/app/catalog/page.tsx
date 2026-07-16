@@ -8,8 +8,8 @@ import WhatsAppButton from '@/components/WhatsAppButton';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import ProductCard from '@/components/ProductCard';
 import { ProductListingSkeletonCard } from '@/components/Skeleton';
-import type { Product, MaterialType, FilterState, SortOption } from '@/types';
-import { getProducts } from '@/lib/firestore';
+import type { Product, MaterialType, FilterState, SortOption, Promotion } from '@/types';
+import { getActivePromotions, getProducts } from '@/lib/firestore';
 import { HiAdjustments, HiX, HiSearch, HiChevronDown } from 'react-icons/hi';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -173,8 +173,10 @@ function CatalogContent() {
   const searchParams = useSearchParams();
 
   const [products, setProducts] = useState<Product[]>([]);
+  const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [loading, setLoading] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState<number>(PAGE_SIZE_OPTIONS[0]);
@@ -196,8 +198,9 @@ function CatalogContent() {
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await getProducts(filters, sort, 48);
+      const [data, activePromotions] = await Promise.all([getProducts(filters, sort, 48), getActivePromotions()]);
       setProducts(data);
+      setPromotions(activePromotions);
     } catch (err) {
       console.error(err);
     } finally {
@@ -208,6 +211,14 @@ function CatalogContent() {
   useEffect(() => {
     fetchProducts();
   }, [fetchProducts]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearchQuery(searchInput.trim());
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   const updateFilter = <K extends keyof FilterState>(key: K, value: FilterState[K]) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
@@ -225,41 +236,58 @@ function CatalogContent() {
   const hasFilters =
     Object.values(filters).some((v) => v !== '') || colorTagFilters.length > 0 || characteristicFilters.length > 0 || useCaseFilters.length > 0 || !!priceRangeFilter || !!countryFilter;
 
+  const searchScopedProducts = useMemo(() => {
+    if (!searchQuery.trim()) return products;
+    const q = searchQuery.toLowerCase();
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.color.toLowerCase().includes(q) ||
+        p.colorTags?.some((t) => t.toLowerCase().includes(q)) ||
+        p.materialType.toLowerCase().includes(q) ||
+        (p.origin?.toLowerCase().includes(q) ?? false) ||
+        (p.countryOfOrigin?.toLowerCase().includes(q) ?? false) ||
+        p.useCases?.some((u) => u.toLowerCase().includes(q)) ||
+        p.categories?.some((c) => c.toLowerCase().includes(q)),
+    );
+  }, [products, searchQuery]);
+
   const availableMaterialTypes = useMemo(() => {
     const values = new Set<MaterialType>();
-    products.forEach((p) => values.add(p.materialType));
+    searchScopedProducts.forEach((p) => values.add(p.materialType));
     return Array.from(values)
       .sort((a, b) => MATERIAL_LABELS[a].localeCompare(MATERIAL_LABELS[b]))
       .map((value) => ({ value, label: MATERIAL_LABELS[value] }));
-  }, [products]);
+  }, [searchScopedProducts]);
 
   const uniqueColorTags = useMemo(() => {
     const set = new Set<string>();
-    products.forEach((p) => {
+    searchScopedProducts.forEach((p) => {
       p.colorTags?.forEach((t) => set.add(t));
       if (p.color) set.add(p.color);
     });
     return Array.from(set).sort();
-  }, [products]);
+  }, [searchScopedProducts]);
 
   const availableCharacteristics = useMemo(() => {
-    return CHARACTERISTICS.filter(({ key }) => products.some((p) => p.characteristics?.[key]));
-  }, [products]);
+    return CHARACTERISTICS.filter(({ key }) => searchScopedProducts.some((p) => p.characteristics?.[key]));
+  }, [searchScopedProducts]);
 
   const uniqueCountries = useMemo(() => {
     const set = new Set<string>();
-    products.forEach((p) => {
+    searchScopedProducts.forEach((p) => {
       const country = p.origin || p.countryOfOrigin;
       if (country) set.add(country);
     });
     return Array.from(set).sort();
-  }, [products]);
+  }, [searchScopedProducts]);
 
   const uniqueCategories = useMemo(() => {
     const set = new Set<string>();
-    products.forEach((p) => p.categories?.forEach((category) => set.add(category)));
+    searchScopedProducts.forEach((p) => p.categories?.forEach((category) => set.add(category)));
     return Array.from(set).sort();
-  }, [products]);
+  }, [searchScopedProducts]);
 
   const priceRanges = useMemo(() => {
     const ranges: Array<{ key: string; label: string; min: number; max: number }> = [];
@@ -275,12 +303,12 @@ function CatalogContent() {
   }, []);
 
   const materialCounts = useMemo(() => {
-    const counts = products.reduce<Record<string, number>>((acc, product) => {
+    const counts = searchScopedProducts.reduce<Record<string, number>>((acc, product) => {
       acc[product.materialType] = (acc[product.materialType] ?? 0) + 1;
       return acc;
     }, {});
     return counts;
-  }, [products]);
+  }, [searchScopedProducts]);
 
   const filteredProducts = useMemo(() => {
     let result = products;
@@ -385,36 +413,38 @@ function CatalogContent() {
       />
       <Navbar />
       <motion.main className='min-h-screen pt-24' initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: 'easeOut' }}>
-        {/* Header */}
-        <div className='border-b border-border bg-surface'>
-          <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12'>
-            <div className='flex items-center gap-3 mb-3'>
-              <div className='h-px w-8 bg-gold' />
-              <span className='text-xs font-semibold tracking-[0.2em] uppercase text-gold'>Our Collection</span>
+        <section className='relative overflow-hidden border-b border-border'>
+          <div className='absolute inset-0 bg-[radial-gradient(circle_at_80%_10%,rgba(212,175,55,0.18),transparent_40%),radial-gradient(circle_at_15%_85%,rgba(255,255,255,0.08),transparent_35%)]' />
+          <div className='relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-14 lg:py-16'>
+            <p className='text-[11px] font-semibold tracking-[0.24em] uppercase text-gold mb-4'>Our Collection</p>
+            <div>
+              <div className='max-w-3xl'>
+                <h1 className='font-display text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-semibold leading-[0.96] text-foreground'>Stone Material Catalog</h1>
+                <p className='mt-6 max-w-2xl text-base md:text-lg leading-relaxed text-foreground-muted'>
+                  Browse premium natural stone and engineered materials. Search, filter, and compare options by finish, color, and project use.
+                </p>
+
+                <div className='relative mt-7'>
+                  <HiSearch size={16} className='absolute left-4 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none' />
+                  <input
+                    type='text'
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder='Search by name, material, color, country, or use...'
+                    className='w-full rounded-2xl bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(246,242,234,0.88))] border border-border text-foreground text-sm pl-10 pr-11 py-3.5 focus:outline-none focus:border-gold placeholder-foreground-muted/55 transition-colors'
+                  />
+                  {searchInput && (
+                    <button onClick={() => setSearchInput('')} className='absolute right-4 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground'>
+                      <HiX size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
-            <h1 className='font-display text-3xl sm:text-4xl md:text-5xl font-semibold leading-tight'>Stone Material Catalog</h1>
-            <p className='text-foreground-muted mt-2 max-w-xl text-sm'>Browse our full selection of premium natural stone and engineered materials. Filter by type, color, and availability.</p>
           </div>
-        </div>
+        </section>
 
         <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8'>
-          {/* Search bar */}
-          <div className='relative mb-5 sm:mb-6'>
-            <HiSearch size={16} className='absolute left-4 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none' />
-            <input
-              type='text'
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder='Search by name, material, or color...'
-              className='w-full bg-surface border border-border text-foreground text-sm pl-10 pr-4 py-3 focus:outline-none focus:border-gold placeholder-foreground-muted/50 transition-colors'
-            />
-            {searchQuery && (
-              <button onClick={() => setSearchQuery('')} className='absolute right-4 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground'>
-                <HiX size={14} />
-              </button>
-            )}
-          </div>
-
           {/* Toolbar */}
           <div className='flex flex-col gap-3 sm:gap-4 mb-6 sm:mb-8'>
             {/* Left: filter toggle + active chips */}
@@ -634,23 +664,6 @@ function CatalogContent() {
                     )}
                   </div>
 
-                  {/* Price Range */}
-                  <div>
-                    <label className='text-xs font-semibold uppercase tracking-wider text-gold mb-3 block'>Price Range</label>
-                    <div className='flex flex-col gap-2'>
-                      <label className='flex items-center gap-2 cursor-pointer text-sm text-foreground-muted hover:text-foreground'>
-                        <input type='radio' name='priceRange' checked={priceRangeFilter === ''} onChange={() => setPriceRangeFilter('')} className='accent-gold' />
-                        Any Price
-                      </label>
-                      {priceRanges.map((range) => (
-                        <label key={range.key} className='flex items-center gap-2 cursor-pointer text-sm text-foreground-muted hover:text-foreground'>
-                          <input type='radio' name='priceRange' checked={priceRangeFilter === range.key} onChange={() => setPriceRangeFilter(range.key)} className='accent-gold' />
-                          {range.label}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-
                   {/* Availability */}
                   <div>
                     <label className='text-xs font-semibold uppercase tracking-wider text-gold mb-3 block'>Availability</label>
@@ -670,6 +683,23 @@ function CatalogContent() {
                             className='accent-gold'
                           />
                           {opt.label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Price Range */}
+                  <div>
+                    <label className='text-xs font-semibold uppercase tracking-wider text-gold mb-3 block'>Price Range</label>
+                    <div className='flex flex-col gap-2'>
+                      <label className='flex items-center gap-2 cursor-pointer text-sm text-foreground-muted hover:text-foreground'>
+                        <input type='radio' name='priceRange' checked={priceRangeFilter === ''} onChange={() => setPriceRangeFilter('')} className='accent-gold' />
+                        Any Price
+                      </label>
+                      {priceRanges.map((range) => (
+                        <label key={range.key} className='flex items-center gap-2 cursor-pointer text-sm text-foreground-muted hover:text-foreground'>
+                          <input type='radio' name='priceRange' checked={priceRangeFilter === range.key} onChange={() => setPriceRangeFilter(range.key)} className='accent-gold' />
+                          {range.label}
                         </label>
                       ))}
                     </div>
@@ -698,7 +728,7 @@ function CatalogContent() {
               >
                 {paginatedProducts.map((product, index) => (
                   <motion.div key={product.id} variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.35 } } }}>
-                    <ProductCard product={product} eager={index < 3} />
+                    <ProductCard product={product} promotions={promotions} eager={index < 3} />
                   </motion.div>
                 ))}
               </motion.div>

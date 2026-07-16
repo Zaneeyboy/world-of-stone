@@ -22,6 +22,7 @@ import type {
   Product,
   Project,
   Promotion,
+  MaterialType,
   FilterState,
   SortOption,
   Job,
@@ -31,7 +32,9 @@ import type {
   LeadStatus,
   LeadSource,
   Invoice,
+  InvoicePaymentRecord,
   InvoiceStatus,
+  PaymentMethod,
   Testimonial,
   TestimonialStatus,
   BlogPost,
@@ -55,6 +58,33 @@ const BLOG_POSTS = 'blog_posts';
 function tsToMs(ts: Timestamp | number): number {
   if (ts instanceof Timestamp) return ts.toMillis();
   return ts;
+}
+
+function tsToMsOr(ts: Timestamp | number | undefined | null, fallback: number): number {
+  if (ts == null) return fallback;
+  return tsToMs(ts);
+}
+
+function mapPromotion(id: string, data: Record<string, unknown>): Promotion {
+  return {
+    ...(data as Omit<Promotion, 'id' | 'createdAt' | 'expiresAt'>),
+    id,
+    createdAt: tsToMsOr(data.createdAt as Timestamp | number | undefined, Date.now()),
+    expiresAt: data.expiresAt ? tsToMs(data.expiresAt as Timestamp | number) : undefined,
+    productIds: Array.isArray(data.productIds) ? (data.productIds as string[]) : [],
+    targetMaterialTypes: Array.isArray(data.targetMaterialTypes) ? (data.targetMaterialTypes as MaterialType[]) : [],
+    targetPricingModes: Array.isArray(data.targetPricingModes) ? (data.targetPricingModes as Array<'sqft' | 'sheet' | 'unit' | 'any'>) : ['any'],
+    discountType: typeof data.discountType === 'string' ? (data.discountType as Promotion['discountType']) : undefined,
+    discountValue: typeof data.discountValue === 'number' ? data.discountValue : undefined,
+    minLineAmountTTD: typeof data.minLineAmountTTD === 'number' ? data.minLineAmountTTD : undefined,
+    popupMessage: typeof data.popupMessage === 'string' ? data.popupMessage : undefined,
+  };
+}
+
+function getLineItemPricingMode(item: Job['lineItems'][number]): 'sqft' | 'sheet' | 'unit' {
+  if (typeof item.sqft === 'number' || typeof item.pricePerSqFt === 'number') return 'sqft';
+  if (typeof item.sheets === 'number' || typeof item.pricePerSheet === 'number') return 'sheet';
+  return 'unit';
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -84,6 +114,7 @@ function mapProduct(id: string, data: any): Product {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapProject(id: string, data: any): Project {
+  const now = Date.now();
   return {
     ...data,
     id,
@@ -94,10 +125,14 @@ function mapProject(id: string, data: any): Project {
     beforeImages: data.beforeImages ?? [],
     linkedMaterialIds: data.linkedMaterialIds ?? [],
     linkedMaterialNames: data.linkedMaterialNames ?? [],
+    linkedJobIds: data.linkedJobIds ?? [],
+    linkedJobNumbers: data.linkedJobNumbers ?? [],
+    linkedJobStatuses: data.linkedJobStatuses ?? [],
+    linkedJobValueTTD: data.linkedJobValueTTD ?? 0,
     materialTypes: data.materialTypes ?? [],
     materialUses: data.materialUses ?? [],
     colors: data.colors ?? [],
-    createdAt: tsToMs(data.createdAt),
+    createdAt: tsToMsOr(data.createdAt, now),
     completedAt: data.completedAt ? tsToMs(data.completedAt) : undefined,
   } as Project;
 }
@@ -359,9 +394,19 @@ export async function deleteProduct(id: string): Promise<void> {
 export async function getProjects(featuredOnly = false): Promise<Project[]> {
   const constraints: QueryConstraint[] = [orderBy('createdAt', 'desc')];
   if (featuredOnly) constraints.unshift(where('featured', '==', true));
-  const q = query(collection(db, PROJECTS), ...constraints);
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => mapProject(d.id, d.data()));
+
+  try {
+    const q = query(collection(db, PROJECTS), ...constraints);
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapProject(d.id, d.data()));
+  } catch {
+    // Fallback for legacy docs that may not have createdAt/index coverage.
+    const fallbackConstraints: QueryConstraint[] = [];
+    if (featuredOnly) fallbackConstraints.push(where('featured', '==', true));
+    const fallbackQ = query(collection(db, PROJECTS), ...fallbackConstraints);
+    const snap = await getDocs(fallbackQ);
+    return snap.docs.map((d) => mapProject(d.id, d.data())).sort((a, b) => (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt));
+  }
 }
 
 export async function getProjectById(id: string): Promise<Project | null> {
@@ -391,13 +436,123 @@ export async function deleteProject(id: string): Promise<void> {
 export async function getActivePromotions(): Promise<Promotion[]> {
   const q = query(collection(db, PROMOTIONS), where('active', '==', true), orderBy('createdAt', 'desc'));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Promotion);
+  const now = Date.now();
+  return snap.docs.map((d) => mapPromotion(d.id, d.data() as Record<string, unknown>)).filter((promotion) => !promotion.expiresAt || promotion.expiresAt >= now);
 }
 
 export async function getAllPromotions(): Promise<Promotion[]> {
   const q = query(collection(db, PROMOTIONS), orderBy('createdAt', 'desc'));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Promotion);
+  return snap.docs.map((d) => mapPromotion(d.id, d.data() as Record<string, unknown>));
+}
+
+export interface PromotionApplicationResult {
+  adjustedLineItems: Job['lineItems'];
+  subtotalBeforeDiscountTTD: number;
+  discountAmountTTD: number;
+  totalAfterDiscountTTD: number;
+  appliedPromotionIds: string[];
+  appliedPromotionSummary: string[];
+}
+
+function lineItemMatchesPromotion(item: Job['lineItems'][number], promotion: Promotion): boolean {
+  const hasProductScope = (promotion.productIds ?? []).length > 0;
+  const hasMaterialScope = (promotion.targetMaterialTypes ?? []).length > 0;
+
+  const productMatch = hasProductScope ? !!item.materialId && (promotion.productIds ?? []).includes(item.materialId) : true;
+
+  const materialName = `${item.materialName ?? ''}`.toLowerCase();
+  const materialTypeMatch = hasMaterialScope
+    ? (promotion.targetMaterialTypes ?? []).some((materialType) => {
+        const normalizedType = materialType.replace(/_/g, ' ').toLowerCase();
+        return materialName.includes(normalizedType);
+      })
+    : true;
+
+  const hasPricingScope = (promotion.targetPricingModes ?? []).length > 0;
+  const pricingMode = getLineItemPricingMode(item);
+  const pricingModeMatch = hasPricingScope ? (promotion.targetPricingModes ?? []).includes('any') || (promotion.targetPricingModes ?? []).includes(pricingMode) : true;
+
+  return productMatch && materialTypeMatch && pricingModeMatch;
+}
+
+function resolvePromotionDiscount(lineAmountTTD: number, promotion: Promotion): number {
+  if (!promotion.discountType || typeof promotion.discountValue !== 'number' || promotion.discountValue <= 0) {
+    return 0;
+  }
+
+  if (promotion.minLineAmountTTD && lineAmountTTD < promotion.minLineAmountTTD) {
+    return 0;
+  }
+
+  if (promotion.discountType === 'percent') {
+    const percentage = Math.max(0, Math.min(100, promotion.discountValue));
+    return (lineAmountTTD * percentage) / 100;
+  }
+
+  return Math.max(0, Math.min(lineAmountTTD, promotion.discountValue));
+}
+
+export function applyLineItemPromotions(lineItems: Job['lineItems'], promotions: Promotion[]): PromotionApplicationResult {
+  const activeDiscountPromotions = promotions.filter((promotion) => promotion.active && typeof promotion.discountValue === 'number' && promotion.discountValue > 0 && !!promotion.discountType);
+
+  const adjustedLineItems = lineItems.map((item) => {
+    const originalLineTotalTTD = item.lineTotal;
+    const eligiblePromotions = activeDiscountPromotions
+      .filter((promotion) => lineItemMatchesPromotion(item, promotion))
+      .map((promotion) => ({
+        promotion,
+        discountAmountTTD: resolvePromotionDiscount(originalLineTotalTTD, promotion),
+      }))
+      .filter((entry) => entry.discountAmountTTD > 0)
+      .sort((a, b) => b.discountAmountTTD - a.discountAmountTTD);
+
+    const best = eligiblePromotions[0];
+    if (!best) {
+      return {
+        ...item,
+        originalLineTotalTTD,
+        discountAmountTTD: 0,
+        appliedPromotionId: undefined,
+        appliedPromotionTitle: undefined,
+        lineTotal: originalLineTotalTTD,
+      };
+    }
+
+    const discountAmountTTD = Math.max(0, Math.min(originalLineTotalTTD, best.discountAmountTTD));
+    return {
+      ...item,
+      originalLineTotalTTD,
+      discountAmountTTD,
+      appliedPromotionId: best.promotion.id,
+      appliedPromotionTitle: best.promotion.title,
+      lineTotal: Math.max(0, originalLineTotalTTD - discountAmountTTD),
+    };
+  });
+
+  const subtotalBeforeDiscountTTD = adjustedLineItems.reduce((sum, item) => sum + (item.originalLineTotalTTD ?? item.lineTotal), 0);
+  const totalAfterDiscountTTD = adjustedLineItems.reduce((sum, item) => sum + item.lineTotal, 0);
+  const discountAmountTTD = Math.max(0, subtotalBeforeDiscountTTD - totalAfterDiscountTTD);
+
+  const byPromotion = new Map<string, { title: string; amount: number }>();
+  for (const item of adjustedLineItems) {
+    if (!item.appliedPromotionId || !item.discountAmountTTD) continue;
+    const existing = byPromotion.get(item.appliedPromotionId) ?? { title: item.appliedPromotionTitle || 'Promotion', amount: 0 };
+    existing.amount += item.discountAmountTTD;
+    byPromotion.set(item.appliedPromotionId, existing);
+  }
+
+  const appliedPromotionIds = Array.from(byPromotion.keys());
+  const appliedPromotionSummary = Array.from(byPromotion.entries()).map(([, entry]) => `${entry.title}: TTD ${entry.amount.toFixed(2)}`);
+
+  return {
+    adjustedLineItems,
+    subtotalBeforeDiscountTTD,
+    discountAmountTTD,
+    totalAfterDiscountTTD,
+    appliedPromotionIds,
+    appliedPromotionSummary,
+  };
 }
 
 export async function createPromotion(data: Omit<Promotion, 'id' | 'createdAt'>): Promise<string> {
@@ -715,19 +870,23 @@ export async function getJobStats(): Promise<{
   pipelineValueTTD: number;
 }> {
   const jobs = await getJobs();
+  const invoices = await getInvoices();
   const byStatus: Partial<Record<JobStatus, number>> = {};
   let totalRevenueTTD = 0;
   let pipelineValueTTD = 0;
 
+  const acceptedPlusStatuses: JobStatus[] = ['accepted', 'in_progress', 'completed', 'invoiced', 'paid'];
+
   for (const job of jobs) {
+    if (!acceptedPlusStatuses.includes(job.status)) continue;
     byStatus[job.status] = (byStatus[job.status] ?? 0) + 1;
-    if (job.status === 'paid' || job.status === 'invoiced' || job.status === 'completed') {
-      totalRevenueTTD += job.totalAmountTTD;
-    }
-    if (job.status === 'quote' || job.status === 'accepted' || job.status === 'in_progress') {
+
+    if (['accepted', 'in_progress', 'completed', 'invoiced'].includes(job.status)) {
       pipelineValueTTD += job.totalAmountTTD;
     }
   }
+
+  totalRevenueTTD = invoices.filter((invoice) => invoice.status !== 'cancelled').reduce((sum, invoice) => sum + (invoice.amountPaidTTD ?? 0), 0);
 
   return { byStatus, totalRevenueTTD, pipelineValueTTD };
 }
@@ -796,7 +955,8 @@ export type AnalyticsEventType =
   | 'product_image_prev'
   | 'product_image_select'
   | 'quote_view'
-  | 'blog_view';
+  | 'blog_view'
+  | 'web_vital';
 
 /**
  * Fire-and-forget analytics event tracking. Silently fails on error.
@@ -824,6 +984,12 @@ export interface BlogViewStats {
   byPostId: Record<string, number>;
 }
 
+export interface WebVitalsSummary {
+  totalEvents: number;
+  byMetric: Record<string, { good: number; needsImprovement: number; poor: number; avgValue: number }>;
+  byPage: Record<string, { total: number; poor: number }>;
+}
+
 export async function getBlogViewStats(): Promise<BlogViewStats> {
   const q = query(collection(db, ANALYTICS), where('type', '==', 'blog_view'));
   const snap = await getDocs(q);
@@ -838,6 +1004,67 @@ export async function getBlogViewStats(): Promise<BlogViewStats> {
 
   const totalViews = Object.values(byPostId).reduce((sum, value) => sum + value, 0);
   return { totalViews, byPostId };
+}
+
+export async function getWebVitalsSummary(days = 7): Promise<WebVitalsSummary> {
+  const since = new Date();
+  since.setDate(since.getDate() - (days - 1));
+  const sinceStr = since.toISOString().slice(0, 10);
+
+  const q = query(collection(db, ANALYTICS), where('type', '==', 'web_vital'), where('date', '>=', sinceStr));
+  const snap = await getDocs(q);
+
+  const byMetric: Record<string, { good: number; needsImprovement: number; poor: number; sum: number; count: number }> = {};
+  const byPage: Record<string, { total: number; poor: number }> = {};
+
+  for (const d of snap.docs) {
+    const data = d.data() as {
+      entityId?: string;
+      metadata?: { rating?: string; page?: string; value?: number | string };
+    };
+
+    const metricName = (data.entityId ?? 'unknown').trim() || 'unknown';
+    const rating = `${data.metadata?.rating ?? 'needs-improvement'}`;
+    const page = `${data.metadata?.page ?? '/'}`.trim() || '/';
+    const parsedValue = Number(data.metadata?.value ?? 0);
+    const value = Number.isFinite(parsedValue) ? parsedValue : 0;
+
+    if (!byMetric[metricName]) {
+      byMetric[metricName] = { good: 0, needsImprovement: 0, poor: 0, sum: 0, count: 0 };
+    }
+
+    if (!byPage[page]) {
+      byPage[page] = { total: 0, poor: 0 };
+    }
+
+    if (rating === 'good') byMetric[metricName].good += 1;
+    else if (rating === 'poor') byMetric[metricName].poor += 1;
+    else byMetric[metricName].needsImprovement += 1;
+
+    byMetric[metricName].sum += value;
+    byMetric[metricName].count += 1;
+
+    byPage[page].total += 1;
+    if (rating === 'poor') {
+      byPage[page].poor += 1;
+    }
+  }
+
+  const normalizedByMetric: WebVitalsSummary['byMetric'] = {};
+  for (const [metric, stats] of Object.entries(byMetric)) {
+    normalizedByMetric[metric] = {
+      good: stats.good,
+      needsImprovement: stats.needsImprovement,
+      poor: stats.poor,
+      avgValue: stats.count > 0 ? Number((stats.sum / stats.count).toFixed(2)) : 0,
+    };
+  }
+
+  return {
+    totalEvents: snap.size,
+    byMetric: normalizedByMetric,
+    byPage,
+  };
 }
 
 export async function getProductAnalytics(productId: string, days = 30): Promise<{ views: DailyCount[]; inquiries: DailyCount[] }> {
@@ -864,14 +1091,55 @@ export async function getProductAnalytics(productId: string, days = 30): Promise
   return { views, inquiries };
 }
 
+export async function getProductEventTrend(days = 7): Promise<{ date: string; views: number; inquiries: number }[]> {
+  const since = new Date();
+  since.setDate(since.getDate() - (days - 1));
+  const sinceStr = since.toISOString().slice(0, 10);
+
+  const [viewSnap, inquirySnap] = await Promise.all([
+    getDocs(query(collection(db, ANALYTICS), where('type', '==', 'product_view'))),
+    getDocs(query(collection(db, ANALYTICS), where('type', '==', 'product_inquiry'))),
+  ]);
+
+  const viewsByDate: Record<string, number> = {};
+  const inquiriesByDate: Record<string, number> = {};
+
+  for (const d of viewSnap.docs) {
+    const data = d.data() as { date?: string };
+    const date = data.date ?? '';
+    if (!date || date < sinceStr) continue;
+    viewsByDate[date] = (viewsByDate[date] ?? 0) + 1;
+  }
+
+  for (const d of inquirySnap.docs) {
+    const data = d.data() as { date?: string };
+    const date = data.date ?? '';
+    if (!date || date < sinceStr) continue;
+    inquiriesByDate[date] = (inquiriesByDate[date] ?? 0) + 1;
+  }
+
+  const rows: { date: string; views: number; inquiries: number }[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const dateObj = new Date();
+    dateObj.setDate(dateObj.getDate() - i);
+    const iso = dateObj.toISOString().slice(0, 10);
+    rows.push({
+      date: dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      views: viewsByDate[iso] ?? 0,
+      inquiries: inquiriesByDate[iso] ?? 0,
+    });
+  }
+
+  return rows;
+}
+
 export interface RevenueMonth {
   month: string; // e.g. "Jan 2026"
   revenueTTD: number;
 }
 
 export async function getRevenueByMonth(months = 6): Promise<RevenueMonth[]> {
-  const jobs = await getJobs();
-  const paid = jobs.filter((j) => j.status === 'paid' || j.status === 'invoiced' || j.status === 'completed');
+  const invoices = await getInvoices();
 
   const cutoff = new Date();
   cutoff.setMonth(cutoff.getMonth() - months + 1);
@@ -880,11 +1148,14 @@ export async function getRevenueByMonth(months = 6): Promise<RevenueMonth[]> {
 
   const byMonth: Record<string, number> = {};
 
-  for (const job of paid) {
-    const d = new Date(job.updatedAt);
-    if (d < cutoff) continue;
-    const key = d.toLocaleDateString('en-TT', { year: 'numeric', month: 'short' });
-    byMonth[key] = (byMonth[key] ?? 0) + job.totalAmountTTD;
+  for (const invoice of invoices) {
+    const payments = invoice.paymentHistory ?? [];
+    for (const payment of payments) {
+      const d = new Date(payment.paidAt);
+      if (d < cutoff) continue;
+      const key = d.toLocaleDateString('en-TT', { year: 'numeric', month: 'short' });
+      byMonth[key] = (byMonth[key] ?? 0) + payment.amountTTD;
+    }
   }
 
   // Build ordered array for the last N months
@@ -1049,8 +1320,14 @@ export async function getLeadConversionStats(): Promise<{
 
 const INVOICES = 'invoices';
 
+const INVOICE_ELIGIBLE_STATUSES: JobStatus[] = ['accepted', 'in_progress', 'completed', 'invoiced'];
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapInvoice(id: string, data: any): Invoice {
+  const paymentHistory = (data.paymentHistory ?? []) as InvoicePaymentRecord[];
+  const amountPaidTTD = typeof data.amountPaidTTD === 'number' ? data.amountPaidTTD : paymentHistory.reduce((sum, payment) => sum + (payment.amountTTD || 0), 0);
+  const balanceRemainingTTD = typeof data.balanceRemainingTTD === 'number' ? data.balanceRemainingTTD : Math.max(0, (data.totalTTD ?? 0) - amountPaidTTD);
+
   return {
     ...data,
     id,
@@ -1060,7 +1337,219 @@ function mapInvoice(id: string, data: any): Invoice {
     dueAt: tsToMs(data.dueAt),
     paidAt: data.paidAt ? tsToMs(data.paidAt) : undefined,
     lineItems: data.lineItems ?? [],
+    amountPaidTTD,
+    balanceRemainingTTD,
+    paymentHistory,
   } as Invoice;
+}
+
+function mapJobLineItemToInvoiceLineItem(item: Job['lineItems'][number], index: number): Invoice['lineItems'][number] {
+  const quantity = item.quantity ?? item.sqft ?? item.sheets ?? 1;
+  const unitPrice = item.unitPrice ?? item.pricePerSqFt ?? item.pricePerSheet ?? item.lineTotal;
+  const effectiveLineTotal = typeof item.lineTotal === 'number' ? item.lineTotal : 0;
+  const originalLineTotal = typeof item.originalLineTotalTTD === 'number' ? item.originalLineTotalTTD : effectiveLineTotal;
+  const lineDiscount = typeof item.discountAmountTTD === 'number' ? item.discountAmountTTD : Math.max(0, originalLineTotal - effectiveLineTotal);
+  return {
+    id: item.id || `line-${index + 1}`,
+    description: item.description,
+    materialName: item.materialName,
+    serviceType: item.serviceType,
+    quantity,
+    unitPrice,
+    lineTotal: item.lineTotal,
+    notes: item.notes,
+    sqft: item.sqft,
+    pricePerSqFt: item.pricePerSqFt,
+    sheets: item.sheets,
+    pricePerSheet: item.pricePerSheet,
+    discountAmountTTD: lineDiscount,
+  };
+}
+
+export interface InvoiceSourceJob {
+  job: Job;
+  totalPaidTTD: number;
+  balanceRemainingTTD: number;
+  invoiceCount: number;
+}
+
+export interface CreateInvoiceFromJobInput {
+  linkedJobId: string;
+  status: InvoiceStatus;
+  issuedAt: number;
+  dueAt: number;
+  paymentTerms?: string;
+  notes?: string;
+  paymentNowAmountTTD?: number;
+  paymentNowDate?: number;
+  paymentNowMethod?: PaymentMethod;
+  paymentNowReference?: string;
+}
+
+export async function getInvoiceSourceJobs(): Promise<InvoiceSourceJob[]> {
+  const [jobs, invoices] = await Promise.all([getJobs(), getInvoices()]);
+
+  const byJob = new Map<string, { paid: number; count: number }>();
+  for (const invoice of invoices) {
+    if (!invoice.linkedJobId || invoice.status === 'cancelled') continue;
+    const summary = byJob.get(invoice.linkedJobId) ?? { paid: 0, count: 0 };
+    summary.paid += invoice.amountPaidTTD ?? 0;
+    summary.count += 1;
+    byJob.set(invoice.linkedJobId, summary);
+  }
+
+  return jobs
+    .filter((job) => INVOICE_ELIGIBLE_STATUSES.includes(job.status))
+    .map((job) => {
+      const summary = byJob.get(job.id) ?? { paid: 0, count: 0 };
+      const balanceRemainingTTD = Math.max(0, job.totalAmountTTD - summary.paid);
+      return {
+        job,
+        totalPaidTTD: summary.paid,
+        balanceRemainingTTD,
+        invoiceCount: summary.count,
+      };
+    })
+    .filter((entry) => entry.balanceRemainingTTD > 0)
+    .sort((a, b) => b.job.createdAt - a.job.createdAt);
+}
+
+export async function createInvoiceFromJob(input: CreateInvoiceFromJobInput): Promise<string> {
+  const job = await getJob(input.linkedJobId);
+  if (!job) throw new Error('Selected quote/job not found.');
+  if (!INVOICE_ELIGIBLE_STATUSES.includes(job.status)) throw new Error('Selected quote/job is not eligible for invoicing.');
+
+  const sourceSummary = await getInvoiceSourceJobs();
+  const source = sourceSummary.find((entry) => entry.job.id === job.id);
+  const alreadyPaid = source?.totalPaidTTD ?? 0;
+  const remaining = source?.balanceRemainingTTD ?? Math.max(0, job.totalAmountTTD - alreadyPaid);
+
+  if (remaining <= 0) throw new Error('This quote/job is already fully settled.');
+
+  const paymentNow = Math.max(0, input.paymentNowAmountTTD ?? 0);
+  if (paymentNow > remaining) throw new Error('Payment now cannot exceed the remaining balance.');
+
+  const invoiceNumber = await getNextInvoiceNumber();
+  const lineItems = job.lineItems.map(mapJobLineItemToInvoiceLineItem);
+  const paymentHistory: InvoicePaymentRecord[] =
+    paymentNow > 0
+      ? [
+          {
+            amountTTD: paymentNow,
+            paidAt: input.paymentNowDate ?? Date.now(),
+            paymentMethod: input.paymentNowMethod ?? 'bank-transfer',
+            paymentReference: input.paymentNowReference,
+          },
+        ]
+      : [];
+
+  const amountPaidTTD = paymentNow;
+  const balanceRemainingTTD = Math.max(0, remaining - paymentNow);
+  const subtotalBeforeDiscount = typeof job.subtotalBeforeDiscountTTD === 'number' ? job.subtotalBeforeDiscountTTD : job.totalAmountTTD;
+  const quoteDiscountAmount = typeof job.discountAmountTTD === 'number' ? job.discountAmountTTD : 0;
+
+  const payload: Omit<Invoice, 'id' | 'createdAt' | 'updatedAt'> = {
+    invoiceNumber,
+    linkedJobId: job.id,
+    clientName: job.clientName,
+    clientPhone: job.clientPhone,
+    clientEmail: job.clientEmail,
+    clientAddress: job.clientAddress,
+    lineItems,
+    issuedAt: input.issuedAt,
+    dueAt: input.dueAt,
+    subtotalTTD: subtotalBeforeDiscount,
+    discountAmount: quoteDiscountAmount,
+    totalTTD: remaining,
+    status: input.status,
+    paymentTerms: input.paymentTerms,
+    notes: input.notes,
+    paymentMethod: paymentHistory[0]?.paymentMethod,
+    paymentReference: paymentHistory[0]?.paymentReference,
+    amountPaidTTD,
+    balanceRemainingTTD,
+    paymentHistory,
+  };
+
+  if (amountPaidTTD >= remaining && remaining > 0) {
+    payload.status = 'paid';
+    payload.paidAt = paymentHistory[0]?.paidAt ?? Date.now();
+  } else if (amountPaidTTD > 0 && payload.status === 'issued') {
+    payload.status = 'partial';
+  }
+
+  const invoiceId = await createInvoice(payload);
+
+  const allInvoices = await getInvoices();
+  const linked = allInvoices.filter((invoice) => invoice.linkedJobId === job.id && invoice.status !== 'cancelled');
+  const totalPaidForJob = linked.reduce((sum, invoice) => sum + (invoice.amountPaidTTD ?? 0), 0);
+  const remainingForJob = Math.max(0, job.totalAmountTTD - totalPaidForJob);
+
+  await updateJob(job.id, {
+    amountPaidTTD: totalPaidForJob,
+    balanceRemainingTTD: remainingForJob,
+    status: remainingForJob <= 0 ? 'paid' : job.status === 'completed' ? 'invoiced' : job.status,
+  });
+
+  return invoiceId;
+}
+
+export interface RecordInvoicePaymentInput {
+  invoiceId: string;
+  amountTTD: number;
+  paidAt: number;
+  paymentMethod: PaymentMethod;
+  paymentReference?: string;
+  notes?: string;
+}
+
+export async function recordInvoicePayment(input: RecordInvoicePaymentInput): Promise<void> {
+  const invoice = await getInvoiceById(input.invoiceId);
+  if (!invoice) throw new Error('Invoice not found.');
+  if (invoice.status === 'cancelled') throw new Error('Cannot record payment on a cancelled invoice.');
+
+  const amount = Math.max(0, input.amountTTD || 0);
+  if (amount <= 0) throw new Error('Payment amount must be greater than zero.');
+
+  const currentPaid = invoice.amountPaidTTD ?? 0;
+  const nextPaid = currentPaid + amount;
+  const nextBalance = Math.max(0, invoice.totalTTD - nextPaid);
+
+  const history = [...(invoice.paymentHistory ?? [])];
+  history.push({
+    amountTTD: amount,
+    paidAt: input.paidAt,
+    paymentMethod: input.paymentMethod,
+    paymentReference: input.paymentReference,
+    notes: input.notes,
+  });
+
+  const nextStatus: InvoiceStatus = nextBalance <= 0 ? 'paid' : 'partial';
+
+  await updateInvoice(invoice.id, {
+    amountPaidTTD: nextPaid,
+    balanceRemainingTTD: nextBalance,
+    paymentHistory: history,
+    paymentMethod: input.paymentMethod,
+    paymentReference: input.paymentReference,
+    status: nextStatus,
+    paidAt: nextStatus === 'paid' ? input.paidAt : undefined,
+  });
+
+  if (invoice.linkedJobId) {
+    const job = await getJob(invoice.linkedJobId);
+    if (!job) return;
+
+    const linkedInvoices = (await getInvoices()).filter((entry) => entry.linkedJobId === job.id && entry.status !== 'cancelled');
+    const totalPaidForJob = linkedInvoices.reduce((sum, entry) => sum + (entry.amountPaidTTD ?? 0), 0);
+    const remainingForJob = Math.max(0, job.totalAmountTTD - totalPaidForJob);
+
+    await updateJob(job.id, {
+      amountPaidTTD: totalPaidForJob,
+      balanceRemainingTTD: remainingForJob,
+      status: remainingForJob <= 0 ? 'paid' : job.status === 'completed' ? 'invoiced' : job.status,
+    });
+  }
 }
 
 export async function getInvoices(filters?: { status?: InvoiceStatus }): Promise<Invoice[]> {
@@ -1114,15 +1603,18 @@ export async function getInvoiceStats(): Promise<{
   const paymentTimes: number[] = [];
 
   for (const invoice of invoices) {
+    const paidAmount = invoice.amountPaidTTD ?? 0;
+    const remaining = Math.max(0, invoice.balanceRemainingTTD ?? invoice.totalTTD - paidAmount);
+
     if (invoice.status === 'paid') {
-      totalPaid += invoice.totalTTD;
+      totalPaid += paidAmount;
       if (invoice.paidAt) {
         paymentTimes.push(invoice.paidAt - invoice.issuedAt);
       }
     } else if (invoice.status === 'overdue' || (invoice.dueAt < now && invoice.status !== 'cancelled')) {
-      overdue += invoice.totalTTD;
+      overdue += remaining;
     } else if (['issued', 'partial'].includes(invoice.status)) {
-      pendingPayment += invoice.totalTTD;
+      pendingPayment += remaining;
     }
   }
 

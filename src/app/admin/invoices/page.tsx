@@ -3,24 +3,32 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ColumnDef } from '@tanstack/react-table';
-import { pdf } from '@react-pdf/renderer';
 import AdminShell from '@/components/admin/AdminShell';
 import { AdminDataTable } from '@/components/admin/AdminDataTable';
-import { getInvoices, getInvoiceStats, updateInvoice, deleteInvoice, getInvoiceById } from '@/lib/firestore';
-import { InvoiceDocument } from '@/lib/invoicePdf';
-import type { Invoice, InvoiceStatus, PaymentMethod, InvoiceLineItem } from '@/types';
-import { HiPencil, HiTrash, HiPlus, HiX, HiChevronDown, HiEye, HiDownload } from 'react-icons/hi';
+import { createInvoiceFromJob, deleteInvoice, getInvoiceSourceJobs, getInvoices, getInvoiceStats, recordInvoicePayment, updateInvoice } from '@/lib/firestore';
+import { getFirebaseAuthHeaders } from '@/lib/clientAuthHeaders';
+import type { Invoice, InvoiceStatus, PaymentMethod } from '@/types';
+import { HiPencil, HiTrash, HiPlus, HiX, HiChevronDown, HiEye, HiDownload, HiSearch } from 'react-icons/hi';
 import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
 import { getCache, setCache, CACHE_KEYS } from '@/lib/adminCache';
 
-const INVOICE_STATUS_OPTIONS: Array<{ value: InvoiceStatus; label: string; color: string }> = [
-  { value: 'draft', label: 'Draft', color: 'bg-gray-500' },
-  { value: 'issued', label: 'Issued', color: 'bg-blue-500' },
-  { value: 'paid', label: 'Paid', color: 'bg-green-500' },
-  { value: 'overdue', label: 'Overdue', color: 'bg-red-500' },
-  { value: 'partial', label: 'Partial', color: 'bg-yellow-500' },
-  { value: 'cancelled', label: 'Cancelled', color: 'bg-gray-600' },
+const INVOICE_STATUS_OPTIONS: Array<{ value: InvoiceStatus; label: string }> = [
+  { value: 'draft', label: 'Draft' },
+  { value: 'issued', label: 'Issued' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'overdue', label: 'Overdue' },
+  { value: 'partial', label: 'Partial' },
+  { value: 'cancelled', label: 'Cancelled' },
 ];
+
+const INVOICE_STATUS_BADGE_STYLES: Record<InvoiceStatus, string> = {
+  draft: 'bg-slate-100 text-slate-700 border-slate-200',
+  issued: 'bg-blue-100 text-blue-700 border-blue-200',
+  partial: 'bg-amber-100 text-amber-700 border-amber-200',
+  overdue: 'bg-rose-100 text-rose-700 border-rose-200',
+  paid: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+  cancelled: 'bg-zinc-100 text-zinc-600 border-zinc-200',
+};
 
 const PAYMENT_METHODS: PaymentMethod[] = ['bank-transfer', 'cash', 'check', 'card', 'other'];
 
@@ -32,11 +40,64 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   other: 'Other',
 };
 
-const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE) || 6.78;
-
 function fmtTTD(n?: number) {
   if (!n) return 'TTD 0.00';
   return 'TTD ' + n.toLocaleString('en-TT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function sanitizeFilenamePart(value: string) {
+  return value
+    .replace(/[\\/:*?"<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildInvoicePdfFilename(invoice: Invoice) {
+  const client = sanitizeFilenamePart(invoice.clientName || 'Client');
+  const number = sanitizeFilenamePart(invoice.invoiceNumber || 'Invoice');
+  const created = new Date(invoice.createdAt || invoice.issuedAt || Date.now()).toISOString().slice(0, 10);
+  return `${client} - ${number} - ${created}.pdf`;
+}
+
+interface InvoiceSourceOption {
+  id: string;
+  jobNumber: string;
+  clientName: string;
+  title: string;
+  status: string;
+  totalTTD: number;
+  paidTTD: number;
+  balanceTTD: number;
+}
+
+interface InvoiceFormState {
+  status: InvoiceStatus;
+  sourceSearchQuery: string;
+  linkedJobId: string;
+  issuedAt: string;
+  dueAt: string;
+  paymentTerms: string;
+  notes: string;
+  paymentMethod: PaymentMethod;
+  paymentReference: string;
+  paymentNowAmountTTD: string;
+  paymentNowDate: string;
+}
+
+function emptyForm(): InvoiceFormState {
+  return {
+    status: 'draft',
+    sourceSearchQuery: '',
+    linkedJobId: '',
+    issuedAt: new Date().toISOString().split('T')[0],
+    dueAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    paymentTerms: 'Net 30',
+    notes: '',
+    paymentMethod: 'bank-transfer',
+    paymentReference: '',
+    paymentNowAmountTTD: '',
+    paymentNowDate: new Date().toISOString().split('T')[0],
+  };
 }
 
 export default function AdminInvoicesPage() {
@@ -55,30 +116,9 @@ function InvoicesContent() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<InvoiceStatus | ''>('');
-
-  const [form, setForm] = useState({
-    clientName: '',
-    clientPhone: '',
-    clientEmail: '',
-    clientAddress: '',
-    clientVAT: '',
-    invoiceNumber: '',
-    status: 'draft' as InvoiceStatus,
-    issuedAt: new Date().toISOString().split('T')[0],
-    dueAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    paidAt: '',
-    subtotalTTD: '',
-    taxAmount: '',
-    discountAmount: '',
-    totalTTD: '',
-    paymentMethod: 'bank-transfer' as PaymentMethod,
-    paymentReference: '',
-    paymentTerms: 'Net 30',
-    notes: '',
-    linkedJobId: '',
-    linkedProjectId: '',
-    lineItems: [] as InvoiceLineItem[],
-  });
+  const [sourceOptions, setSourceOptions] = useState<InvoiceSourceOption[]>([]);
+  const [form, setForm] = useState<InvoiceFormState>(emptyForm());
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
 
   const [stats, setStats] = useState({
     totalIssued: 0,
@@ -94,16 +134,27 @@ function InvoicesContent() {
       if (cached) {
         setInvoices(cached);
         setLoading(false);
-        return;
       }
     }
+
     setLoading(true);
     try {
-      const data = await getInvoices();
-      const sorted = data.sort((a, b) => b.issuedAt - a.issuedAt);
-      const invoiceStats = await getInvoiceStats();
+      const [invoiceData, invoiceStats, sourceJobs] = await Promise.all([getInvoices(), getInvoiceStats(), getInvoiceSourceJobs()]);
+      const sorted = invoiceData.sort((a, b) => b.issuedAt - a.issuedAt);
       setInvoices(sorted);
       setStats(invoiceStats);
+      setSourceOptions(
+        sourceJobs.map((entry) => ({
+          id: entry.job.id,
+          jobNumber: entry.job.jobNumber,
+          clientName: entry.job.clientName,
+          title: entry.job.title,
+          status: entry.job.status,
+          totalTTD: entry.job.totalAmountTTD,
+          paidTTD: entry.totalPaidTTD,
+          balanceTTD: entry.balanceRemainingTTD,
+        })),
+      );
       setCache(CACHE_KEYS.INVOICES, sorted);
       setCache(CACHE_KEYS.INVOICE_STATS, invoiceStats);
     } catch (err) {
@@ -139,10 +190,15 @@ function InvoicesContent() {
         cell: ({ row }) => <span className='text-admin-text-secondary'>{row.original.clientName}</span>,
       },
       {
-        id: 'totalTTD',
-        accessorKey: 'totalTTD',
-        header: 'Amount',
-        cell: ({ row }) => <span className='font-medium text-admin-text-primary'>{fmtTTD(row.original.totalTTD)}</span>,
+        id: 'amounts',
+        header: 'Amounts',
+        cell: ({ row }) => (
+          <div>
+            <p className='font-medium text-admin-text-primary'>{fmtTTD(row.original.totalTTD)}</p>
+            <p className='text-xs text-admin-text-muted'>Paid: {fmtTTD(row.original.amountPaidTTD)}</p>
+            <p className='text-xs text-admin-text-muted'>Balance: {fmtTTD(row.original.balanceRemainingTTD)}</p>
+          </div>
+        ),
       },
       {
         id: 'issuedAt',
@@ -155,21 +211,26 @@ function InvoicesContent() {
         accessorKey: 'status',
         header: 'Status',
         cell: ({ row }) => (
-          <div className='relative w-max'>
-            <select
-              className='admin-input text-xs appearance-none pr-7 cursor-pointer'
-              value={row.original.status}
-              onChange={(e) => handleStatusChange(row.original, e.target.value as InvoiceStatus)}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {INVOICE_STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <div className='pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-admin-text-secondary'>
-              <HiChevronDown size={11} />
+          <div className='space-y-1.5'>
+            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${INVOICE_STATUS_BADGE_STYLES[row.original.status]}`}>
+              {row.original.status}
+            </span>
+            <div className='relative w-max'>
+              <select
+                className='admin-input text-xs appearance-none pr-7 cursor-pointer'
+                value={row.original.status}
+                onChange={(e) => handleStatusChange(row.original, e.target.value as InvoiceStatus)}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {INVOICE_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <div className='pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-admin-text-secondary'>
+                <HiChevronDown size={11} />
+              </div>
             </div>
           </div>
         ),
@@ -205,10 +266,11 @@ function InvoicesContent() {
                 e.stopPropagation();
                 handleDownloadPDF(row.original);
               }}
-              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
-              title='Download PDF'
+              disabled={downloadingInvoiceId === row.original.id}
+              className={`p-1.5 rounded-lg transition-colors ${downloadingInvoiceId === row.original.id ? 'cursor-not-allowed opacity-60 bg-admin-surface-2' : 'hover:bg-admin-surface-2'}`}
+              title={downloadingInvoiceId === row.original.id ? 'Generating PDF...' : 'Download PDF'}
             >
-              <HiDownload size={16} className='text-admin-text-muted hover:text-admin-accent-primary' />
+              <HiDownload size={16} className={`text-admin-text-muted ${downloadingInvoiceId === row.original.id ? '' : 'hover:text-admin-accent-primary'}`} />
             </button>
             <button
               onClick={(e) => {
@@ -224,109 +286,82 @@ function InvoicesContent() {
         ),
       },
     ],
-    [],
+    [downloadingInvoiceId],
   );
 
   const openNew = () => {
-    setForm({
-      clientName: '',
-      clientPhone: '',
-      clientEmail: '',
-      clientAddress: '',
-      clientVAT: '',
-      invoiceNumber: '',
-      status: 'draft',
-      issuedAt: new Date().toISOString().split('T')[0],
-      dueAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      paidAt: '',
-      subtotalTTD: '',
-      taxAmount: '',
-      discountAmount: '',
-      totalTTD: '',
-      paymentMethod: 'bank-transfer',
-      paymentReference: '',
-      paymentTerms: 'Net 30',
-      notes: '',
-      linkedJobId: '',
-      linkedProjectId: '',
-      lineItems: [],
-    });
+    setForm(emptyForm());
     setEditingId(null);
     setFormOpen(true);
   };
 
   const openEdit = (invoice: Invoice) => {
     setForm({
-      clientName: invoice.clientName,
-      clientPhone: invoice.clientPhone,
-      clientEmail: invoice.clientEmail || '',
-      clientAddress: invoice.clientAddress || '',
-      clientVAT: invoice.clientVAT || '',
-      invoiceNumber: invoice.invoiceNumber,
       status: invoice.status,
+      sourceSearchQuery: invoice.linkedJobId || '',
+      linkedJobId: invoice.linkedJobId || '',
       issuedAt: new Date(invoice.issuedAt).toISOString().split('T')[0],
       dueAt: new Date(invoice.dueAt).toISOString().split('T')[0],
-      paidAt: invoice.paidAt ? new Date(invoice.paidAt).toISOString().split('T')[0] : '',
-      subtotalTTD: invoice.subtotalTTD.toString(),
-      taxAmount: invoice.taxAmount?.toString() || '',
-      discountAmount: invoice.discountAmount?.toString() || '',
-      totalTTD: invoice.totalTTD.toString(),
-      paymentMethod: invoice.paymentMethod || 'bank-transfer',
-      paymentReference: invoice.paymentReference || '',
       paymentTerms: invoice.paymentTerms || 'Net 30',
       notes: invoice.notes || '',
-      linkedJobId: invoice.linkedJobId || '',
-      linkedProjectId: invoice.linkedProjectId || '',
-      lineItems: invoice.lineItems,
+      paymentMethod: invoice.paymentMethod || 'bank-transfer',
+      paymentReference: invoice.paymentReference || '',
+      paymentNowAmountTTD: '',
+      paymentNowDate: new Date().toISOString().split('T')[0],
     });
     setEditingId(invoice.id);
     setFormOpen(true);
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setForm((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-  };
-
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const data = {
-        clientName: form.clientName,
-        clientPhone: form.clientPhone,
-        clientEmail: form.clientEmail || undefined,
-        clientAddress: form.clientAddress || undefined,
-        clientVAT: form.clientVAT || undefined,
-        status: form.status as InvoiceStatus,
-        issuedAt: new Date(form.issuedAt).getTime(),
-        dueAt: new Date(form.dueAt).getTime(),
-        paidAt: form.paidAt ? new Date(form.paidAt).getTime() : undefined,
-        subtotalTTD: Number(form.subtotalTTD),
-        taxAmount: form.taxAmount ? Number(form.taxAmount) : undefined,
-        discountAmount: form.discountAmount ? Number(form.discountAmount) : undefined,
-        totalTTD: Number(form.totalTTD),
-        paymentMethod: form.paymentMethod as PaymentMethod,
-        paymentReference: form.paymentReference || undefined,
-        paymentTerms: form.paymentTerms || undefined,
-        notes: form.notes || undefined,
-        linkedJobId: form.linkedJobId || undefined,
-        linkedProjectId: form.linkedProjectId || undefined,
-        lineItems: form.lineItems,
-      };
-
       if (editingId) {
-        await updateInvoice(editingId, data);
+        await updateInvoice(editingId, {
+          status: form.status,
+          dueAt: new Date(form.dueAt).getTime(),
+          paymentTerms: form.paymentTerms || undefined,
+          notes: form.notes || undefined,
+        });
+
+        if (Number(form.paymentNowAmountTTD) > 0) {
+          await recordInvoicePayment({
+            invoiceId: editingId,
+            amountTTD: Number(form.paymentNowAmountTTD),
+            paidAt: new Date(form.paymentNowDate).getTime(),
+            paymentMethod: form.paymentMethod,
+            paymentReference: form.paymentReference || undefined,
+          });
+        }
+
         toast.success('Invoice updated successfully');
+      } else {
+        if (!form.linkedJobId) {
+          toast.error('Please select a quote/job source.');
+          return;
+        }
+
+        await createInvoiceFromJob({
+          linkedJobId: form.linkedJobId,
+          status: form.status,
+          issuedAt: new Date(form.issuedAt).getTime(),
+          dueAt: new Date(form.dueAt).getTime(),
+          paymentTerms: form.paymentTerms || undefined,
+          notes: form.notes || undefined,
+          paymentNowAmountTTD: Number(form.paymentNowAmountTTD) || 0,
+          paymentNowDate: new Date(form.paymentNowDate).getTime(),
+          paymentNowMethod: form.paymentMethod,
+          paymentNowReference: form.paymentReference || undefined,
+        });
+
+        toast.success('Invoice created from selected quote/job');
       }
 
       closeModal();
       await loadInvoices(true);
     } catch (err) {
       console.error(err);
-      toast.error('Failed to save invoice');
+      toast.error(err instanceof Error ? err.message : 'Failed to save invoice');
     }
   };
 
@@ -352,11 +387,11 @@ function InvoicesContent() {
 
   const handleStatusChange = async (invoice: Invoice, status: InvoiceStatus) => {
     try {
-      const update: any = { status };
+      const update: Record<string, unknown> = { status };
       if (status === 'paid' && !invoice.paidAt) {
         update.paidAt = Date.now();
       }
-      await updateInvoice(invoice.id, update);
+      await updateInvoice(invoice.id, update as Partial<Invoice>);
       toast.success('Invoice status updated');
       await loadInvoices(true);
     } catch (err) {
@@ -366,13 +401,25 @@ function InvoicesContent() {
   };
 
   const handleDownloadPDF = async (invoice: Invoice) => {
+    if (downloadingInvoiceId === invoice.id) return;
+
+    setDownloadingInvoiceId(invoice.id);
     try {
-      const doc = <InvoiceDocument invoice={invoice} />;
-      const blob = await pdf(doc).toBlob();
+      const headers = await getFirebaseAuthHeaders();
+      const response = await fetch(`/api/admin/invoices/${invoice.id}/pdf`, {
+        method: 'GET',
+        headers,
+      });
+
+      if (!response.ok) {
+        throw new Error(`Invoice PDF download failed (${response.status})`);
+      }
+
+      const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${invoice.invoiceNumber}.pdf`;
+      link.download = buildInvoicePdfFilename(invoice);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -381,6 +428,8 @@ function InvoicesContent() {
     } catch (err) {
       console.error('PDF failed:', err);
       toast.error('Failed to download invoice');
+    } finally {
+      setDownloadingInvoiceId(null);
     }
   };
 
@@ -389,7 +438,7 @@ function InvoicesContent() {
       <div className='flex items-center justify-between'>
         <div>
           <h1 className='text-2xl font-bold text-admin-text-primary'>Invoices</h1>
-          <p className='text-admin-text-secondary text-sm'>Create, manage, and track customer invoices.</p>
+          <p className='text-admin-text-secondary text-sm'>Invoice accepted+ quotes/jobs, track payments, and auto-close on settlement.</p>
         </div>
         <button
           onClick={openNew}
@@ -407,15 +456,15 @@ function InvoicesContent() {
         </div>
         <div className='admin-card'>
           <p className='text-admin-text-muted text-xs uppercase tracking-wider font-semibold'>Paid</p>
-          <p className='text-3xl font-semibold text-admin-accent-success mt-2'>{stats.totalPaid}</p>
+          <p className='text-3xl font-semibold text-admin-accent-success mt-2'>{fmtTTD(stats.totalPaid)}</p>
         </div>
         <div className='admin-card'>
           <p className='text-admin-text-muted text-xs uppercase tracking-wider font-semibold'>Overdue</p>
-          <p className='text-3xl font-semibold text-admin-accent-danger mt-2'>{stats.overdue}</p>
+          <p className='text-3xl font-semibold text-admin-accent-danger mt-2'>{fmtTTD(stats.overdue)}</p>
         </div>
         <div className='admin-card'>
           <p className='text-admin-text-muted text-xs uppercase tracking-wider font-semibold'>Pending</p>
-          <p className='text-3xl font-semibold text-admin-accent-warning mt-2'>{stats.pendingPayment}</p>
+          <p className='text-3xl font-semibold text-admin-accent-warning mt-2'>{fmtTTD(stats.pendingPayment)}</p>
         </div>
         <div className='admin-card'>
           <p className='text-admin-text-muted text-xs uppercase tracking-wider font-semibold'>Avg Pay Time</p>
@@ -452,7 +501,7 @@ function InvoicesContent() {
             <div className='flex flex-col items-center gap-3'>
               <p className='text-admin-text-muted text-sm'>No invoices found.</p>
               <button onClick={openNew} className='text-sm font-medium text-admin-accent-primary hover:text-admin-accent-primary-hover transition-colors'>
-                Create your first invoice →
+                Create your first invoice ?
               </button>
             </div>
           }
@@ -471,7 +520,7 @@ function InvoicesContent() {
         />
       )}
 
-      {formOpen && <EditModal form={form} setForm={setForm} onSave={handleSave} onClose={closeModal} isClosing={isClosing} />}
+      {formOpen && <EditModal form={form} setForm={setForm} onSave={handleSave} onClose={closeModal} isClosing={isClosing} sourceOptions={sourceOptions} editingId={editingId} />}
     </div>
   );
 }
@@ -496,18 +545,19 @@ function DetailModal({ invoice, onClose, onStatusChange }: { invoice: Invoice; o
               <p className='text-sm font-medium text-admin-text-primary mt-1'>{invoice.clientName}</p>
             </div>
             <div>
-              <p className='text-xs font-semibold text-admin-text-muted uppercase'>Amount</p>
-              <p className='text-sm font-medium text-admin-text-primary mt-1'>TTD {invoice.totalTTD.toFixed(2)}</p>
+              <p className='text-xs font-semibold text-admin-text-muted uppercase'>Amounts</p>
+              <p className='text-sm font-medium text-admin-text-primary mt-1'>Total: {fmtTTD(invoice.totalTTD)}</p>
+              <p className='text-xs text-admin-text-muted'>Paid: {fmtTTD(invoice.amountPaidTTD)}</p>
+              <p className='text-xs text-admin-text-muted'>Balance: {fmtTTD(invoice.balanceRemainingTTD)}</p>
             </div>
             <div>
               <p className='text-xs font-semibold text-admin-text-muted uppercase'>Status</p>
               <select value={invoice.status} onChange={(e) => onStatusChange(e.target.value as InvoiceStatus)} className='admin-input w-full text-xs mt-1'>
-                <option value='draft'>Draft</option>
-                <option value='issued'>Issued</option>
-                <option value='paid'>Paid</option>
-                <option value='overdue'>Overdue</option>
-                <option value='partial'>Partial</option>
-                <option value='cancelled'>Cancelled</option>
+                {INVOICE_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -515,6 +565,21 @@ function DetailModal({ invoice, onClose, onStatusChange }: { invoice: Invoice; o
               <p className='text-sm font-medium text-admin-text-primary mt-1'>{new Date(invoice.issuedAt).toLocaleDateString()}</p>
             </div>
           </div>
+          {(invoice.paymentHistory ?? []).length > 0 && (
+            <div>
+              <p className='text-xs font-semibold text-admin-text-muted uppercase mb-2'>Payment History</p>
+              <div className='space-y-2'>
+                {(invoice.paymentHistory ?? []).map((payment, idx) => (
+                  <div key={`${payment.paidAt}-${idx}`} className='rounded-lg bg-admin-surface-2 p-3 text-sm text-admin-text-primary'>
+                    <p>
+                      {new Date(payment.paidAt).toLocaleDateString()} • {fmtTTD(payment.amountTTD)} • {PAYMENT_METHOD_LABELS[payment.paymentMethod]}
+                    </p>
+                    {payment.paymentReference ? <p className='text-xs text-admin-text-muted'>Ref: {payment.paymentReference}</p> : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {invoice.notes && (
             <div>
               <p className='text-xs font-semibold text-admin-text-muted uppercase mb-2'>Notes</p>
@@ -532,10 +597,45 @@ function DetailModal({ invoice, onClose, onStatusChange }: { invoice: Invoice; o
   );
 }
 
-function EditModal({ form, setForm, onSave, onClose, isClosing }: { form: any; setForm: (form: any) => void; onSave: (e: React.FormEvent) => void; onClose: () => void; isClosing: boolean }) {
+function EditModal({
+  form,
+  setForm,
+  onSave,
+  onClose,
+  isClosing,
+  sourceOptions,
+  editingId,
+}: {
+  form: InvoiceFormState;
+  setForm: React.Dispatch<React.SetStateAction<InvoiceFormState>>;
+  onSave: (e: React.FormEvent) => void;
+  onClose: () => void;
+  isClosing: boolean;
+  sourceOptions: InvoiceSourceOption[];
+  editingId: string | null;
+}) {
+  const [sourceOpen, setSourceOpen] = useState(false);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setForm({ ...form, [name]: value });
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const filteredSourceOptions = sourceOptions.filter((option) => {
+    const q = (form.sourceSearchQuery || '').trim().toLowerCase();
+    if (!q) return true;
+    return option.jobNumber.toLowerCase().includes(q) || option.clientName.toLowerCase().includes(q) || option.title.toLowerCase().includes(q);
+  });
+
+  const selectedSource = sourceOptions.find((option) => option.id === form.linkedJobId);
+
+  const handleSelectSource = (option: InvoiceSourceOption) => {
+    setForm((prev) => ({
+      ...prev,
+      linkedJobId: option.id,
+      sourceSearchQuery: `#${option.jobNumber} • ${option.clientName}`,
+    }));
+    setSourceOpen(false);
   };
 
   return (
@@ -545,30 +645,84 @@ function EditModal({ form, setForm, onSave, onClose, isClosing }: { form: any; s
       >
         <div className='flex items-center justify-between gap-3 px-6 py-5 border-b border-admin-border-subtle bg-admin-surface-2 sticky top-0'>
           <div>
-            <h2 className='font-semibold text-admin-text-primary'>New Invoice</h2>
-            <p className='text-xs text-admin-text-muted mt-0.5'>Create a new invoice</p>
+            <h2 className='font-semibold text-admin-text-primary'>{editingId ? 'Edit Invoice' : 'New Invoice'}</h2>
+            <p className='text-xs text-admin-text-muted mt-0.5'>in_progress: work underway • completed: work done, may still be unpaid • paid: fully settled</p>
           </div>
           <button onClick={onClose} className='p-1.5 hover:bg-admin-surface rounded-lg transition-colors'>
             <HiX size={18} className='text-admin-text-secondary' />
           </button>
         </div>
+
         <form onSubmit={onSave} className='px-6 py-6 space-y-4'>
+          {!editingId && (
+            <div>
+              <label className='admin-label'>Source Quote / Job *</label>
+              <div className='relative'>
+                <HiSearch size={14} className='absolute left-3 top-1/2 -translate-y-1/2 text-admin-text-muted' />
+                <input
+                  type='text'
+                  name='sourceSearchQuery'
+                  value={form.sourceSearchQuery}
+                  onChange={(e) => {
+                    handleChange(e);
+                    setSourceOpen(true);
+                  }}
+                  onFocus={() => setSourceOpen(true)}
+                  className='admin-input pl-8'
+                  placeholder='Search by job #, client, title…'
+                  required
+                />
+              </div>
+              {sourceOpen && (
+                <div className='mt-2 max-h-56 overflow-y-auto rounded-lg border border-admin-border-subtle bg-admin-surface shadow-lg'>
+                  {filteredSourceOptions.length > 0 ? (
+                    filteredSourceOptions.map((option) => (
+                      <button
+                        key={option.id}
+                        type='button'
+                        onClick={() => handleSelectSource(option)}
+                        className='w-full px-4 py-3 text-left hover:bg-admin-surface-2 border-b border-admin-border-subtle last:border-b-0'
+                      >
+                        <p className='text-sm font-semibold text-admin-text-primary'>
+                          #{option.jobNumber} • {option.clientName}
+                        </p>
+                        <p className='text-xs text-admin-text-muted'>
+                          {option.title} • {option.status.replace('_', ' ')} • Total {fmtTTD(option.totalTTD)} • Paid {fmtTTD(option.paidTTD)} • Balance {fmtTTD(option.balanceTTD)}
+                        </p>
+                      </button>
+                    ))
+                  ) : (
+                    <p className='px-4 py-3 text-xs text-admin-text-muted'>No eligible quote/job found.</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {selectedSource && !editingId && (
+            <div className='rounded-lg border border-admin-border-subtle bg-admin-surface-2 p-3'>
+              <p className='text-sm text-admin-text-primary'>
+                Selected source:{' '}
+                <span className='font-semibold'>
+                  #{selectedSource.jobNumber} • {selectedSource.clientName}
+                </span>
+              </p>
+              <p className='text-xs text-admin-text-muted mt-1'>
+                Previously paid: {fmtTTD(selectedSource.paidTTD)} • Remaining balance: {fmtTTD(selectedSource.balanceTTD)}
+              </p>
+            </div>
+          )}
+
           <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
             <div>
-              <label className='admin-label'>Invoice Number *</label>
-              <input type='text' name='invoiceNumber' value={form.invoiceNumber} onChange={handleChange} required className='admin-input' placeholder='INV-001' />
-            </div>
-            <div>
-              <label className='admin-label'>Client Name *</label>
-              <input type='text' name='clientName' value={form.clientName} onChange={handleChange} required className='admin-input' />
-            </div>
-            <div>
-              <label className='admin-label'>Phone</label>
-              <input type='tel' name='clientPhone' value={form.clientPhone} onChange={handleChange} className='admin-input' />
-            </div>
-            <div>
-              <label className='admin-label'>Email</label>
-              <input type='email' name='clientEmail' value={form.clientEmail} onChange={handleChange} className='admin-input' />
+              <label className='admin-label'>Status *</label>
+              <select name='status' value={form.status} onChange={handleChange} required className='admin-input'>
+                {INVOICE_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className='admin-label'>Issued Date *</label>
@@ -579,24 +733,44 @@ function EditModal({ form, setForm, onSave, onClose, isClosing }: { form: any; s
               <input type='date' name='dueAt' value={form.dueAt} onChange={handleChange} required className='admin-input' />
             </div>
             <div>
-              <label className='admin-label'>Subtotal (TTD) *</label>
-              <input type='number' name='subtotalTTD' value={form.subtotalTTD} onChange={handleChange} required className='admin-input' step='0.01' />
+              <label className='admin-label'>Payment Terms</label>
+              <input type='text' name='paymentTerms' value={form.paymentTerms} onChange={handleChange} className='admin-input' />
             </div>
             <div>
-              <label className='admin-label'>Total (TTD) *</label>
-              <input type='number' name='totalTTD' value={form.totalTTD} onChange={handleChange} required className='admin-input' step='0.01' />
+              <label className='admin-label'>Payment Now (TTD)</label>
+              <input type='number' name='paymentNowAmountTTD' value={form.paymentNowAmountTTD} onChange={handleChange} className='admin-input' step='0.01' min='0' placeholder='0.00' />
+            </div>
+            <div>
+              <label className='admin-label'>Payment Date</label>
+              <input type='date' name='paymentNowDate' value={form.paymentNowDate} onChange={handleChange} className='admin-input' />
+            </div>
+            <div>
+              <label className='admin-label'>Payment Method</label>
+              <select name='paymentMethod' value={form.paymentMethod} onChange={handleChange} className='admin-input'>
+                {PAYMENT_METHODS.map((method) => (
+                  <option key={method} value={method}>
+                    {PAYMENT_METHOD_LABELS[method]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className='admin-label'>Payment Reference</label>
+              <input type='text' name='paymentReference' value={form.paymentReference} onChange={handleChange} className='admin-input' placeholder='Receipt/check/bank ref' />
             </div>
           </div>
+
           <div>
             <label className='admin-label'>Notes</label>
             <textarea name='notes' value={form.notes} onChange={handleChange} rows={3} className='admin-input resize-none' placeholder='Additional notes…' />
           </div>
+
           <div className='flex items-center justify-end gap-3 pt-4 border-t border-admin-border-subtle'>
             <button type='button' onClick={onClose} className='px-4 py-2 text-sm font-medium text-admin-text-secondary hover:text-admin-text-primary transition-colors'>
               Cancel
             </button>
             <button type='submit' className='px-6 py-2 text-sm font-semibold bg-admin-accent-primary text-white rounded-lg hover:bg-admin-accent-primary-hover transition-colors'>
-              Save Invoice
+              {editingId ? 'Update Invoice' : 'Create Invoice'}
             </button>
           </div>
         </form>

@@ -11,6 +11,8 @@ import BlogShareActions from '@/components/blog/BlogShareActions';
 import BlogViewTracker from '@/components/blog/BlogViewTracker';
 import BlogConnectSection from '@/components/blog/BlogConnectSection';
 import { getBlogPostBySlug, isBlogPostPubliclyVisible } from '@/lib/firestore';
+import { absoluteUrl, getSiteUrl } from '@/lib/seo/config';
+import { buildArticleJsonLd } from '@/lib/seo/knowledgeGraph';
 
 const SITE_URL = 'https://worldofstone.co.za';
 
@@ -20,7 +22,7 @@ type BlogPostPageProps = {
 
 export async function generateMetadata({ params }: BlogPostPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+  const siteUrl = getSiteUrl();
   const defaultOgImage = process.env.NEXT_PUBLIC_OG_IMAGE || `${siteUrl}/android-chrome-512x512.png`;
   const post = await getBlogPostBySlug(slug);
 
@@ -40,6 +42,9 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
     description: post.metaDescription || post.excerpt,
     alternates: {
       canonical: `${siteUrl}/blog/${post.slug}`,
+      types: {
+        'application/rss+xml': absoluteUrl('/feed.xml'),
+      },
     },
     openGraph: {
       title: socialTitle,
@@ -66,27 +71,14 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
 
 export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const { slug } = await params;
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+  const siteUrl = getSiteUrl();
   const post = await getBlogPostBySlug(slug);
 
   if (!post || !isBlogPostPubliclyVisible(post)) {
     notFound();
   }
 
-  const articleJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'BlogPosting',
-    headline: post.title,
-    description: post.metaDescription || post.excerpt,
-    image: post.featuredImage || undefined,
-    author: {
-      '@type': 'Organization',
-      name: 'World of Stone',
-    },
-    datePublished: post.publishedAt ? new Date(post.publishedAt).toISOString() : undefined,
-    dateModified: new Date(post.updatedAt).toISOString(),
-    mainEntityOfPage: `${siteUrl}/blog/${post.slug}`,
-  };
+  const articleJsonLd = buildArticleJsonLd(post);
 
   return (
     <>

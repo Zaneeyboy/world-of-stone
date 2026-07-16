@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import AdminShell from '@/components/admin/AdminShell';
-import { getAllProductsAdmin, getJobs, getClients, getRevenueByMonth, getJobStats, getAllBlogPostsAdmin, getBlogViewStats } from '@/lib/firestore';
+import { getAllProductsAdmin, getJobs, getClients, getRevenueByMonth, getJobStats, getAllBlogPostsAdmin, getBlogViewStats, getWebVitalsSummary } from '@/lib/firestore';
 import type { RevenueMonth } from '@/lib/firestore';
 import type { Product, Job, Client } from '@/types';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
@@ -90,13 +90,18 @@ function ReportsContent() {
   const [revenueData, setRevenueData] = useState<RevenueMonth[]>([]);
   const [jobStats, setJobStats] = useState<{ byStatus: Partial<Record<string, number>>; totalRevenueTTD: number; pipelineValueTTD: number } | null>(null);
   const [blogStats, setBlogStats] = useState<{ totalViews: number; topPosts: Array<{ title: string; views: number }> }>({ totalViews: 0, topPosts: [] });
+  const [webVitals, setWebVitals] = useState<{
+    totalEvents: number;
+    byMetric: Record<string, { good: number; needsImprovement: number; poor: number; avgValue: number }>;
+    byPage: Record<string, { total: number; poor: number }>;
+  }>({ totalEvents: 0, byMetric: {}, byPage: {} });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [p, j, c, rev, stats, blogPosts, blogViews] = await Promise.all([
+      const [p, j, c, rev, stats, blogPosts, blogViews, vitals] = await Promise.all([
         getAllProductsAdmin(),
         getJobs(),
         getClients(),
@@ -104,6 +109,7 @@ function ReportsContent() {
         getJobStats(),
         getAllBlogPostsAdmin(),
         getBlogViewStats(),
+        getWebVitalsSummary(7),
       ]);
       setProducts(p);
       setJobs(j);
@@ -116,6 +122,7 @@ function ReportsContent() {
         .sort((a, b) => b.views - a.views)
         .slice(0, 5);
       setBlogStats({ totalViews: blogViews.totalViews, topPosts });
+      setWebVitals(vitals);
     } catch (err) {
       console.error(err);
     } finally {
@@ -137,9 +144,14 @@ function ReportsContent() {
   };
 
   const topProducts = [...products].sort((a, b) => b.viewCount - a.viewCount).slice(0, 10);
+  const metricRows = Object.entries(webVitals.byMetric).sort((a, b) => b[1].poor - a[1].poor);
+  const pageRows = Object.entries(webVitals.byPage)
+    .sort((a, b) => b[1].poor - a[1].poor || b[1].total - a[1].total)
+    .slice(0, 8);
 
   const paidRevenue = jobStats?.totalRevenueTTD ?? 0;
   const pipeline = jobStats?.pipelineValueTTD ?? 0;
+  const acceptedPlusJobs = jobs.filter((job) => ['accepted', 'in_progress', 'completed', 'invoiced', 'paid'].includes(job.status));
 
   return (
     <div className='p-6 space-y-8'>
@@ -166,7 +178,7 @@ function ReportsContent() {
               { label: 'Revenue (TTD)', value: `$${paidRevenue.toLocaleString('en-TT', { minimumFractionDigits: 2 })}` },
               { label: 'Revenue (USD)', value: `$${(paidRevenue / TTD_USD).toLocaleString('en-US', { minimumFractionDigits: 2 })}` },
               { label: 'Pipeline (TTD)', value: `$${pipeline.toLocaleString('en-TT', { minimumFractionDigits: 2 })}` },
-              { label: 'Total Jobs', value: jobs.length },
+              { label: 'Total Jobs', value: acceptedPlusJobs.length },
               { label: 'Products', value: products.length },
               { label: 'Hidden Products', value: products.filter((p) => p.hidden).length },
               { label: 'Clients', value: clients.length },
@@ -201,6 +213,73 @@ function ReportsContent() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          <div className='bg-admin-surface border border-admin-border-subtle rounded-lg p-6'>
+            <h3 className='text-sm font-semibold text-admin-text-primary mb-4'>Core Web Vitals (Last 7 Days)</h3>
+            <p className='text-xs text-admin-text-secondary mb-4'>Total captured vitals events: {webVitals.totalEvents.toLocaleString()}</p>
+            <div className='grid grid-cols-1 xl:grid-cols-2 gap-6'>
+              <div className='overflow-x-auto'>
+                <table className='w-full text-sm'>
+                  <thead>
+                    <tr className='border-b border-admin-border-subtle text-xs text-admin-text-secondary uppercase tracking-wider'>
+                      <th className='text-left py-2'>Metric</th>
+                      <th className='text-right py-2'>Good</th>
+                      <th className='text-right py-2'>Needs Work</th>
+                      <th className='text-right py-2'>Poor</th>
+                      <th className='text-right py-2'>Avg</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {metricRows.length > 0 ? (
+                      metricRows.map(([metric, stats]) => (
+                        <tr key={metric} className='border-b border-admin-border-subtle/50'>
+                          <td className='py-2 text-admin-text-primary font-medium'>{metric}</td>
+                          <td className='py-2 text-right text-emerald-600'>{stats.good}</td>
+                          <td className='py-2 text-right text-amber-600'>{stats.needsImprovement}</td>
+                          <td className='py-2 text-right text-rose-600'>{stats.poor}</td>
+                          <td className='py-2 text-right text-admin-text-secondary'>{stats.avgValue}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={5} className='py-3 text-admin-text-secondary'>
+                          No web vitals data captured yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className='overflow-x-auto'>
+                <table className='w-full text-sm'>
+                  <thead>
+                    <tr className='border-b border-admin-border-subtle text-xs text-admin-text-secondary uppercase tracking-wider'>
+                      <th className='text-left py-2'>Route</th>
+                      <th className='text-right py-2'>Events</th>
+                      <th className='text-right py-2'>Poor</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pageRows.length > 0 ? (
+                      pageRows.map(([route, stats]) => (
+                        <tr key={route} className='border-b border-admin-border-subtle/50'>
+                          <td className='py-2 text-admin-text-primary font-medium'>{route}</td>
+                          <td className='py-2 text-right text-admin-text-secondary'>{stats.total}</td>
+                          <td className='py-2 text-right text-rose-600'>{stats.poor}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={3} className='py-3 text-admin-text-secondary'>
+                          No route vitals data captured yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
 

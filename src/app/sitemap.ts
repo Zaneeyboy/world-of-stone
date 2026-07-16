@@ -1,7 +1,8 @@
 import type { MetadataRoute } from 'next';
 import { getProducts, getBlogPosts } from '@/lib/firestore';
+import { getSiteUrl } from '@/lib/seo/config';
 
-const BASE_URL = 'https://worldofstone.co.za';
+const BASE_URL = getSiteUrl();
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [

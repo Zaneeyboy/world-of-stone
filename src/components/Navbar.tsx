@@ -49,8 +49,8 @@ export default function Navbar() {
   }, [open]);
 
   return (
-    <header className='fixed top-0 left-0 right-0 z-50 bg-white/95 shadow-lg backdrop-blur-md border-b border-border'>
-      <nav ref={navContainerRef} className='max-w-7xl mx-auto px-6 lg:px-8 h-18 flex items-center justify-between'>
+    <header ref={navContainerRef} className='fixed top-0 left-0 right-0 z-50 bg-white/95 shadow-lg backdrop-blur-md border-b border-border'>
+      <nav className='max-w-7xl mx-auto px-6 lg:px-8 h-18 flex items-center justify-between'>
         {/* Logo */}
         <Link href='/' className='flex items-center gap-2.5 group'>
           <div className='w-8 h-8 rounded-lg bg-linear-to-br from-stone to-gold flex items-center justify-center text-white font-bold text-sm font-display shadow-md group-hover:shadow-lg transition-shadow'>

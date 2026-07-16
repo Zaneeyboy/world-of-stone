@@ -129,6 +129,8 @@ function AnimatedSelect({ value, options, onChange, label, className = '' }: { v
 }
 
 export default function ProjectsClient({ projects }: { projects: Project[] }) {
+  const PAGE_SIZE = 5;
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [sort, setSort] = useState<Sort>('newest');
@@ -136,14 +138,34 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
   const [materialTypeFilter, setMaterialTypeFilter] = useState('');
   const [materialUseFilter, setMaterialUseFilter] = useState('');
   const [colorFilter, setColorFilter] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
 
-  const uniqueLocations = useMemo(() => Array.from(new Set(projects.map((p) => p.location).filter(Boolean) as string[])).sort(), [projects]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearch(searchInput.trim());
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const searchScopedProjects = useMemo(() => {
+    if (!search.trim()) return projects;
+    const q = search.trim().toLowerCase();
+    return projects.filter((p) => {
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        (p.location?.toLowerCase().includes(q) ?? false) ||
+        (p.linkedMaterialNames ?? []).some((m) => m.toLowerCase().includes(q)) ||
+        (p.materialUses ?? []).some((u) => u.toLowerCase().includes(q))
+      );
+    });
+  }, [projects, search]);
+
+  const uniqueLocations = useMemo(() => Array.from(new Set(searchScopedProjects.map((p) => p.location).filter(Boolean) as string[])).sort(), [searchScopedProjects]);
   const uniqueMaterialTypes = useMemo(() => {
-    return Array.from(new Set(projects.flatMap((p) => p.materialTypes ?? []))).sort((a, b) => MATERIAL_LABELS[a].localeCompare(MATERIAL_LABELS[b]));
-  }, [projects]);
-  const uniqueMaterialUses = useMemo(() => Array.from(new Set(projects.flatMap((p) => p.materialUses ?? []))).sort(), [projects]);
-  const uniqueColors = useMemo(() => Array.from(new Set(projects.flatMap((p) => p.colors ?? []))).sort(), [projects]);
-
+    return Array.from(new Set(searchScopedProjects.flatMap((p) => p.materialTypes ?? []))).sort((a, b) => MATERIAL_LABELS[a].localeCompare(MATERIAL_LABELS[b]));
+  }, [searchScopedProjects]);
   const sortOptions = useMemo<AnimatedSelectOption[]>(
     () => [
       { value: 'newest', label: 'Newest First' },
@@ -158,8 +180,82 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
     () => [{ value: '', label: 'All' }, ...uniqueMaterialTypes.map((type) => ({ value: type, label: MATERIAL_LABELS[type] }))],
     [uniqueMaterialTypes],
   );
-  const materialUseOptions = useMemo<AnimatedSelectOption[]>(() => [{ value: '', label: 'All' }, ...uniqueMaterialUses.map((useCase) => ({ value: useCase, label: useCase }))], [uniqueMaterialUses]);
-  const colorOptions = useMemo<AnimatedSelectOption[]>(() => [{ value: '', label: 'All' }, ...uniqueColors.map((color) => ({ value: color, label: color }))], [uniqueColors]);
+
+  const projectsForMaterialUse = useMemo(() => {
+    let result = projects;
+
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      result = result.filter((p) => {
+        return (
+          p.title.toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q) ||
+          (p.location?.toLowerCase().includes(q) ?? false) ||
+          (p.linkedMaterialNames ?? []).some((m) => m.toLowerCase().includes(q)) ||
+          (p.materialUses ?? []).some((u) => u.toLowerCase().includes(q))
+        );
+      });
+    }
+
+    if (locationFilter) result = result.filter((p) => p.location === locationFilter);
+    if (materialTypeFilter) result = result.filter((p) => (p.materialTypes ?? []).includes(materialTypeFilter as MaterialType));
+    if (colorFilter) result = result.filter((p) => (p.colors ?? []).includes(colorFilter));
+
+    return result;
+  }, [projects, search, locationFilter, materialTypeFilter, colorFilter]);
+
+  const projectsForColor = useMemo(() => {
+    let result = projects;
+
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      result = result.filter((p) => {
+        return (
+          p.title.toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q) ||
+          (p.location?.toLowerCase().includes(q) ?? false) ||
+          (p.linkedMaterialNames ?? []).some((m) => m.toLowerCase().includes(q)) ||
+          (p.materialUses ?? []).some((u) => u.toLowerCase().includes(q))
+        );
+      });
+    }
+
+    if (locationFilter) result = result.filter((p) => p.location === locationFilter);
+    if (materialTypeFilter) result = result.filter((p) => (p.materialTypes ?? []).includes(materialTypeFilter as MaterialType));
+    if (materialUseFilter) result = result.filter((p) => (p.materialUses ?? []).includes(materialUseFilter));
+
+    return result;
+  }, [projects, search, locationFilter, materialTypeFilter, materialUseFilter]);
+
+  const materialUseCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const project of projectsForMaterialUse) {
+      for (const useCase of project.materialUses ?? []) {
+        counts.set(useCase, (counts.get(useCase) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [projectsForMaterialUse]);
+
+  const colorCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const project of projectsForColor) {
+      for (const color of project.colors ?? []) {
+        counts.set(color, (counts.get(color) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [projectsForColor]);
+
+  const materialUseOptions = useMemo<AnimatedSelectOption[]>(() => {
+    const values = Array.from(materialUseCounts.keys()).sort();
+    return [{ value: '', label: 'All' }, ...values.map((useCase) => ({ value: useCase, label: `${useCase} (${materialUseCounts.get(useCase) ?? 0})` }))];
+  }, [materialUseCounts]);
+
+  const colorOptions = useMemo<AnimatedSelectOption[]>(() => {
+    const values = Array.from(colorCounts.keys()).sort();
+    return [{ value: '', label: 'All' }, ...values.map((color) => ({ value: color, label: `${color} (${colorCounts.get(color) ?? 0})` }))];
+  }, [colorCounts]);
 
   const filtered = useMemo(() => {
     let result = projects;
@@ -194,6 +290,12 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
   }, [projects, search, locationFilter, materialTypeFilter, materialUseFilter, colorFilter, sort]);
 
   const hasActiveFilters = !!locationFilter || !!materialTypeFilter || !!materialUseFilter || !!colorFilter;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const paginatedProjects = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    const end = start + PAGE_SIZE;
+    return filtered.slice(start, end);
+  }, [filtered, currentPage]);
 
   const clearFilters = () => {
     setLocationFilter('');
@@ -202,33 +304,73 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
     setColorFilter('');
   };
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, locationFilter, materialTypeFilter, materialUseFilter, colorFilter, sort]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  useEffect(() => {
+    if (materialUseFilter && !materialUseCounts.has(materialUseFilter)) {
+      setMaterialUseFilter('');
+    }
+  }, [materialUseFilter, materialUseCounts]);
+
+  useEffect(() => {
+    if (colorFilter && !colorCounts.has(colorFilter)) {
+      setColorFilter('');
+    }
+  }, [colorFilter, colorCounts]);
+
   return (
     <div className='max-w-7xl mx-auto px-6 lg:px-8 py-10 sm:py-14'>
-      <div className='relative mb-5 sm:mb-6'>
-        <HiSearch size={16} className='absolute left-4 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none' />
-        <input
-          type='text'
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder='Search by project name, location, material, or use...'
-          className='w-full bg-surface border border-border text-foreground text-sm pl-10 pr-4 py-3 focus:outline-none focus:border-gold placeholder-foreground-muted/50 transition-colors'
-        />
-      </div>
+      <section className='relative overflow-hidden rounded-2xl border border-border mb-6 sm:mb-8'>
+        <div className='absolute inset-0 bg-[radial-gradient(circle_at_80%_10%,rgba(212,175,55,0.18),transparent_40%),radial-gradient(circle_at_15%_85%,rgba(255,255,255,0.08),transparent_35%)]' />
+        <div className='relative px-5 sm:px-6 lg:px-8 py-8 sm:py-10'>
+          <p className='text-[11px] font-semibold tracking-[0.24em] uppercase text-gold mb-3'>Our Work</p>
+          <h2 className='font-display text-3xl sm:text-4xl lg:text-5xl font-semibold leading-[0.98] text-foreground'>Client Projects</h2>
+          <p className='mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-foreground-muted'>
+            Explore completed installations by location, material, and application. Search projects and refine quickly.
+          </p>
 
-      <div className='grid grid-cols-1 min-[360px]:grid-cols-2 sm:flex items-stretch sm:items-center gap-2 mb-6'>
-        <button
-          onClick={() => setFiltersOpen((v) => !v)}
-          className='flex items-center justify-center sm:justify-start gap-2 px-4 py-2 border border-border hover:border-gold text-sm font-medium transition-colors'
-        >
-          <HiAdjustments size={16} />
-          Filters
-        </button>
-        <AnimatedSelect value={sort} onChange={(value) => setSort(value as Sort)} options={sortOptions} label='Sort projects' className='w-full min-[360px]:w-auto sm:min-w-44' />
-        {hasActiveFilters && (
-          <button onClick={clearFilters} className='text-xs text-foreground-muted hover:text-foreground underline sm:ml-1 min-[360px]:col-span-2 sm:col-auto text-center sm:text-left'>
-            Clear filters
+          <div className='relative mt-6'>
+            <HiSearch size={16} className='absolute left-4 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none' />
+            <input
+              type='text'
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder='Search by project name, location, material, or use...'
+              className='w-full rounded-2xl bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(246,242,234,0.88))] border border-border text-foreground text-sm pl-10 pr-11 py-3.5 focus:outline-none focus:border-gold placeholder-foreground-muted/55 transition-colors'
+            />
+            {searchInput && (
+              <button onClick={() => setSearchInput('')} className='absolute right-4 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground'>
+                <HiX size={14} />
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <div className='rounded-2xl border border-border bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(246,242,234,0.92))] p-3 sm:p-4 mb-6'>
+        <div className='grid grid-cols-1 min-[360px]:grid-cols-2 sm:flex items-stretch sm:items-center gap-2'>
+          <button
+            onClick={() => setFiltersOpen((v) => !v)}
+            className='rounded-xl flex items-center justify-center sm:justify-start gap-2 px-4 py-2.5 border border-border hover:border-gold text-sm font-medium transition-colors bg-white/80'
+          >
+            <HiAdjustments size={16} />
+            Filters
           </button>
-        )}
+          <AnimatedSelect value={sort} onChange={(value) => setSort(value as Sort)} options={sortOptions} label='Sort projects' className='w-full min-[360px]:w-auto sm:min-w-44' />
+          {hasActiveFilters && (
+            <button onClick={clearFilters} className='text-xs text-foreground-muted hover:text-foreground underline sm:ml-1 min-[360px]:col-span-2 sm:col-auto text-center sm:text-left'>
+              Clear filters
+            </button>
+          )}
+        </div>
       </div>
 
       <AnimatePresence initial={false}>
@@ -238,9 +380,9 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
             animate={{ opacity: 1, y: 0, height: 'auto' }}
             exit={{ opacity: 0, y: -8, height: 0 }}
             transition={{ duration: 0.24, ease: 'easeOut' }}
-            className='mb-8 overflow-hidden'
+            className='mb-8 overflow-visible'
           >
-            <div className='p-6 border border-border bg-surface grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
+            <div className='rounded-2xl p-6 border border-border bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(246,242,234,0.92))] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'>
               <FilterSelect label='Location' value={locationFilter} onChange={setLocationFilter} options={locationOptions} />
               <FilterSelect label='Material Type' value={materialTypeFilter} onChange={setMaterialTypeFilter} options={materialTypeOptions} />
               <FilterSelect label='Material Use' value={materialUseFilter} onChange={setMaterialUseFilter} options={materialUseOptions} />
@@ -257,7 +399,7 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
           initial='hidden'
           animate='visible'
         >
-          {filtered.map((project) => (
+          {paginatedProjects.map((project) => (
             <motion.article
               key={project.id}
               variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.35 } } }}
@@ -299,6 +441,61 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
         <div className='py-24 text-center border border-border'>
           <p className='font-display text-2xl font-semibold mb-2'>No projects found</p>
           <p className='text-foreground-muted text-sm'>Try adjusting your filters.</p>
+        </div>
+      )}
+
+      {filtered.length > PAGE_SIZE && (
+        <div className='mt-8 sm:mt-10 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 border-t border-border pt-5 sm:pt-6'>
+          <p className='text-xs text-foreground-muted'>
+            Page {currentPage} of {totalPages}
+          </p>
+
+          <div className='flex items-center gap-1.5 sm:gap-2 flex-wrap justify-center'>
+            <button
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+              className='px-3 py-2 text-sm border border-border rounded-md text-foreground-muted hover:text-foreground hover:border-gold disabled:opacity-40 disabled:cursor-not-allowed transition-colors'
+            >
+              Previous
+            </button>
+
+            <div className='flex items-center gap-1 flex-wrap justify-center'>
+              {Array.from({ length: totalPages }).map((_, i) => {
+                const page = i + 1;
+                const active = page === currentPage;
+                if (totalPages > 7 && page !== 1 && page !== totalPages && Math.abs(page - currentPage) > 1) {
+                  if (page === currentPage - 2 || page === currentPage + 2) {
+                    return (
+                      <span key={`ellipsis-${page}`} className='px-1 text-foreground-muted'>
+                        ...
+                      </span>
+                    );
+                  }
+                  return null;
+                }
+
+                return (
+                  <button
+                    key={page}
+                    onClick={() => setCurrentPage(page)}
+                    className={`min-w-8 h-8 sm:min-w-9 sm:h-9 px-2 text-xs sm:text-sm rounded-md border transition-colors ${
+                      active ? 'bg-gold text-white border-gold' : 'border-border text-foreground-muted hover:text-foreground hover:border-gold'
+                    }`}
+                  >
+                    {page}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+              className='px-3 py-2 text-sm border border-border rounded-md text-foreground-muted hover:text-foreground hover:border-gold disabled:opacity-40 disabled:cursor-not-allowed transition-colors'
+            >
+              Next
+            </button>
+          </div>
         </div>
       )}
     </div>

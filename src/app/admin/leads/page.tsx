@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { ColumnDef } from '@tanstack/react-table';
 import AdminShell from '@/components/admin/AdminShell';
 import { AdminDataTable } from '@/components/admin/AdminDataTable';
-import { getLeads, updateLead, deleteLead, getLeadConversionStats } from '@/lib/firestore';
+import { createLead, getLeads, updateLead, deleteLead, getLeadConversionStats } from '@/lib/firestore';
 import type { Lead, LeadStatus, LeadSource } from '@/types';
 import { HiPencil, HiTrash, HiPlus, HiX, HiChevronDown, HiEye } from 'react-icons/hi';
 import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
@@ -30,6 +30,10 @@ const SOURCE_LABELS: Record<LeadSource, string> = {
   whatsapp: 'WhatsApp',
   'website-interaction': 'Website Interaction',
 };
+
+function cleanLeadPayload(data: FormData): FormData {
+  return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) as FormData;
+}
 
 export default function AdminLeadsPage() {
   return (
@@ -69,25 +73,46 @@ function LeadsContent() {
     estimatedLifetimeValue: undefined,
   });
 
-  const [stats, setStats] = useState({
-    totalLeads: 0,
-    newLeads: 0,
-    quoted: 0,
-    won: 0,
-    conversionRate: 0,
-    leadsBySource: {} as Record<LeadSource, number>,
-  });
+  const [stats, setStats] = useState(
+    () =>
+      getCache<{
+        totalLeads: number;
+        newLeads: number;
+        quoted: number;
+        won: number;
+        conversionRate: number;
+        leadsBySource: Record<LeadSource, number>;
+      }>(CACHE_KEYS.LEADS_STATS) ?? {
+        totalLeads: 0,
+        newLeads: 0,
+        quoted: 0,
+        won: 0,
+        conversionRate: 0,
+        leadsBySource: {} as Record<LeadSource, number>,
+      },
+  );
 
   const loadLeads = async (force = false) => {
+    let usedCache = false;
     if (!force) {
-      const cached = getCache<Lead[]>(CACHE_KEYS.LEADS);
-      if (cached) {
-        setLeads(cached);
+      const cachedLeads = getCache<Lead[]>(CACHE_KEYS.LEADS);
+      const cachedStats = getCache<typeof stats>(CACHE_KEYS.LEADS_STATS);
+      if (cachedLeads) {
+        setLeads(cachedLeads);
+        usedCache = true;
+      }
+      if (cachedStats) {
+        setStats(cachedStats);
+      }
+      if (cachedLeads || cachedStats) {
         setLoading(false);
-        return;
       }
     }
-    setLoading(true);
+
+    if (!usedCache || force) {
+      setLoading(true);
+    }
+
     try {
       const data = await getLeads();
       const sorted = data.sort((a, b) => b.createdAt - a.createdAt);
@@ -280,16 +305,22 @@ function LeadsContent() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const payload = cleanLeadPayload(form);
+
       if (editingId) {
-        await updateLead(editingId, form);
+        await updateLead(editingId, payload);
         toast.success('Lead updated successfully');
+      } else {
+        const createdId = await createLead(payload);
+        toast.success(`Lead created successfully (${createdId.slice(0, 6)})`);
       }
       invalidateCache(CACHE_KEYS.LEADS, CACHE_KEYS.LEADS_STATS);
       setFormOpen(false);
       await loadLeads(true);
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to save lead');
+    } catch (err: unknown) {
+      console.error('Lead save failed:', err);
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      toast.error(`Failed to save lead: ${message}`);
     }
   };
 
@@ -462,6 +493,12 @@ function DetailModal({ lead, onClose, onStatusChange }: { lead: Lead; onClose: (
                 <p className='text-sm font-medium text-admin-text-primary mt-1'>{lead.clientCompany}</p>
               </div>
             )}
+            {lead.clientAddress && (
+              <div className='col-span-2'>
+                <p className='text-xs font-semibold text-admin-text-muted uppercase'>Address</p>
+                <p className='text-sm font-medium text-admin-text-primary mt-1'>{lead.clientAddress}</p>
+              </div>
+            )}
             <div>
               <p className='text-xs font-semibold text-admin-text-muted uppercase'>Source</p>
               <p className='text-sm font-medium text-admin-text-primary mt-1'>{SOURCE_LABELS[lead.source]}</p>
@@ -529,6 +566,10 @@ function EditModal({ lead, form, setForm, onSave, onClose }: { lead?: Lead | nul
             <div>
               <label className='admin-label'>Company</label>
               <input type='text' name='clientCompany' value={form.clientCompany} onChange={handleChange} className='admin-input' placeholder='ABC Corp' />
+            </div>
+            <div className='sm:col-span-2'>
+              <label className='admin-label'>Address</label>
+              <input type='text' name='clientAddress' value={form.clientAddress || ''} onChange={handleChange} className='admin-input' placeholder='Street, area, city' />
             </div>
           </div>
           <div>

@@ -1,23 +1,50 @@
-import { Document, Page, Text, View, StyleSheet, Font } from '@react-pdf/renderer';
+import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
 import type { Job, JobLineItem, JobStatus, ServiceType } from '@/types';
 import { getQuotePaymentTermLabel } from './quoteTerms';
 
-// Register fonts (using built-in Helvetica for reliability)
-// If you want custom fonts, add them here with Font.register()
-
-const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE) || 6.78;
 const COMPANY_NAME = process.env.NEXT_PUBLIC_COMPANY_NAME || 'World of Stone';
-const COMPANY_ADDRESS = process.env.NEXT_PUBLIC_COMPANY_ADDRESS || 'LP #17 Saddle Road, Maraval, Trinidad & Tobago';
+const COMPANY_ADDRESS = process.env.NEXT_PUBLIC_COMPANY_ADDRESS || '#106 Bejucal Road, Cunupia, Trinidad and Tobago';
 const COMPANY_PHONE = process.env.NEXT_PUBLIC_DIRECT_PHONE_NUMBER || process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '+1 (868) 000-0000';
 const COMPANY_EMAIL = process.env.NEXT_PUBLIC_COMPANY_EMAIL || 'info@worldofstone.tt';
 const COMPANY_WEBSITE = process.env.NEXT_PUBLIC_COMPANY_WEBSITE || 'worldofstone.tt';
+const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE || 6.78);
 
-function fmtTTD(n: number) {
-  return n.toLocaleString('en-TT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function fmtMoneyTTD(n: number) {
+  return `TTD $${n.toLocaleString('en-TT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function fmtUSD(n: number) {
-  return (n / TTD_USD).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function fmtMoneyUSD(n: number) {
+  return `USD $${(n / TTD_USD).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function formatPricingDetails(item: JobLineItem): string | null {
+  if (item.sqft) {
+    const rate = item.pricePerSqFt ?? (item.sqft > 0 ? item.lineTotal / item.sqft : undefined);
+    if (rate) {
+      return `${item.sqft} sq ft @ ${fmtMoneyTTD(rate)}/sq ft`;
+    }
+    return `${item.sqft} sq ft`;
+  }
+  if (item.sheets) {
+    const rate = item.pricePerSheet ?? (item.sheets > 0 ? item.lineTotal / item.sheets : undefined);
+    if (rate) {
+      return `${item.sheets} sheet(s) @ ${fmtMoneyTTD(rate)}/sheet`;
+    }
+    return `${item.sheets} sheet(s)`;
+  }
+  if (item.quantity) {
+    const rate = item.unitPrice ?? (item.quantity > 0 ? item.lineTotal / item.quantity : undefined);
+    if (rate) {
+      return `${item.quantity} x ${fmtMoneyTTD(rate)}/unit`;
+    }
+    return `${item.quantity}`;
+  }
+  return null;
+}
+
+function getServiceText(serviceType?: ServiceType): string {
+  if (!serviceType) return 'SERVICE';
+  return (SERVICE_LABELS[serviceType] ?? 'Service').toUpperCase();
 }
 
 const STATUS_LABELS: Record<JobStatus, string> = {
@@ -45,265 +72,246 @@ const SERVICE_LABELS: Record<ServiceType, string> = {
 
 const styles = StyleSheet.create({
   page: {
-    backgroundColor: '#0c0b09',
-    color: '#f0ede6',
+    backgroundColor: '#ffffff',
+    color: '#1f2937',
     fontFamily: 'Helvetica',
-    fontSize: 10,
-    padding: 48,
+    fontSize: 9,
+    padding: 34,
   },
-
-  // Header
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 32,
-    paddingBottom: 24,
+    marginBottom: 18,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#2a2824',
+    borderBottomColor: '#e5e7eb',
   },
-  brandName: {
+  brandTitle: {
     fontSize: 20,
     fontFamily: 'Helvetica-Bold',
-    color: '#f0ede6',
-    letterSpacing: 1,
+    color: '#0f172a',
   },
-  brandGold: {
-    fontSize: 20,
-    color: '#c9a84c',
-    fontFamily: 'Helvetica-Oblique',
-  },
-  brandSub: {
-    fontSize: 8,
-    color: '#9e9b8e',
-    marginTop: 4,
-    letterSpacing: 1.5,
+  brandAccent: {
+    color: '#b5892d',
   },
   companyMeta: {
-    fontSize: 8.5,
-    color: '#9e9b8e',
+    fontSize: 8,
+    color: '#4b5563',
     marginTop: 2,
     lineHeight: 1.4,
   },
-  quoteRef: {
-    textAlign: 'right',
+  referenceCard: {
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    borderRadius: 8,
+    padding: 8,
+    width: 200,
   },
-  quoteRefLabel: {
+  referenceLabel: {
     fontSize: 8,
-    color: '#9e9b8e',
-    letterSpacing: 1.5,
+    color: '#6b7280',
     textTransform: 'uppercase',
+    letterSpacing: 1.2,
   },
-  quoteRefNumber: {
-    fontSize: 16,
+  quoteNumber: {
+    fontSize: 12,
     fontFamily: 'Helvetica-Bold',
-    color: '#f0ede6',
+    color: '#111827',
     marginTop: 4,
   },
   quoteDate: {
-    fontSize: 8,
-    color: '#9e9b8e',
+    fontSize: 9,
+    color: '#4b5563',
     marginTop: 4,
   },
-  statusBadge: {
+  statusPill: {
     marginTop: 6,
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    backgroundColor: '#1a1812',
-    borderWidth: 1,
-    borderColor: '#c9a84c',
   },
   statusText: {
-    fontSize: 7,
-    color: '#c9a84c',
-    letterSpacing: 1.5,
+    fontSize: 8,
+    color: '#374151',
     textTransform: 'uppercase',
+    letterSpacing: 0.8,
     fontFamily: 'Helvetica-Bold',
   },
-
-  // Client / project block
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 32,
-    gap: 24,
+  section: {
+    marginBottom: 14,
   },
-  infoBlock: {
-    flex: 1,
-  },
-  infoLabel: {
-    fontSize: 7,
-    color: '#c9a84c',
-    letterSpacing: 2,
+  sectionLabel: {
+    fontSize: 8,
+    color: '#6b7280',
     textTransform: 'uppercase',
+    letterSpacing: 1.2,
+    marginBottom: 4,
     fontFamily: 'Helvetica-Bold',
-    marginBottom: 6,
   },
-  infoValue: {
+  sectionValue: {
     fontSize: 10,
-    color: '#f0ede6',
+    color: '#111827',
     fontFamily: 'Helvetica-Bold',
   },
-  infoSub: {
-    fontSize: 9,
-    color: '#9e9b8e',
+  sectionSub: {
+    fontSize: 8,
+    color: '#4b5563',
     marginTop: 2,
   },
-
-  // Line items table
   tableHeader: {
     flexDirection: 'row',
-    borderBottomWidth: 1,
-    borderBottomColor: '#2a2824',
-    paddingBottom: 6,
-    marginBottom: 4,
+    backgroundColor: '#f9fafb',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    paddingVertical: 6,
+    paddingHorizontal: 7,
+    marginBottom: 2,
   },
   tableHeaderText: {
-    fontSize: 7,
-    color: '#9e9b8e',
-    letterSpacing: 1.5,
+    fontSize: 8,
+    color: '#6b7280',
     textTransform: 'uppercase',
+    letterSpacing: 1,
     fontFamily: 'Helvetica-Bold',
   },
   tableRow: {
     flexDirection: 'row',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1e1c18',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    borderTopWidth: 0,
+    paddingVertical: 7,
+    paddingHorizontal: 7,
   },
-  colDesc: { flex: 3 },
-  colQty: { flex: 2, paddingHorizontal: 8 },
-  colAmount: { flex: 1.5, textAlign: 'right' },
+  colDesc: { flex: 3.1 },
+  colQtyRate: { flex: 1.6 },
+  colAmount: { flex: 1.2, textAlign: 'right' },
   descMain: {
-    fontSize: 10,
-    color: '#f0ede6',
+    fontSize: 9,
+    color: '#111827',
     fontFamily: 'Helvetica-Bold',
   },
   descSub: {
     fontSize: 8,
-    color: '#9e9b8e',
+    color: '#6b7280',
     marginTop: 2,
   },
-  descService: {
+  serviceTag: {
     fontSize: 7,
-    color: '#9e9b8e',
+    color: '#4b5563',
     marginTop: 3,
-    letterSpacing: 1,
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
+    fontFamily: 'Helvetica-Bold',
   },
-  qtyText: {
+  cellText: {
     fontSize: 9,
-    color: '#9e9b8e',
+    color: '#374151',
   },
-  amountTTD: {
-    fontSize: 10,
-    color: '#f0ede6',
+  cellSubAmount: {
+    fontSize: 8,
+    color: '#6b7280',
+    textAlign: 'right',
+    marginTop: 2,
+  },
+  cellAmount: {
+    fontSize: 9,
+    color: '#111827',
     fontFamily: 'Helvetica-Bold',
     textAlign: 'right',
   },
-  amountUSD: {
-    fontSize: 8,
-    color: '#9e9b8e',
-    textAlign: 'right',
-    marginTop: 2,
-  },
-
-  // Totals
-  totalsSection: {
-    marginTop: 20,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#c9a84c',
+  totalsBlock: {
+    marginTop: 10,
     alignItems: 'flex-end',
   },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    width: 220,
-    marginBottom: 4,
+    width: 210,
+    marginBottom: 3,
   },
   totalLabel: {
     fontSize: 9,
-    color: '#9e9b8e',
+    color: '#6b7280',
   },
-  totalValueTTD: {
-    fontSize: 18,
-    color: '#c9a84c',
+  totalValue: {
+    fontSize: 15,
+    color: '#b5892d',
     fontFamily: 'Helvetica-Bold',
   },
-  totalValueUSD: {
-    fontSize: 9,
-    color: '#9e9b8e',
-  },
-
-  // Notes
-  notesSection: {
-    marginTop: 28,
-    padding: 16,
+  termsCard: {
+    marginTop: 12,
     borderWidth: 1,
-    borderColor: '#2a2824',
+    borderColor: '#e5e7eb',
+    borderRadius: 8,
+    padding: 10,
   },
-  notesLabel: {
-    fontSize: 7,
-    color: '#c9a84c',
-    letterSpacing: 2,
-    textTransform: 'uppercase',
-    fontFamily: 'Helvetica-Bold',
-    marginBottom: 6,
-  },
-  termsSection: {
-    marginTop: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#2a2824',
-  },
-  notesText: {
+  termsText: {
     fontSize: 9,
-    color: '#9e9b8e',
-    lineHeight: 1.6,
+    color: '#374151',
+    lineHeight: 1.4,
   },
-
-  // Footer
+  disclaimer: {
+    marginTop: 10,
+    fontSize: 8,
+    color: '#6b7280',
+    lineHeight: 1.35,
+  },
   footer: {
-    marginTop: 40,
-    paddingTop: 16,
+    marginTop: 12,
+    paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#1e1c18',
+    borderTopColor: '#e5e7eb',
+  },
+  footerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    gap: 10,
+  },
+  footerLeft: {
+    flex: 1,
   },
   footerText: {
-    fontSize: 7.5,
-    color: '#9e9b8e',
-    lineHeight: 1.5,
+    fontSize: 8,
+    color: '#4b5563',
+    lineHeight: 1.35,
   },
-  footerBrand: {
-    fontSize: 7.5,
-    color: '#c9a84c',
-    textAlign: 'right',
+  qrBlock: {
+    alignItems: 'center',
+  },
+  qrImage: {
+    width: 54,
+    height: 54,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  qrCaption: {
+    marginTop: 4,
+    fontSize: 7,
+    color: '#6b7280',
   },
 });
 
-function LineItemRow({ item }: { item: JobLineItem }) {
-  let qtyDesc = '';
-  if (item.sqft && item.pricePerSqFt) qtyDesc = `${item.sqft} sq ft @ TTD ${fmtTTD(item.pricePerSqFt)}/sq ft`;
-  else if (item.sheets && item.pricePerSheet) qtyDesc = `${item.sheets} sheet${item.sheets > 1 ? 's' : ''} @ TTD ${fmtTTD(item.pricePerSheet)}/sheet`;
-  else if (item.quantity && item.unitPrice) qtyDesc = `${item.quantity} × TTD ${fmtTTD(item.unitPrice)}`;
-
+function QuoteLineItemRow({ item }: { item: JobLineItem }) {
+  const pricingDetail = formatPricingDetails(item);
   return (
     <View style={styles.tableRow}>
       <View style={styles.colDesc}>
         <Text style={styles.descMain}>{item.description}</Text>
         {item.materialName ? <Text style={styles.descSub}>{item.materialName}</Text> : null}
         {item.notes ? <Text style={styles.descSub}>{item.notes}</Text> : null}
-        <Text style={styles.descService}>{SERVICE_LABELS[item.serviceType]}</Text>
+        <Text style={styles.serviceTag}>{getServiceText(item.serviceType)}</Text>
       </View>
-      <View style={styles.colQty}>
-        <Text style={styles.qtyText}>{qtyDesc}</Text>
+      <View style={styles.colQtyRate}>
+        <Text style={styles.cellText}>{pricingDetail || '-'}</Text>
       </View>
       <View style={styles.colAmount}>
-        <Text style={styles.amountTTD}>TTD {fmtTTD(item.lineTotal)}</Text>
-        <Text style={styles.amountUSD}>≈ USD {fmtUSD(item.lineTotal)}</Text>
+        <Text style={styles.cellAmount}>{fmtMoneyTTD(item.lineTotal)}</Text>
+        <Text style={styles.cellSubAmount}>~ {fmtMoneyUSD(item.lineTotal)}</Text>
       </View>
     </View>
   );
@@ -311,9 +319,10 @@ function LineItemRow({ item }: { item: JobLineItem }) {
 
 interface QuotePDFProps {
   job: Job;
+  qrCodeDataUrl?: string | null;
 }
 
-export function QuotePDF({ job }: QuotePDFProps) {
+export function QuotePDF({ job, qrCodeDataUrl }: QuotePDFProps) {
   const dateStr = new Date(job.createdAt).toLocaleDateString('en-TT', {
     year: 'numeric',
     month: 'long',
@@ -321,89 +330,95 @@ export function QuotePDF({ job }: QuotePDFProps) {
   });
 
   const paymentTerms = getQuotePaymentTermLabel(job.paymentTerms);
+  const subtotalBeforeDiscount = typeof job.subtotalBeforeDiscountTTD === 'number' ? job.subtotalBeforeDiscountTTD : job.totalAmountTTD;
+  const discountAmount = typeof job.discountAmountTTD === 'number' ? job.discountAmountTTD : 0;
 
   return (
-    <Document title={`${job.jobNumber} — ${job.clientName}`} author='World of Stone'>
+    <Document title={`${job.jobNumber} — ${job.clientName}`} author={COMPANY_NAME}>
       <Page size='A4' style={styles.page}>
-        {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.brandName}>
-              World <Text style={styles.brandGold}>of Stone</Text>
+            <Text style={styles.brandTitle}>
+              World <Text style={styles.brandAccent}>of Stone</Text>
             </Text>
-            <Text style={styles.brandSub}>TRINIDAD & TOBAGO</Text>
             <Text style={styles.companyMeta}>{COMPANY_NAME}</Text>
             <Text style={styles.companyMeta}>{COMPANY_ADDRESS}</Text>
             <Text style={styles.companyMeta}>{COMPANY_PHONE}</Text>
             <Text style={styles.companyMeta}>{COMPANY_EMAIL}</Text>
           </View>
-          <View style={styles.quoteRef}>
-            <Text style={styles.quoteRefLabel}>Quote Reference</Text>
-            <Text style={styles.quoteRefNumber}>{job.jobNumber}</Text>
-            <Text style={styles.quoteDate}>{dateStr}</Text>
-            <View style={styles.statusBadge}>
+
+          <View style={styles.referenceCard}>
+            <Text style={styles.referenceLabel}>Quote Reference</Text>
+            <Text style={styles.quoteNumber}>Quote Number: {job.jobNumber}</Text>
+            <Text style={styles.quoteDate}>Created: {dateStr}</Text>
+            <View style={styles.statusPill}>
               <Text style={styles.statusText}>{STATUS_LABELS[job.status]}</Text>
             </View>
           </View>
         </View>
 
-        {/* Client + Project info */}
-        <View style={styles.infoRow}>
-          <View style={styles.infoBlock}>
-            <Text style={styles.infoLabel}>Prepared For</Text>
-            <Text style={styles.infoValue}>{job.clientName}</Text>
-            <Text style={styles.infoSub}>{job.clientPhone}</Text>
-            {job.clientEmail ? <Text style={styles.infoSub}>{job.clientEmail}</Text> : null}
-            {job.clientAddress ? <Text style={styles.infoSub}>{job.clientAddress}</Text> : null}
-          </View>
-          <View style={styles.infoBlock}>
-            <Text style={styles.infoLabel}>Project</Text>
-            <Text style={styles.infoValue}>{job.title}</Text>
-          </View>
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>Prepared For</Text>
+          <Text style={styles.sectionValue}>{job.clientName}</Text>
+          <Text style={styles.sectionSub}>{job.clientPhone}</Text>
+          {job.clientEmail ? <Text style={styles.sectionSub}>{job.clientEmail}</Text> : null}
+          {job.clientAddress ? <Text style={styles.sectionSub}>{job.clientAddress}</Text> : null}
         </View>
 
-        {/* Line items table */}
         <View style={styles.tableHeader}>
           <Text style={[styles.tableHeaderText, styles.colDesc]}>Description</Text>
-          <Text style={[styles.tableHeaderText, styles.colQty, { paddingHorizontal: 8 }]}>Qty / Rate</Text>
+          <Text style={[styles.tableHeaderText, styles.colQtyRate]}>Qty / Rate</Text>
           <Text style={[styles.tableHeaderText, styles.colAmount]}>Amount</Text>
         </View>
 
         {job.lineItems.map((item) => (
-          <LineItemRow key={item.id} item={item} />
+          <QuoteLineItemRow key={item.id} item={item} />
         ))}
 
-        {/* Totals */}
-        <View style={styles.totalsSection}>
+        <View style={styles.totalsBlock}>
+          {discountAmount > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Subtotal</Text>
+              <Text style={styles.cellText}>{fmtMoneyTTD(subtotalBeforeDiscount)}</Text>
+            </View>
+          )}
+          {discountAmount > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Promotion Discount</Text>
+              <Text style={styles.cellText}>- {fmtMoneyTTD(discountAmount)}</Text>
+            </View>
+          )}
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total (TTD)</Text>
-            <Text style={styles.totalValueTTD}>TTD {fmtTTD(job.totalAmountTTD)}</Text>
+            <Text style={styles.totalLabel}>Quote Total</Text>
+            <Text style={styles.totalValue}>{fmtMoneyTTD(job.totalAmountTTD)}</Text>
           </View>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>USD equivalent</Text>
-            <Text style={styles.totalValueUSD}>≈ USD {fmtUSD(job.totalAmountTTD)}</Text>
+            <Text style={styles.totalLabel}>USD Equivalent</Text>
+            <Text style={styles.cellText}>~ {fmtMoneyUSD(job.totalAmountTTD)}</Text>
           </View>
         </View>
 
-        {/* Notes */}
-        {job.notes ? (
-          <View style={styles.notesSection}>
-            <Text style={styles.notesLabel}>Notes</Text>
-            <Text style={styles.notesText}>{job.notes}</Text>
-          </View>
-        ) : null}
-
-        <View style={styles.termsSection}>
-          <Text style={styles.notesLabel}>Payment Terms</Text>
-          <Text style={styles.notesText}>{paymentTerms}</Text>
+        <View style={styles.termsCard}>
+          <Text style={styles.sectionLabel}>Payment Terms</Text>
+          <Text style={styles.termsText}>{paymentTerms}</Text>
         </View>
 
-        {/* Footer */}
+        <Text style={styles.disclaimer}>This quote is valid for 30 days from the date of issue and is subject to final site verification and measurements where applicable.</Text>
+
         <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            {'This quote is valid for 30 days from the date of issue.\nPrices are in Trinidad & Tobago Dollars (TTD).\nExchange rate used: 1 USD ≈ ' + TTD_USD + ' TTD.'}
-          </Text>
-          <Text style={styles.footerBrand}>{`${COMPANY_NAME}\n${COMPANY_WEBSITE}`}</Text>
+          <View style={styles.footerRow}>
+            <View style={styles.footerLeft}>
+              <Text style={styles.footerText}>{`${COMPANY_NAME} | ${COMPANY_WEBSITE}`}</Text>
+              <Text style={styles.footerText}>{`${COMPANY_ADDRESS}`}</Text>
+              <Text style={styles.footerText}>{`${COMPANY_PHONE} | ${COMPANY_EMAIL}`}</Text>
+            </View>
+            {qrCodeDataUrl ? (
+              <View style={styles.qrBlock}>
+                <Image src={qrCodeDataUrl} style={styles.qrImage} />
+                <Text style={styles.qrCaption}>Scan to view our PocketCard</Text>
+              </View>
+            ) : null}
+          </View>
         </View>
       </Page>
     </Document>

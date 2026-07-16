@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
 import { Inter, Cormorant_Garamond } from 'next/font/google';
 import './globals.css';
-import PromotionBanner from '@/components/PromotionBanner';
 import PromotionPopup from '@/components/PromotionPopup';
 import { ToastProvider } from '@/components/ToastProvider';
+import WebVitalsTracker from '@/components/WebVitalsTracker';
 import { getActivePromotions } from '@/lib/firestore';
 import { AuthProvider } from '@/lib/auth-context';
 import PublicMobileBottomNav from '@/components/PublicMobileBottomNav';
+import { absoluteUrl, getSiteUrl } from '@/lib/seo/config';
+import { buildLocalBusinessJsonLd, buildOrganizationJsonLd, buildWebsiteJsonLd } from '@/lib/seo/knowledgeGraph';
 import type { Promotion } from '@/types';
 
 const inter = Inter({
@@ -24,7 +26,10 @@ const cormorant = Cormorant_Garamond({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://worldofstone.co.za'),
+  metadataBase: new URL(getSiteUrl()),
+  alternates: {
+    canonical: getSiteUrl(),
+  },
   title: {
     default: 'World of Stone — Premium Stone Materials',
     template: '%s | World of Stone',
@@ -44,7 +49,7 @@ export const metadata: Metadata = {
     siteName: 'World of Stone',
     title: 'World of Stone — Premium Stone Materials',
     description: 'Premium granite, marble, and natural stone materials for construction, kitchens, interiors, and commercial projects.',
-    images: [{ url: '/android-chrome-512x512.png', width: 512, height: 512 }],
+    images: [{ url: absoluteUrl('/android-chrome-512x512.png'), width: 512, height: 512 }],
   },
   twitter: {
     card: 'summary_large_image',
@@ -67,43 +72,9 @@ export default async function RootLayout({
     // Firestore unavailable during build or before setup — degrade gracefully
   }
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://worldofstone.co.za';
-  const organizationJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'Organization',
-    '@id': `${siteUrl}#organization`,
-    name: 'World of Stone',
-    url: siteUrl,
-    logo: `${siteUrl}/android-chrome-512x512.png`,
-    sameAs: [process.env.NEXT_PUBLIC_INSTAGRAM_URL, process.env.NEXT_PUBLIC_TIKTOK_URL].filter(Boolean),
-  };
-
-  const localBusinessJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'LocalBusiness',
-    '@id': `${siteUrl}#local-business`,
-    name: 'World of Stone',
-    url: siteUrl,
-    image: `${siteUrl}/android-chrome-512x512.png`,
-    telephone: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || undefined,
-    address: {
-      '@type': 'PostalAddress',
-      streetAddress: '106 Bejucal Road',
-      addressLocality: 'Cunupia',
-      addressCountry: 'TT',
-    },
-    areaServed: 'Trinidad and Tobago',
-    openingHours: ['Mo-Fr 08:00-17:00', 'Sa 09:00-13:00'],
-  };
-
-  const websiteJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'WebSite',
-    '@id': `${siteUrl}#website`,
-    url: siteUrl,
-    name: 'World of Stone',
-    publisher: { '@id': `${siteUrl}#organization` },
-  };
+  const organizationJsonLd = buildOrganizationJsonLd();
+  const localBusinessJsonLd = buildLocalBusinessJsonLd();
+  const websiteJsonLd = buildWebsiteJsonLd();
 
   return (
     <html lang='en' className={`${inter.variable} ${cormorant.variable} h-full`}>
@@ -112,8 +83,8 @@ export default async function RootLayout({
         <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessJsonLd) }} />
         <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }} />
         <AuthProvider>
+          <WebVitalsTracker />
           <ToastProvider />
-          <PromotionBanner promotions={promotions} />
           {children}
           <PublicMobileBottomNav />
           <PromotionPopup promotions={promotions} />

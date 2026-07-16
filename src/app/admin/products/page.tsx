@@ -11,8 +11,9 @@ import { getAllProductsAdmin, updateProduct, deleteProduct, createProduct } from
 import { PRODUCT_CATEGORIES, PRODUCT_FINISHES } from '@/lib/productConstants';
 import type { Product, MaterialCharacteristics } from '@/types';
 import { HiPencil, HiTrash, HiPlus, HiX, HiPhotograph, HiStar, HiCheck } from 'react-icons/hi';
+import { HiLink, HiShare } from 'react-icons/hi';
 import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
-import { getCache, setCache, CACHE_KEYS } from '@/lib/adminCache';
+import { getCache, setCache, invalidateCache, CACHE_KEYS } from '@/lib/adminCache';
 import Image from 'next/image';
 import { getFirebaseAuthHeaders } from '@/lib/clientAuthHeaders';
 
@@ -134,11 +135,11 @@ function ImageManager({ images, onChange, maxImages = 3 }: ImageManagerProps) {
     <div className='space-y-3'>
       {/* Uploaded / staged images */}
       {images.length > 0 && (
-        <div className={`grid gap-3 ${images.length === 1 ? 'grid-cols-1 max-w-50' : 'grid-cols-3'}`}>
+        <div className={`grid gap-3 ${images.length === 1 ? 'grid-cols-1 max-w-full sm:max-w-50' : 'grid-cols-1 sm:grid-cols-3'}`}>
           {images.map((img, idx) => (
             <div
               key={img.url}
-              className={`relative group aspect-video rounded-xl overflow-hidden border-2 transition-all duration-200 ${
+              className={`relative group aspect-[4/3] sm:aspect-video rounded-xl overflow-hidden border-2 transition-all duration-200 ${
                 idx === 0 ? 'border-admin-accent-primary/60 ring-2 ring-admin-accent-primary/15' : 'border-admin-border-subtle hover:border-admin-border-subtle/60'
               }`}
             >
@@ -160,16 +161,16 @@ function ImageManager({ images, onChange, maxImages = 3 }: ImageManagerProps) {
               )}
 
               {/* Gradient scrim */}
-              <div className='absolute inset-0 bg-linear-to-t from-black/70 via-black/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none' />
+              <div className='absolute inset-0 bg-linear-to-t from-black/70 via-black/10 to-transparent opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200 pointer-events-none' />
 
               {/* Action bar */}
-              <div className='absolute bottom-0 inset-x-0 p-2 z-10 flex gap-1.5 translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-200'>
+              <div className='absolute bottom-0 inset-x-0 p-2 z-10 flex gap-1.5 translate-y-0 opacity-100 md:translate-y-1 md:opacity-0 md:group-hover:translate-y-0 md:group-hover:opacity-100 transition-all duration-200'>
                 {idx !== 0 && (
                   <button
                     type='button'
                     onClick={() => setMain(idx)}
                     title='Set as cover'
-                    className='flex-1 flex items-center justify-center gap-1 py-1.5 bg-admin-accent-primary hover:bg-admin-accent-primary-hover text-white text-[10px] font-bold uppercase tracking-wide rounded-lg transition-colors'
+                    className='flex-1 flex items-center justify-center gap-1 py-2 sm:py-1.5 min-h-9 sm:min-h-0 bg-admin-accent-primary hover:bg-admin-accent-primary-hover text-white text-xs sm:text-[10px] font-bold uppercase tracking-wide rounded-lg transition-colors'
                   >
                     <HiStar size={9} />
                     Cover
@@ -179,7 +180,7 @@ function ImageManager({ images, onChange, maxImages = 3 }: ImageManagerProps) {
                   type='button'
                   onClick={() => startReplace(idx)}
                   title='Replace image'
-                  className='flex items-center justify-center gap-1 px-2.5 py-1.5 bg-white/15 hover:bg-white/25 text-white text-[10px] font-semibold rounded-lg backdrop-blur-sm transition-colors'
+                  className='flex items-center justify-center gap-1 px-3 sm:px-2.5 py-2 sm:py-1.5 min-h-9 sm:min-h-0 bg-white/15 hover:bg-white/25 text-white text-xs sm:text-[10px] font-semibold rounded-lg backdrop-blur-sm transition-colors'
                 >
                   <HiPencil size={10} />
                   Change
@@ -188,7 +189,7 @@ function ImageManager({ images, onChange, maxImages = 3 }: ImageManagerProps) {
                   type='button'
                   onClick={() => remove(idx)}
                   title='Remove image'
-                  className='flex items-center justify-center p-1.5 bg-red-600/80 hover:bg-red-600 text-white rounded-lg transition-colors'
+                  className='flex items-center justify-center p-2 sm:p-1.5 min-h-9 min-w-9 sm:min-h-0 sm:min-w-0 bg-red-600/80 hover:bg-red-600 text-white rounded-lg transition-colors'
                 >
                   <HiX size={12} />
                 </button>
@@ -304,15 +305,20 @@ function ProductsContent() {
   const [deleting, setDeleting] = useState(false);
 
   const loadProducts = async (force = false) => {
+    let hadCache = false;
     if (!force) {
       const cached = getCache<Product[]>(CACHE_KEYS.PRODUCTS);
       if (cached) {
+        hadCache = true;
         setProducts(cached);
         setLoading(false);
-        return;
       }
     }
-    setLoading(true);
+
+    if (!hadCache || force) {
+      setLoading(true);
+    }
+
     try {
       const data = await getAllProductsAdmin();
       const sorted = data.sort((a, b) => b.createdAt - a.createdAt);
@@ -328,6 +334,59 @@ function ProductsContent() {
   useEffect(() => {
     loadProducts();
   }, []);
+
+  const getProductPublicLink = (product: Product) => {
+    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : 'https://worldofstone.co.za');
+    const pathPart = typeof product.slug === 'string' && product.slug.trim().length > 0 ? product.slug : product.id;
+    return `${baseUrl}/product/${pathPart}`;
+  };
+
+  const triggerContentRevalidation = async (payload: { entity: 'products'; productPath?: string }) => {
+    try {
+      const headers = await getFirebaseAuthHeaders();
+      await fetch('/api/admin/revalidate-content', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      // Revalidation is best-effort; admin save/delete should still complete.
+    }
+  };
+
+  const handleCopyProductLink = async (product: Product) => {
+    const link = getProductPublicLink(product);
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success('Product link copied');
+    } catch {
+      toast.error('Could not copy link. Please copy manually.');
+      window.prompt('Copy this product link:', link);
+    }
+  };
+
+  const handleShareProductLink = async (product: Product) => {
+    const link = getProductPublicLink(product);
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: product.name,
+          text: `Check out this World of Stone material: ${product.name}`,
+          url: link,
+        });
+        toast.success('Share sheet opened');
+        return;
+      } catch (error) {
+        // User cancelled share; do not trigger copy fallback.
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        toast.error('Could not open share sheet on this device.');
+        return;
+      }
+    }
+
+    toast.info('Sharing is not supported on this device/browser. Use the copy link button instead.');
+  };
 
   const columns = useMemo<ColumnDef<Product>[]>(
     () => [
@@ -429,6 +488,26 @@ function ProductsContent() {
               title='Edit product'
             >
               <HiPencil size={15} className='text-admin-text-muted hover:text-admin-accent-primary' />
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleCopyProductLink(row.original);
+              }}
+              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
+              title='Copy product link'
+            >
+              <HiLink size={15} className='text-admin-text-muted hover:text-admin-accent-primary' />
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleShareProductLink(row.original);
+              }}
+              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
+              title='Share product link'
+            >
+              <HiShare size={15} className='text-admin-text-muted hover:text-admin-accent-info' />
             </button>
             <button
               onClick={(e) => {
@@ -550,11 +629,16 @@ function ProductsContent() {
       if (editingId) {
         await updateProduct(editingId, data);
         toast.success('Product updated');
+        const existing = products.find((p) => p.id === editingId);
+        const productPath = `/product/${existing?.slug || editingId}`;
+        await triggerContentRevalidation({ entity: 'products', productPath });
       } else {
-        await createProduct(data);
+        const createdId = await createProduct(data);
         toast.success('Product created');
+        await triggerContentRevalidation({ entity: 'products', productPath: `/product/${createdId}` });
       }
 
+      invalidateCache(CACHE_KEYS.PRODUCTS);
       setFormOpen(false);
       await loadProducts(true);
     } catch (err) {
@@ -571,6 +655,8 @@ function ProductsContent() {
     try {
       await deleteProduct(deleteTarget);
       toast.success('Product deleted');
+      await triggerContentRevalidation({ entity: 'products' });
+      invalidateCache(CACHE_KEYS.PRODUCTS);
       await loadProducts(true);
     } catch (err) {
       console.error(err);
@@ -711,8 +797,8 @@ function ProductFormDialog({ open, onOpenChange, form, setForm, editingId, savin
                   name='description'
                   value={form.description}
                   onChange={handleChange}
-                  rows={3}
-                  className='admin-input resize-none'
+                  rows={5}
+                  className='admin-input resize-y min-h-[8.5rem] text-base md:text-sm leading-relaxed'
                   placeholder='Describe the appearance, texture, and ideal use cases…'
                 />
               </div>
@@ -857,16 +943,16 @@ function ProductFormDialog({ open, onOpenChange, form, setForm, editingId, savin
               </div>
               <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
                 <div>
-                  <label className='admin-label'>Sheet Length (mm)</label>
-                  <input type='number' name='sheetLength' value={form.sheetLength} onChange={handleChange} className='admin-input' step='1' placeholder='e.g., 3200' />
+                  <label className='admin-label'>Sheet Length (inches)</label>
+                  <input type='number' name='sheetLength' value={form.sheetLength} onChange={handleChange} className='admin-input' step='0.01' placeholder='e.g., 126' />
                 </div>
                 <div>
-                  <label className='admin-label'>Sheet Width (mm)</label>
-                  <input type='number' name='sheetWidth' value={form.sheetWidth} onChange={handleChange} className='admin-input' step='1' placeholder='e.g., 1600' />
+                  <label className='admin-label'>Sheet Width (inches)</label>
+                  <input type='number' name='sheetWidth' value={form.sheetWidth} onChange={handleChange} className='admin-input' step='0.01' placeholder='e.g., 63' />
                 </div>
                 <div>
-                  <label className='admin-label'>Sheet Thickness (mm)</label>
-                  <input type='number' name='sheetThickness' value={form.sheetThickness} onChange={handleChange} className='admin-input' step='1' placeholder='e.g., 20' />
+                  <label className='admin-label'>Sheet Thickness (inches)</label>
+                  <input type='number' name='sheetThickness' value={form.sheetThickness} onChange={handleChange} className='admin-input' step='0.01' placeholder='e.g., 0.79' />
                 </div>
               </div>
             </section>
@@ -955,8 +1041,8 @@ function ProductFormDialog({ open, onOpenChange, form, setForm, editingId, savin
                 name='maintenanceNotes'
                 value={form.maintenanceNotes}
                 onChange={handleChange}
-                rows={2}
-                className='admin-input resize-none'
+                rows={4}
+                className='admin-input resize-y min-h-[8rem] text-base md:text-sm leading-relaxed'
                 placeholder='e.g., "Requires sealing annually. Avoid acidic cleaners."'
               />
             </section>

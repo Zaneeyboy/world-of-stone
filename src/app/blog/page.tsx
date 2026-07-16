@@ -6,6 +6,7 @@ import PageWrapper from '@/components/PageWrapper';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import BlogListSection from '@/components/blog/BlogListSection';
 import { getBlogPosts } from '@/lib/firestore';
+import { absoluteUrl, getSiteUrl } from '@/lib/seo/config';
 import type { BlogPost } from '@/types';
 
 const SITE_URL = 'https://worldofstone.co.za';
@@ -73,7 +74,7 @@ function rankPosts(posts: BlogPost[], query: string): BlogPost[] {
 export async function generateMetadata({ searchParams }: BlogPageProps): Promise<Metadata> {
   const params = await searchParams;
   const queryText = (params.q ?? '').trim();
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+  const siteUrl = getSiteUrl();
   const ogImage = process.env.NEXT_PUBLIC_OG_IMAGE || `${siteUrl}/android-chrome-512x512.png`;
   const title = queryText ? `Search results for "${queryText}"` : 'Blog';
   const description = queryText ? `Search results in World of Stone Journal for ${queryText}.` : 'Professional stone insights, guides, and project intelligence from World of Stone.';
@@ -84,6 +85,9 @@ export async function generateMetadata({ searchParams }: BlogPageProps): Promise
     description,
     alternates: {
       canonical,
+      types: {
+        'application/rss+xml': absoluteUrl('/feed.xml'),
+      },
     },
     openGraph: {
       title: queryText ? `${title} | World of Stone` : 'Blog | World of Stone',
@@ -102,7 +106,7 @@ export async function generateMetadata({ searchParams }: BlogPageProps): Promise
 }
 
 export default async function BlogPage({ searchParams }: BlogPageProps) {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+  const siteUrl = getSiteUrl();
   const params = await searchParams;
   const queryText = (params.q ?? '').trim();
   const posts = await getBlogPosts('published', 24).catch(() => []);

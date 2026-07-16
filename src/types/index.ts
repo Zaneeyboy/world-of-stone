@@ -121,6 +121,10 @@ export interface Project {
   location?: string;
   linkedMaterialIds?: string[];
   linkedMaterialNames?: string[];
+  linkedJobIds?: string[];
+  linkedJobNumbers?: string[];
+  linkedJobStatuses?: string[];
+  linkedJobValueTTD?: number;
   materialTypes?: MaterialType[];
   materialUses?: string[];
   colors?: string[];
@@ -136,6 +140,12 @@ export interface Promotion {
   active: boolean;
   type: 'banner' | 'badge' | 'popup';
   productIds?: string[]; // affected products, empty = global
+  discountType?: 'percent' | 'fixed_ttd';
+  discountValue?: number;
+  targetPricingModes?: Array<'sqft' | 'sheet' | 'unit' | 'any'>;
+  targetMaterialTypes?: MaterialType[];
+  minLineAmountTTD?: number;
+  popupMessage?: string;
   createdAt: number;
   expiresAt?: number;
 }
@@ -214,6 +224,10 @@ export interface JobLineItem {
   quantity?: number;
   unitPrice?: number; // TTD flat unit
   lineTotal: number; // TTD
+  originalLineTotalTTD?: number;
+  discountAmountTTD?: number;
+  appliedPromotionId?: string;
+  appliedPromotionTitle?: string;
   notes?: string;
 }
 
@@ -245,6 +259,15 @@ export interface Job {
   acceptedAt?: number;
   completedAt?: number;
   paidAt?: number;
+  // Running financial rollups from linked invoices/payments
+  invoiceIds?: string[];
+  amountPaidTTD?: number;
+  balanceRemainingTTD?: number;
+  // Promotion snapshot captured at quote creation/update time
+  subtotalBeforeDiscountTTD?: number;
+  discountAmountTTD?: number;
+  appliedPromotionIds?: string[];
+  appliedPromotionSummary?: string[];
 }
 
 // ─── Clients ─────────────────────────────────────────────────────────────────
@@ -311,6 +334,14 @@ export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'overdue' | 'partial' 
 
 export type PaymentMethod = 'bank-transfer' | 'cash' | 'check' | 'card' | 'other';
 
+export interface InvoicePaymentRecord {
+  amountTTD: number;
+  paidAt: number;
+  paymentMethod: PaymentMethod;
+  paymentReference?: string;
+  notes?: string;
+}
+
 // ─── TESTIMONIALS ────────────────────────────────────────────────────────────
 
 export type TestimonialStatus = 'pending' | 'approved' | 'rejected';
@@ -343,7 +374,12 @@ export interface InvoiceLineItem {
   quantity: number;
   unitPrice: number; // TTD
   lineTotal: number; // quantity × unitPrice (TTD)
+  discountAmountTTD?: number;
   notes?: string;
+  sqft?: number;
+  pricePerSqFt?: number; // TTD
+  sheets?: number;
+  pricePerSheet?: number; // TTD
 }
 
 export interface Invoice {
@@ -385,6 +421,11 @@ export interface Invoice {
   paymentTerms?: string; // "Net 30", "Due on receipt", etc.
   notes?: string;
   internalNotes?: string; // Admin-only
+
+  // Installment tracking
+  amountPaidTTD?: number;
+  balanceRemainingTTD?: number;
+  paymentHistory?: InvoicePaymentRecord[];
 
   // METADATA
   createdAt: number;

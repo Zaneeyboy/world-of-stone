@@ -4,9 +4,12 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { HiArrowRight, HiPhone } from 'react-icons/hi';
+import { FaInstagram, FaWhatsapp } from 'react-icons/fa';
 
 const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '27000000000';
 const DIRECT_PHONE_NUMBER = process.env.NEXT_PUBLIC_DIRECT_PHONE_NUMBER ?? WHATSAPP_NUMBER;
+const INSTAGRAM_URL = process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? '#';
+const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
 
 export default function HeroSection() {
   return (
@@ -78,6 +81,41 @@ export default function HeroSection() {
               <HiPhone size={18} />
               Call Directly
             </Link>
+          </motion.div>
+
+          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.52 }} className='mt-4 flex flex-wrap items-center gap-2'>
+            <a
+              href={`https://wa.me/${WHATSAPP_NUMBER}`}
+              target='_blank'
+              rel='noopener noreferrer'
+              className='inline-flex items-center gap-2 rounded-full border border-foreground/20 bg-white/70 px-3 py-1.5 text-xs font-medium text-foreground hover:border-gold/55 hover:bg-white transition-colors'
+              aria-label='Chat on WhatsApp'
+            >
+              <FaWhatsapp size={14} color='#25D366' />
+              WhatsApp
+            </a>
+
+            <a
+              href={INSTAGRAM_URL}
+              target='_blank'
+              rel='noopener noreferrer'
+              className='inline-flex items-center gap-2 rounded-full border border-foreground/20 bg-white/70 px-3 py-1.5 text-xs font-medium text-foreground hover:border-gold/55 hover:bg-white transition-colors'
+              aria-label='Visit Instagram profile'
+            >
+              <FaInstagram size={14} />
+              Instagram
+            </a>
+
+            <a
+              href={POCKETCARD_URL}
+              target='_blank'
+              rel='noopener noreferrer'
+              className='inline-flex items-center gap-2 rounded-full border border-foreground/20 bg-white/70 px-3 py-1.5 text-xs font-medium text-foreground hover:border-gold/55 hover:bg-white transition-colors'
+              aria-label='Open PocketCard profile'
+            >
+              <span className='inline-flex h-4 w-4 items-center justify-center rounded bg-gold text-white text-[9px] font-bold'>PC</span>
+              PocketCard
+            </a>
           </motion.div>
         </div>
       </div>

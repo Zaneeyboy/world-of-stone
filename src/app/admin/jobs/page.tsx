@@ -3,14 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ColumnDef } from '@tanstack/react-table';
-import { pdf } from '@react-pdf/renderer';
 import AdminShell from '@/components/admin/AdminShell';
 import { AdminDataTable } from '@/components/admin/AdminDataTable';
-import { getJobs, createJob, updateJob, deleteJob, getNextJobNumber, getClients } from '@/lib/firestore';
-import { QuotePDF } from '@/lib/quotePdf';
+import { applyLineItemPromotions, createJob, deleteJob, getActivePromotions, getAllProductsAdmin, getClients, getJobs, getLeads, getNextJobNumber, updateJob } from '@/lib/firestore';
 import { DEFAULT_QUOTE_PAYMENT_TERM } from '@/lib/quoteTerms';
-import type { Job, JobStatus, JobLineItem, ServiceType, Client } from '@/types';
-import { HiPencil, HiTrash, HiPlus, HiX, HiDownload, HiChevronDown, HiSearch, HiChevronUp, HiLink, HiMail } from 'react-icons/hi';
+import type { Job, JobStatus, JobLineItem, ServiceType, Client, Lead, Product } from '@/types';
+import { HiPencil, HiTrash, HiPlus, HiX, HiDownload, HiChevronDown, HiSearch, HiChevronUp, HiLink, HiMail, HiDotsVertical } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
 import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
 import { getCache, setCache, CACHE_KEYS } from '@/lib/adminCache';
@@ -44,6 +42,7 @@ type PricingMode = 'sqft' | 'sheet' | 'unit' | 'none';
 
 interface LineItemForm {
   _key: string;
+  materialId: string;
   description: string;
   serviceType: ServiceType;
   materialName: string;
@@ -78,6 +77,7 @@ interface JobForm {
 function newLineItem(): LineItemForm {
   return {
     _key: `${Date.now()}-${Math.random()}`,
+    materialId: '',
     description: '',
     serviceType: 'other',
     materialName: '',
@@ -107,6 +107,20 @@ function calcLineTotal(item: LineItemForm): number {
 
 function fmtTTD(n: number) {
   return 'TTD ' + n.toLocaleString('en-TT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function sanitizeFilenamePart(value: string) {
+  return value
+    .replace(/[\\/:*?"<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildQuotePdfFilename(job: Job) {
+  const client = sanitizeFilenamePart(job.clientName || 'Client');
+  const number = sanitizeFilenamePart(job.jobNumber || 'Quote');
+  const created = new Date(job.createdAt || Date.now()).toISOString().slice(0, 10);
+  return `${client} - ${number} - ${created}.pdf`;
 }
 
 const EMPTY_FORM: JobForm = {
@@ -142,31 +156,63 @@ export default function AdminJobsPage() {
 function JobsContent() {
   const [jobs, setJobs] = useState<Job[]>(() => getCache<Job[]>(CACHE_KEYS.JOBS) ?? []);
   const [clients, setClients] = useState<Client[]>(() => getCache<Client[]>(CACHE_KEYS.CLIENTS) ?? []);
+  const [leads, setLeads] = useState<Lead[]>(() => getCache<Lead[]>(CACHE_KEYS.LEADS) ?? []);
+  const [products, setProducts] = useState<Product[]>(() => getCache<Product[]>(CACHE_KEYS.PRODUCTS) ?? []);
   const [loading, setLoading] = useState(() => !getCache(CACHE_KEYS.JOBS));
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<JobStatus | ''>('');
   const [form, setForm] = useState<JobForm>({ ...EMPTY_FORM, lineItems: [newLineItem()] });
+  const [activeActionsMenuId, setActiveActionsMenuId] = useState<string | null>(null);
+  const [activeActionsMenuPos, setActiveActionsMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const [downloadingJobId, setDownloadingJobId] = useState<string | null>(null);
+  const actionsMenuRef = useRef<HTMLDivElement>(null);
+  const tableAreaRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
+        setActiveActionsMenuId(null);
+        setActiveActionsMenuPos(null);
+      }
+    };
+
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
 
   const loadData = async (force = false) => {
+    let usedCache = false;
     if (!force) {
       const cachedJobs = getCache<Job[]>(CACHE_KEYS.JOBS);
       const cachedClients = getCache<Client[]>(CACHE_KEYS.CLIENTS);
+      const cachedLeads = getCache<Lead[]>(CACHE_KEYS.LEADS);
+      const cachedProducts = getCache<Product[]>(CACHE_KEYS.PRODUCTS);
       if (cachedJobs && cachedClients) {
         setJobs(cachedJobs);
         setClients(cachedClients);
+        if (cachedLeads) setLeads(cachedLeads);
+        if (cachedProducts) setProducts(cachedProducts);
+        usedCache = true;
         setLoading(false);
-        return;
       }
     }
-    setLoading(true);
+
+    if (!usedCache || force) {
+      setLoading(true);
+    }
+
     try {
-      const [jobsData, clientsData] = await Promise.all([getJobs(), getClients()]);
+      const [jobsData, clientsData, leadsData, productsData] = await Promise.all([getJobs(), getClients(), getLeads(), getAllProductsAdmin()]);
       const sorted = jobsData.sort((a, b) => b.createdAt - a.createdAt);
       setJobs(sorted);
       setClients(clientsData);
+      setLeads(leadsData);
+      setProducts(productsData);
       setCache(CACHE_KEYS.JOBS, sorted);
       setCache(CACHE_KEYS.CLIENTS, clientsData);
+      setCache(CACHE_KEYS.LEADS, leadsData);
+      setCache(CACHE_KEYS.PRODUCTS, productsData);
     } catch (err) {
       console.error(err);
     } finally {
@@ -185,9 +231,9 @@ function JobsContent() {
 
   const stats = useMemo(
     () => ({
-      total: jobs.length,
+      total: jobs.filter((j) => ['accepted', 'in_progress', 'completed', 'invoiced', 'paid'].includes(j.status)).length,
       quotes: jobs.filter((j) => j.status === 'quote').length,
-      pipelineTTD: jobs.filter((j) => ['quote', 'accepted', 'in_progress'].includes(j.status)).reduce((s, j) => s + j.totalAmountTTD, 0),
+      pipelineTTD: jobs.filter((j) => ['accepted', 'in_progress', 'completed', 'invoiced'].includes(j.status)).reduce((s, j) => s + j.totalAmountTTD, 0),
       revenueTTD: jobs.filter((j) => ['completed', 'invoiced', 'paid'].includes(j.status)).reduce((s, j) => s + j.totalAmountTTD, 0),
     }),
     [jobs],
@@ -212,12 +258,6 @@ function JobsContent() {
             {row.original.clientEmail && <p className='text-xs text-admin-text-muted'>{row.original.clientEmail}</p>}
           </div>
         ),
-      },
-      {
-        id: 'title',
-        accessorKey: 'title',
-        header: 'Title',
-        cell: ({ row }) => <span className='text-sm text-admin-text-secondary line-clamp-1 max-w-45'>{row.original.title}</span>,
       },
       {
         id: 'status',
@@ -269,91 +309,42 @@ function JobsContent() {
         header: 'Actions',
         enableSorting: false,
         cell: ({ row }) => (
-          <div className='flex items-center gap-1.5'>
+          <div className='relative flex justify-end'>
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                openEdit(row.original);
+                if (activeActionsMenuId === row.original.id) {
+                  setActiveActionsMenuId(null);
+                  setActiveActionsMenuPos(null);
+                  return;
+                }
+
+                const buttonRect = e.currentTarget.getBoundingClientRect();
+                const tableRect = tableAreaRef.current?.getBoundingClientRect();
+                if (tableRect) {
+                  const width = 192;
+                  const left = Math.min(Math.max(8, buttonRect.right - tableRect.left - width), Math.max(8, tableRect.width - width - 8));
+                  setActiveActionsMenuPos({
+                    top: buttonRect.bottom - tableRect.top + 8,
+                    left,
+                  });
+                }
+                setActiveActionsMenuId(row.original.id);
               }}
               className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
-              title='Edit'
+              title='Open actions menu'
             >
-              <HiPencil size={15} className='text-admin-text-muted hover:text-admin-accent-primary' />
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleDownloadPDF(row.original);
-              }}
-              className='inline-flex items-center gap-1.5 px-2 py-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors text-xs text-admin-text-secondary hover:text-admin-accent-primary'
-              title='Download PDF'
-            >
-              <HiDownload size={15} className='text-admin-text-muted hover:text-admin-accent-primary' />
-              Quote PDF
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleCopyTestimonialLink(row.original);
-              }}
-              className='inline-flex items-center gap-1.5 px-2 py-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors text-xs text-admin-text-secondary hover:text-admin-accent-primary'
-              title='Copy testimonial request link'
-            >
-              <HiLink size={15} className='text-admin-text-muted hover:text-admin-accent-primary' />
-              Testimonial Link
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleOpenWhatsappFollowUp(row.original);
-              }}
-              className='inline-flex items-center gap-1.5 px-2 py-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors text-xs text-admin-text-secondary hover:text-admin-accent-primary'
-              title='Open WhatsApp follow-up message'
-            >
-              <FaWhatsapp size={14} className='text-admin-text-muted hover:text-admin-accent-primary' />
-              WhatsApp
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleOpenEmailFollowUp(row.original);
-              }}
-              className='inline-flex items-center gap-1.5 px-2 py-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors text-xs text-admin-text-secondary hover:text-admin-accent-primary'
-              title='Open email follow-up draft'
-            >
-              <HiMail size={15} className='text-admin-text-muted hover:text-admin-accent-primary' />
-              Email
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleDeleteJob(row.original.id);
-              }}
-              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
-              title='Delete'
-            >
-              <HiTrash size={15} className='text-admin-text-muted hover:text-admin-accent-danger' />
+              <HiDotsVertical size={16} className='text-admin-text-muted hover:text-admin-accent-primary' />
             </button>
           </div>
         ),
       },
     ],
-    [],
+    [activeActionsMenuId],
   ); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openNew = () => {
     setForm({ ...EMPTY_FORM, lineItems: [newLineItem()] });
-    setEditingId(null);
-    setFormOpen(true);
-  };
-
-  const openNewQuote = () => {
-    setForm({
-      ...EMPTY_FORM,
-      status: 'quote',
-      title: 'New Quote',
-      lineItems: [newLineItem()],
-    });
     setEditingId(null);
     setFormOpen(true);
   };
@@ -366,6 +357,7 @@ function JobsContent() {
       else if (li.quantity !== undefined) pricingMode = 'unit';
       return {
         _key: li.id,
+        materialId: li.materialId || '',
         description: li.description,
         serviceType: li.serviceType,
         materialName: li.materialName || '',
@@ -423,18 +415,21 @@ function JobsContent() {
   };
 
   const handleDownloadPDF = async (job: Job) => {
+    if (downloadingJobId === job.id) return;
+
+    setDownloadingJobId(job.id);
     try {
-      const blob = await pdf(<QuotePDF job={job} />).toBlob();
-      const url = URL.createObjectURL(blob);
+      const url = `/api/quote/${job.id}/pdf?token=${encodeURIComponent(job.accessToken)}`;
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${job.jobNumber}.pdf`;
+      a.download = buildQuotePdfFilename(job);
       a.click();
-      URL.revokeObjectURL(url);
       toast.success('Quote PDF downloaded');
     } catch (err) {
       console.error(err);
-      toast.error('Failed to generate PDF');
+      toast.error('Failed to download PDF');
+    } finally {
+      setDownloadingJobId(null);
     }
   };
 
@@ -517,6 +512,7 @@ function JobsContent() {
         serviceType: li.serviceType,
         lineTotal,
       };
+      if (li.materialId) item.materialId = li.materialId;
       if (li.materialName) item.materialName = li.materialName;
       if (li.notes) item.notes = li.notes;
       if (li.pricingMode === 'sqft') {
@@ -534,17 +530,27 @@ function JobsContent() {
 
     const subtotal = jobForm.useManualTotal ? parseFloat(jobForm.manualTotal) || 0 : lineItems.reduce((s, li) => s + li.lineTotal, 0);
     const vat = parseFloat(jobForm.vatPercent) || 0;
-    const total = subtotal + (subtotal * vat) / 100;
+    const activePromotions = await getActivePromotions();
+    const promotionResult = applyLineItemPromotions(lineItems, activePromotions);
+    const discountedSubtotal = promotionResult.totalAfterDiscountTTD;
+    const vatBase = jobForm.useManualTotal ? subtotal : discountedSubtotal;
+    const total = vatBase + (vatBase * vat) / 100;
+
+    const finalizedLineItems = jobForm.useManualTotal ? lineItems : promotionResult.adjustedLineItems;
 
     const jobData: Record<string, unknown> = {
       clientName: jobForm.clientName,
       clientPhone: jobForm.clientPhone,
       title: jobForm.title,
       status: jobForm.status,
-      lineItems,
+      lineItems: finalizedLineItems,
       totalAmountTTD: total,
       vatPercent: vat,
       paymentTerms: jobForm.paymentTerms,
+      subtotalBeforeDiscountTTD: jobForm.useManualTotal ? subtotal : promotionResult.subtotalBeforeDiscountTTD,
+      discountAmountTTD: jobForm.useManualTotal ? 0 : promotionResult.discountAmountTTD,
+      appliedPromotionIds: jobForm.useManualTotal ? [] : promotionResult.appliedPromotionIds,
+      appliedPromotionSummary: jobForm.useManualTotal ? [] : promotionResult.appliedPromotionSummary,
     };
     if (jobForm.clientEmail) jobData.clientEmail = jobForm.clientEmail;
     if (jobForm.clientAddress) jobData.clientAddress = jobForm.clientAddress;
@@ -580,22 +586,13 @@ function JobsContent() {
           <h1 className='text-2xl font-bold text-admin-text-primary'>Jobs & Quotes</h1>
           <p className='text-admin-text-secondary text-sm'>Create, manage and track all customer quotes and jobs.</p>
         </div>
-        <div className='flex items-center gap-2'>
-          <button
-            onClick={openNewQuote}
-            className='flex items-center gap-2 px-4 py-2 border border-admin-border-subtle bg-admin-surface text-admin-text-primary text-xs font-semibold uppercase tracking-wider hover:border-admin-accent-primary transition-colors rounded-lg'
-          >
-            <HiPlus size={14} />
-            Create Quote
-          </button>
-          <button
-            onClick={openNew}
-            className='flex items-center gap-2 px-4 py-2 bg-admin-accent-primary text-white text-xs font-semibold uppercase tracking-wider hover:bg-admin-accent-primary-hover transition-colors rounded-lg'
-          >
-            <HiPlus size={14} />
-            New Job
-          </button>
-        </div>
+        <button
+          onClick={openNew}
+          className='flex items-center gap-2 px-4 py-2 bg-admin-accent-primary text-white text-xs font-semibold uppercase tracking-wider hover:bg-admin-accent-primary-hover transition-colors rounded-lg'
+        >
+          <HiPlus size={14} />
+          New Job / Quote
+        </button>
       </div>
 
       {/* KPI stats */}
@@ -636,24 +633,113 @@ function JobsContent() {
       {loading ? (
         <AdminTableSkeleton columns={8} />
       ) : (
-        <AdminDataTable
-          columns={columns}
-          data={filteredJobs}
-          searchColumn='clientName'
-          searchPlaceholder='Search by client name, phone, job # or title…'
-          pageSize={15}
-          emptyState={
-            <div className='flex flex-col items-center gap-3'>
-              <p className='text-admin-text-muted text-sm'>No jobs found{filterStatus ? ` with status "${filterStatus}"` : ''}.</p>
-              <button onClick={openNew} className='text-sm font-medium text-admin-accent-primary hover:text-admin-accent-primary-hover transition-colors'>
-                Create your first job / quote →
-              </button>
-            </div>
-          }
-        />
+        <div ref={tableAreaRef} className='relative'>
+          <AdminDataTable
+            columns={columns}
+            data={filteredJobs}
+            searchColumn='clientName'
+            searchPlaceholder='Search by client name, phone, job # or title…'
+            pageSize={15}
+            emptyState={
+              <div className='flex flex-col items-center gap-3'>
+                <p className='text-admin-text-muted text-sm'>No jobs found{filterStatus ? ` with status "${filterStatus}"` : ''}.</p>
+                <button onClick={openNew} className='text-sm font-medium text-admin-accent-primary hover:text-admin-accent-primary-hover transition-colors'>
+                  Create your first job / quote →
+                </button>
+              </div>
+            }
+          />
+
+          {activeActionsMenuId &&
+            activeActionsMenuPos &&
+            (() => {
+              const activeJob = jobs.find((job) => job.id === activeActionsMenuId);
+              if (!activeJob) return null;
+
+              return (
+                <div
+                  ref={actionsMenuRef}
+                  style={{ top: activeActionsMenuPos.top, left: activeActionsMenuPos.left }}
+                  className='absolute w-48 origin-top-right rounded-xl border border-admin-border-subtle bg-admin-surface shadow-xl z-[120] transition-all duration-180 opacity-100 translate-y-0 scale-100'
+                >
+                  <button
+                    onClick={() => {
+                      setActiveActionsMenuId(null);
+                      setActiveActionsMenuPos(null);
+                      openEdit(activeJob);
+                    }}
+                    className='w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-admin-text-secondary hover:text-admin-text-primary hover:bg-admin-surface-2 transition-colors text-left rounded-t-xl'
+                  >
+                    <HiPencil size={15} />
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveActionsMenuId(null);
+                      setActiveActionsMenuPos(null);
+                      handleDownloadPDF(activeJob);
+                    }}
+                    disabled={downloadingJobId === activeJob.id}
+                    className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm transition-colors text-left ${
+                      downloadingJobId === activeJob.id
+                        ? 'text-admin-text-muted cursor-not-allowed bg-admin-surface-2'
+                        : 'text-admin-text-secondary hover:text-admin-text-primary hover:bg-admin-surface-2'
+                    }`}
+                  >
+                    <HiDownload size={15} />
+                    {downloadingJobId === activeJob.id ? 'Generating PDF...' : 'Download PDF'}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveActionsMenuId(null);
+                      setActiveActionsMenuPos(null);
+                      void handleCopyTestimonialLink(activeJob);
+                    }}
+                    className='w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-admin-text-secondary hover:text-admin-text-primary hover:bg-admin-surface-2 transition-colors text-left'
+                  >
+                    <HiLink size={15} />
+                    Copy Testimonial Link
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveActionsMenuId(null);
+                      setActiveActionsMenuPos(null);
+                      handleOpenWhatsappFollowUp(activeJob);
+                    }}
+                    className='w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-admin-text-secondary hover:text-admin-text-primary hover:bg-admin-surface-2 transition-colors text-left'
+                  >
+                    <FaWhatsapp size={14} />
+                    WhatsApp Follow-up
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveActionsMenuId(null);
+                      setActiveActionsMenuPos(null);
+                      handleOpenEmailFollowUp(activeJob);
+                    }}
+                    className='w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-admin-text-secondary hover:text-admin-text-primary hover:bg-admin-surface-2 transition-colors text-left'
+                  >
+                    <HiMail size={15} />
+                    Email Follow-up
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveActionsMenuId(null);
+                      setActiveActionsMenuPos(null);
+                      handleDeleteJob(activeJob.id);
+                    }}
+                    className='w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-admin-accent-danger hover:bg-admin-accent-danger-light transition-colors text-left rounded-b-xl'
+                  >
+                    <HiTrash size={15} />
+                    Delete
+                  </button>
+                </div>
+              );
+            })()}
+        </div>
       )}
 
-      {formOpen && <JobFormModal form={form} setForm={setForm} clients={clients} editingId={editingId} onSave={handleSave} onClose={() => setFormOpen(false)} />}
+      {formOpen && <JobFormModal form={form} setForm={setForm} clients={clients} leads={leads} products={products} editingId={editingId} onSave={handleSave} onClose={() => setFormOpen(false)} />}
     </div>
   );
 }
@@ -664,15 +750,36 @@ interface JobFormModalProps {
   form: JobForm;
   setForm: React.Dispatch<React.SetStateAction<JobForm>>;
   clients: Client[];
+  leads: Lead[];
+  products: Product[];
   editingId: string | null;
   onSave: (form: JobForm) => Promise<void>;
   onClose: () => void;
 }
 
-function JobFormModal({ form, setForm, clients, editingId, onSave, onClose }: JobFormModalProps) {
+type ExistingContactOption = {
+  id: string;
+  source: 'client' | 'lead';
+  name: string;
+  phone: string;
+  email?: string;
+  address?: string;
+  notes?: string;
+};
+
+function JobFormModal({ form, setForm, clients, leads, products, editingId, onSave, onClose }: JobFormModalProps) {
   const [saving, setSaving] = useState(false);
   const [clientDropOpen, setClientDropOpen] = useState(false);
+  const [debouncedClientQuery, setDebouncedClientQuery] = useState(form.clientSearchQuery);
   const clientSearchRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedClientQuery(form.clientSearchQuery);
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [form.clientSearchQuery]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -684,19 +791,50 @@ function JobFormModal({ form, setForm, clients, editingId, onSave, onClose }: Jo
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  const filteredClients = useMemo(() => {
-    const q = form.clientSearchQuery.toLowerCase();
-    if (!q) return clients.slice(0, 8);
-    return clients.filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q) || (c.email || '').toLowerCase().includes(q)).slice(0, 8);
-  }, [clients, form.clientSearchQuery]);
+  useEffect(() => {
+    const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && isDesktop()) {
+        onClose();
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const filteredContacts = useMemo<ExistingContactOption[]>(() => {
+    const q = debouncedClientQuery.trim().toLowerCase();
+
+    const options: ExistingContactOption[] = [
+      ...clients.map((c) => ({ id: c.id, source: 'client' as const, name: c.name, phone: c.phone, email: c.email, address: c.address, notes: c.notes })),
+      ...leads
+        .filter((l) => (!l.clientName?.trim() && !l.clientPhone?.trim() ? false : true))
+        .map((l) => ({ id: l.id, source: 'lead' as const, name: l.clientName, phone: l.clientPhone, email: l.clientEmail, address: l.clientAddress, notes: l.notes })),
+    ];
+
+    const deduped = new Map<string, ExistingContactOption>();
+    for (const option of options) {
+      const key = `${option.name.toLowerCase()}|${option.phone}|${(option.email || '').toLowerCase()}`;
+      if (!deduped.has(key) || option.source === 'client') {
+        deduped.set(key, option);
+      }
+    }
+
+    const list = Array.from(deduped.values());
+    if (!q) return list.slice(0, 8);
+
+    return list.filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q) || (c.email || '').toLowerCase().includes(q) || (c.address || '').toLowerCase().includes(q)).slice(0, 8);
+  }, [clients, leads, debouncedClientQuery]);
 
   const set = (key: keyof JobForm, val: unknown) => setForm((p) => ({ ...p, [key]: val }));
 
-  const selectClient = (c: Client) => {
+  const selectContact = (c: ExistingContactOption) => {
     setForm((p) => ({
       ...p,
       clientSearchQuery: c.name,
-      clientId: c.id,
+      clientId: c.source === 'client' ? c.id : '',
       clientName: c.name,
       clientPhone: c.phone,
       clientEmail: c.email || '',
@@ -712,6 +850,30 @@ function JobFormModal({ form, setForm, clients, editingId, onSave, onClose }: Jo
 
   const updateLineItem = (key: string, field: keyof LineItemForm, val: string) => {
     setForm((p) => ({ ...p, lineItems: p.lineItems.map((li) => (li._key === key ? { ...li, [field]: val } : li)) }));
+  };
+
+  const handleSelectMaterial = (key: string, product: Product) => {
+    setForm((p) => ({
+      ...p,
+      lineItems: p.lineItems.map((li) => {
+        if (li._key !== key) return li;
+
+        const next: LineItemForm = {
+          ...li,
+          materialId: product.id,
+          materialName: product.name,
+        };
+
+        if (li.pricingMode === 'sqft' && typeof product.pricePerSqFt === 'number') {
+          next.pricePerSqFt = product.pricePerSqFt.toString();
+        }
+        if (li.pricingMode === 'sheet' && typeof product.pricePerSheet === 'number') {
+          next.pricePerSheet = product.pricePerSheet.toString();
+        }
+
+        return next;
+      }),
+    }));
   };
 
   const removeLineItem = (key: string) => {
@@ -744,7 +906,16 @@ function JobFormModal({ form, setForm, clients, editingId, onSave, onClose }: Jo
   };
 
   return (
-    <div className='fixed inset-0 z-50 flex items-start justify-end bg-admin-overlay-bg backdrop-blur-sm'>
+    <div
+      className='fixed inset-0 z-50 flex items-start justify-end bg-admin-overlay-bg backdrop-blur-sm'
+      onMouseDown={(event) => {
+        const isDesktop = window.matchMedia('(min-width: 1024px)').matches;
+        if (!isDesktop) return;
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div className='h-full w-full max-w-3xl bg-admin-surface shadow-2xl flex flex-col overflow-hidden'>
         {/* Header */}
         <div className='flex items-center justify-between gap-3 px-6 py-4 border-b border-admin-border-subtle bg-admin-surface-2 shrink-0'>
@@ -752,12 +923,22 @@ function JobFormModal({ form, setForm, clients, editingId, onSave, onClose }: Jo
             <h2 className='font-semibold text-admin-text-primary text-lg'>{editingId ? 'Edit Job / Quote' : 'New Job / Quote'}</h2>
             <p className='text-xs text-admin-text-muted mt-0.5'>All amounts in TTD</p>
           </div>
-          <button onClick={onClose} className='p-2 hover:bg-admin-surface rounded-lg transition-colors'>
-            <HiX size={18} className='text-admin-text-primary' />
-          </button>
+          <div className='flex items-center gap-2'>
+            <button
+              type='submit'
+              form='job-quote-form'
+              disabled={saving}
+              className='px-4 py-2 text-xs sm:text-sm font-semibold bg-admin-accent-primary text-white rounded-lg hover:bg-admin-accent-primary-hover transition-colors disabled:opacity-60 disabled:cursor-not-allowed'
+            >
+              {saving ? 'Saving…' : editingId ? 'Update' : 'Create Quote'}
+            </button>
+            <button onClick={onClose} className='p-2 hover:bg-admin-surface rounded-lg transition-colors'>
+              <HiX size={18} className='text-admin-text-primary' />
+            </button>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className='flex-1 overflow-y-auto'>
+        <form id='job-quote-form' onSubmit={handleSubmit} className='flex-1 overflow-y-auto'>
           <div className='px-6 py-6 space-y-8'>
             {/* CLIENT */}
             <section>
@@ -778,22 +959,33 @@ function JobFormModal({ form, setForm, clients, editingId, onSave, onClose }: Jo
                     className='admin-input pl-8'
                     placeholder='Search by name, phone or email…'
                   />
-                  {clientDropOpen && filteredClients.length > 0 && (
+                  {clientDropOpen && (
                     <div className='absolute top-full mt-1 left-0 right-0 bg-admin-surface border border-admin-border-subtle rounded-lg shadow-lg z-10 overflow-hidden'>
-                      {filteredClients.map((c) => (
-                        <button
-                          key={c.id}
-                          type='button'
-                          className='w-full text-left px-4 py-2.5 hover:bg-admin-surface-hover transition-colors border-b border-admin-border-light last:border-0'
-                          onClick={() => selectClient(c)}
-                        >
-                          <p className='text-sm font-semibold text-admin-text-primary'>{c.name}</p>
-                          <p className='text-xs text-admin-text-muted'>
-                            {c.phone}
-                            {c.email ? ` · ${c.email}` : ''}
-                          </p>
-                        </button>
-                      ))}
+                      {debouncedClientQuery !== form.clientSearchQuery ? (
+                        <p className='px-4 py-3 text-xs text-admin-text-muted'>Searching…</p>
+                      ) : filteredContacts.length > 0 ? (
+                        filteredContacts.map((c) => (
+                          <button
+                            key={`${c.source}-${c.id}`}
+                            type='button'
+                            className='w-full text-left px-4 py-2.5 hover:bg-admin-surface-hover transition-colors border-b border-admin-border-light last:border-0'
+                            onClick={() => selectContact(c)}
+                          >
+                            <div className='flex items-center justify-between gap-2'>
+                              <p className='text-sm font-semibold text-admin-text-primary'>{c.name}</p>
+                              <span className={`text-[10px] uppercase tracking-wide font-semibold ${c.source === 'client' ? 'text-admin-accent-primary' : 'text-admin-accent-warning'}`}>
+                                {c.source}
+                              </span>
+                            </div>
+                            <p className='text-xs text-admin-text-muted'>
+                              {c.phone}
+                              {c.email ? ` · ${c.email}` : ''}
+                            </p>
+                          </button>
+                        ))
+                      ) : (
+                        <p className='px-4 py-3 text-xs text-admin-text-muted'>No matching clients or leads found.</p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -885,9 +1077,11 @@ function JobFormModal({ form, setForm, clients, editingId, onSave, onClose }: Jo
                     <LineItemRow
                       key={li._key}
                       item={li}
+                      products={products}
                       index={idx}
                       canRemove={form.lineItems.length > 1}
                       onChange={(field, val) => updateLineItem(li._key, field as keyof LineItemForm, val)}
+                      onSelectMaterial={(product) => handleSelectMaterial(li._key, product)}
                       onRemove={() => removeLineItem(li._key)}
                     />
                   ))}
@@ -960,15 +1154,60 @@ function JobFormModal({ form, setForm, clients, editingId, onSave, onClose }: Jo
 
 interface LineItemRowProps {
   item: LineItemForm;
+  products: Product[];
   index: number;
   canRemove: boolean;
   onChange: (field: string, val: string) => void;
+  onSelectMaterial: (product: Product) => void;
   onRemove: () => void;
 }
 
-function LineItemRow({ item, index, canRemove, onChange, onRemove }: LineItemRowProps) {
+function LineItemRow({ item, products, index, canRemove, onChange, onSelectMaterial, onRemove }: LineItemRowProps) {
   const [expanded, setExpanded] = useState(true);
+  const [materialDropOpen, setMaterialDropOpen] = useState(false);
+  const [debouncedMaterialQuery, setDebouncedMaterialQuery] = useState(item.materialName || '');
+  const materialSearchRef = useRef<HTMLDivElement>(null);
   const lineTotal = calcLineTotal(item);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedMaterialQuery(item.materialName || '');
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [item.materialName]);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (materialSearchRef.current && !materialSearchRef.current.contains(e.target as Node)) {
+        setMaterialDropOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  const filteredProducts = useMemo(() => {
+    const q = debouncedMaterialQuery.trim().toLowerCase();
+    if (!q) return products.slice(0, 8);
+
+    return products.filter((p) => p.name.toLowerCase().includes(q) || p.materialType.toLowerCase().includes(q) || (p.categories || []).some((c) => c.toLowerCase().includes(q))).slice(0, 8);
+  }, [products, debouncedMaterialQuery]);
+
+  const applyPricingMode = (mode: PricingMode) => {
+    onChange('pricingMode', mode);
+
+    if (!item.materialId) return;
+    const selected = products.find((p) => p.id === item.materialId);
+    if (!selected) return;
+
+    if (mode === 'sqft' && typeof selected.pricePerSqFt === 'number') {
+      onChange('pricePerSqFt', selected.pricePerSqFt.toString());
+    }
+    if (mode === 'sheet' && typeof selected.pricePerSheet === 'number') {
+      onChange('pricePerSheet', selected.pricePerSheet.toString());
+    }
+  };
 
   return (
     <div className='border border-admin-border-subtle rounded-xl overflow-hidden'>
@@ -1017,7 +1256,48 @@ function LineItemRow({ item, index, canRemove, onChange, onRemove }: LineItemRow
             </div>
             <div>
               <label className='admin-label'>Material (optional)</label>
-              <input type='text' value={item.materialName} onChange={(e) => onChange('materialName', e.target.value)} className='admin-input' placeholder='e.g. Nero Marquina Marble' />
+              <div className='relative' ref={materialSearchRef}>
+                <input
+                  type='text'
+                  value={item.materialName}
+                  onChange={(e) => {
+                    onChange('materialName', e.target.value);
+                    onChange('materialId', '');
+                    setMaterialDropOpen(true);
+                  }}
+                  onFocus={() => setMaterialDropOpen(true)}
+                  className='admin-input'
+                  placeholder='Search product by name or material…'
+                />
+                {materialDropOpen && (
+                  <div className='absolute top-full mt-1 left-0 right-0 bg-admin-surface border border-admin-border-subtle rounded-lg shadow-lg z-10 overflow-hidden max-h-56 overflow-y-auto'>
+                    {debouncedMaterialQuery !== item.materialName ? (
+                      <p className='px-4 py-3 text-xs text-admin-text-muted'>Searching…</p>
+                    ) : filteredProducts.length > 0 ? (
+                      filteredProducts.map((p) => (
+                        <button
+                          key={p.id}
+                          type='button'
+                          className='w-full text-left px-4 py-2.5 hover:bg-admin-surface-hover transition-colors border-b border-admin-border-light last:border-0'
+                          onClick={() => {
+                            onSelectMaterial(p);
+                            setMaterialDropOpen(false);
+                          }}
+                        >
+                          <p className='text-sm font-semibold text-admin-text-primary'>{p.name}</p>
+                          <p className='text-xs text-admin-text-muted'>
+                            {p.materialType}
+                            {typeof p.pricePerSqFt === 'number' ? ` · Sq Ft ${fmtTTD(p.pricePerSqFt)}` : ''}
+                            {typeof p.pricePerSheet === 'number' ? ` · Sheet ${fmtTTD(p.pricePerSheet)}` : ''}
+                          </p>
+                        </button>
+                      ))
+                    ) : (
+                      <p className='px-4 py-3 text-xs text-admin-text-muted'>No matching materials found.</p>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -1034,7 +1314,7 @@ function LineItemRow({ item, index, canRemove, onChange, onRemove }: LineItemRow
                 <button
                   key={mode}
                   type='button'
-                  onClick={() => onChange('pricingMode', mode)}
+                  onClick={() => applyPricingMode(mode as PricingMode)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${item.pricingMode === mode ? 'bg-admin-accent-primary text-white border-admin-accent-primary' : 'bg-admin-surface border-admin-border-subtle text-admin-text-secondary hover:text-admin-text-primary'}`}
                 >
                   {label}

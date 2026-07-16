@@ -1,14 +1,49 @@
-import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
+import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
 import type { Job, JobLineItem, ServiceType, Invoice, InvoiceLineItem } from '@/types';
 
-const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE) || 6.78;
+const COMPANY_NAME = process.env.NEXT_PUBLIC_COMPANY_NAME || 'World of Stone';
+const COMPANY_ADDRESS = process.env.NEXT_PUBLIC_COMPANY_ADDRESS || '#106 Bejucal Road, Cunupia, Trinidad and Tobago';
+const COMPANY_PHONE = process.env.NEXT_PUBLIC_DIRECT_PHONE_NUMBER || process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '+1 (868) 000-0000';
+const COMPANY_EMAIL = process.env.NEXT_PUBLIC_COMPANY_EMAIL || 'info@worldofstone.tt';
+const COMPANY_WEBSITE = process.env.NEXT_PUBLIC_COMPANY_WEBSITE || 'worldofstone.tt';
+const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE || 6.78);
 
-function fmtTTD(n: number) {
-  return n.toLocaleString('en-TT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function fmtMoneyTTD(n: number) {
+  return `TTD $${n.toLocaleString('en-TT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function fmtUSD(n: number) {
-  return (n / TTD_USD).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function fmtMoneyUSD(n: number) {
+  return `USD $${(n / TTD_USD).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function formatPricingDetails(item: JobLineItem | InvoiceLineItem): string | null {
+  if (item.sqft) {
+    const rate = item.pricePerSqFt ?? (item.sqft > 0 ? item.lineTotal / item.sqft : undefined);
+    if (rate) {
+      return `${item.sqft} sq ft @ ${fmtMoneyTTD(rate)}/sq ft`;
+    }
+    return `${item.sqft} sq ft`;
+  }
+  if (item.sheets) {
+    const rate = item.pricePerSheet ?? (item.sheets > 0 ? item.lineTotal / item.sheets : undefined);
+    if (rate) {
+      return `${item.sheets} sheet(s) @ ${fmtMoneyTTD(rate)}/sheet`;
+    }
+    return `${item.sheets} sheet(s)`;
+  }
+  if (item.quantity) {
+    const rate = item.unitPrice ?? (item.quantity > 0 ? item.lineTotal / item.quantity : undefined);
+    if (rate) {
+      return `${item.quantity} x ${fmtMoneyTTD(rate)}/unit`;
+    }
+    return `${item.quantity}`;
+  }
+  return null;
+}
+
+function getServiceText(serviceType?: ServiceType): string {
+  if (!serviceType) return 'SERVICE';
+  return SERVICE_LABELS[serviceType].toUpperCase();
 }
 
 function fmtDate(ms: number) {
@@ -34,289 +69,299 @@ const SERVICE_LABELS: Record<ServiceType, string> = {
 
 const styles = StyleSheet.create({
   page: {
-    backgroundColor: '#0c0b09',
-    color: '#f0ede6',
+    backgroundColor: '#ffffff',
+    color: '#1f2937',
     fontFamily: 'Helvetica',
-    fontSize: 10,
-    padding: 48,
+    fontSize: 9,
+    padding: 34,
     position: 'relative',
   },
-
-  // PAID watermark
   watermark: {
     position: 'absolute',
-    top: '40%',
+    top: '45%',
     left: 0,
     right: 0,
     textAlign: 'center',
-    fontSize: 80,
+    fontSize: 72,
     fontFamily: 'Helvetica-Bold',
-    color: '#1a1a12',
-    opacity: 1,
-    transform: 'rotate(-35deg)',
+    color: '#f3f4f6',
+    transform: 'rotate(-25deg)',
   },
-
-  // Header
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 32,
-    paddingBottom: 24,
+    marginBottom: 16,
+    paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#2a2824',
+    borderBottomColor: '#e5e7eb',
   },
-  brandName: {
+  brandTitle: {
     fontSize: 20,
     fontFamily: 'Helvetica-Bold',
-    color: '#f0ede6',
-    letterSpacing: 1,
+    color: '#0f172a',
   },
-  brandGold: {
-    fontSize: 20,
-    color: '#c9a84c',
-    fontFamily: 'Helvetica-Oblique',
+  brandAccent: {
+    color: '#b5892d',
   },
-  brandSub: {
+  companyMeta: {
     fontSize: 8,
-    color: '#9e9b8e',
-    marginTop: 4,
-    letterSpacing: 1.5,
-  },
-  invoiceRef: {
-    textAlign: 'right',
-  },
-  invoiceLabel: {
-    fontSize: 8,
-    color: '#9e9b8e',
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
-  },
-  invoiceNumber: {
-    fontSize: 16,
-    fontFamily: 'Helvetica-Bold',
-    color: '#c9a84c',
-    marginTop: 4,
-  },
-  invoiceDate: {
-    fontSize: 8,
-    color: '#9e9b8e',
-    marginTop: 4,
-  },
-  dueDateText: {
-    fontSize: 9,
-    color: '#f0ede6',
+    color: '#4b5563',
     marginTop: 2,
-    fontFamily: 'Helvetica-Bold',
+    lineHeight: 1.4,
   },
-
-  // Client / project block
+  refCard: {
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    borderRadius: 8,
+    padding: 8,
+    width: 210,
+  },
+  refLabel: {
+    fontSize: 8,
+    color: '#6b7280',
+    textTransform: 'uppercase',
+    letterSpacing: 1.2,
+  },
+  refClient: {
+    fontSize: 10,
+    color: '#111827',
+    fontFamily: 'Helvetica-Bold',
+    marginTop: 4,
+  },
+  refNumber: {
+    fontSize: 12,
+    color: '#111827',
+    fontFamily: 'Helvetica-Bold',
+    marginTop: 4,
+  },
+  refDate: {
+    fontSize: 9,
+    color: '#4b5563',
+    marginTop: 4,
+  },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 32,
-    gap: 24,
+    marginBottom: 14,
+    gap: 14,
   },
   infoBlock: {
     flex: 1,
   },
   infoLabel: {
-    fontSize: 7,
-    color: '#c9a84c',
-    letterSpacing: 2,
+    fontSize: 8,
+    color: '#6b7280',
     textTransform: 'uppercase',
+    letterSpacing: 1,
+    marginBottom: 4,
     fontFamily: 'Helvetica-Bold',
-    marginBottom: 6,
   },
   infoValue: {
-    fontSize: 10,
-    color: '#f0ede6',
+    fontSize: 9,
+    color: '#111827',
     fontFamily: 'Helvetica-Bold',
   },
   infoSub: {
-    fontSize: 9,
-    color: '#9e9b8e',
+    fontSize: 8,
+    color: '#4b5563',
     marginTop: 2,
   },
-
-  // Line items table
   tableHeader: {
     flexDirection: 'row',
-    borderBottomWidth: 1,
-    borderBottomColor: '#2a2824',
-    paddingBottom: 6,
-    marginBottom: 4,
+    backgroundColor: '#f9fafb',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    paddingVertical: 6,
+    paddingHorizontal: 7,
+    marginBottom: 2,
   },
   tableHeaderText: {
-    fontSize: 7,
-    color: '#9e9b8e',
-    letterSpacing: 1.5,
+    fontSize: 8,
+    color: '#6b7280',
     textTransform: 'uppercase',
+    letterSpacing: 1,
     fontFamily: 'Helvetica-Bold',
   },
   tableRow: {
     flexDirection: 'row',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1e1c18',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    borderTopWidth: 0,
+    paddingVertical: 7,
+    paddingHorizontal: 7,
   },
-  colDesc: { flex: 3 },
-  colQty: { flex: 2, paddingHorizontal: 8 },
-  colAmount: { flex: 1.5, textAlign: 'right' },
+  colDesc: { flex: 3.1 },
+  colQtyRate: { flex: 1.6 },
+  colAmount: { flex: 1.2, textAlign: 'right' },
   descMain: {
-    fontSize: 10,
-    color: '#f0ede6',
+    fontSize: 9,
+    color: '#111827',
     fontFamily: 'Helvetica-Bold',
   },
   descSub: {
     fontSize: 8,
-    color: '#9e9b8e',
+    color: '#6b7280',
     marginTop: 2,
   },
-  descService: {
+  serviceTag: {
     fontSize: 7,
-    color: '#9e9b8e',
+    color: '#4b5563',
     marginTop: 3,
-    letterSpacing: 1,
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
+    fontFamily: 'Helvetica-Bold',
   },
-  qtyText: {
+  cellText: {
     fontSize: 9,
-    color: '#9e9b8e',
+    color: '#374151',
   },
-  amountTTD: {
-    fontSize: 10,
-    color: '#f0ede6',
+  cellAmount: {
+    fontSize: 9,
+    color: '#111827',
     fontFamily: 'Helvetica-Bold',
     textAlign: 'right',
   },
-  amountUSD: {
+  cellSubAmount: {
     fontSize: 8,
-    color: '#9e9b8e',
+    color: '#6b7280',
     textAlign: 'right',
     marginTop: 2,
   },
-
-  // Totals
-  totalsSection: {
-    marginTop: 20,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#c9a84c',
+  totalsBlock: {
+    marginTop: 10,
     alignItems: 'flex-end',
   },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    width: 260,
-    marginBottom: 4,
+    width: 230,
+    marginBottom: 3,
   },
   totalLabel: {
     fontSize: 9,
-    color: '#9e9b8e',
+    color: '#6b7280',
   },
-  totalSubtotal: {
-    fontSize: 10,
-    color: '#f0ede6',
+  totalValue: {
+    fontSize: 14,
+    color: '#111827',
     fontFamily: 'Helvetica-Bold',
   },
-  totalVat: {
-    fontSize: 9,
-    color: '#9e9b8e',
-  },
-  totalGrand: {
-    fontSize: 18,
-    color: '#c9a84c',
+  totalValueAccent: {
+    fontSize: 15,
+    color: '#b5892d',
     fontFamily: 'Helvetica-Bold',
   },
-  totalGrandUSD: {
-    fontSize: 9,
-    color: '#9e9b8e',
-  },
-
-  // Notes
-  notesSection: {
-    marginTop: 28,
-    padding: 16,
+  sectionCard: {
+    marginTop: 12,
     borderWidth: 1,
-    borderColor: '#2a2824',
+    borderColor: '#e5e7eb',
+    borderRadius: 8,
+    padding: 10,
   },
-  notesLabel: {
-    fontSize: 7,
-    color: '#c9a84c',
-    letterSpacing: 2,
+  sectionLabel: {
+    fontSize: 8,
+    color: '#6b7280',
     textTransform: 'uppercase',
-    fontFamily: 'Helvetica-Bold',
+    letterSpacing: 1,
     marginBottom: 6,
-  },
-  notesText: {
-    fontSize: 9,
-    color: '#9e9b8e',
-    lineHeight: 1.6,
-  },
-
-  // Payment instructions
-  paymentSection: {
-    marginTop: 20,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#c9a84c',
-  },
-  paymentLabel: {
-    fontSize: 7,
-    color: '#c9a84c',
-    letterSpacing: 2,
-    textTransform: 'uppercase',
     fontFamily: 'Helvetica-Bold',
-    marginBottom: 6,
   },
-  paymentText: {
+  sectionText: {
     fontSize: 9,
-    color: '#9e9b8e',
-    lineHeight: 1.6,
+    color: '#374151',
+    lineHeight: 1.35,
   },
-
-  // Footer
-  footer: {
-    marginTop: 32,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#1e1c18',
+  paymentRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    paddingVertical: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3f4f6',
+  },
+  paymentMeta: {
+    fontSize: 8,
+    color: '#6b7280',
+    marginTop: 1,
+  },
+  paymentAmount: {
+    fontSize: 9,
+    color: '#111827',
+    fontFamily: 'Helvetica-Bold',
+  },
+  footer: {
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#e5e7eb',
+  },
+  footerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    gap: 10,
+  },
+  footerLeft: {
+    flex: 1,
   },
   footerText: {
-    fontSize: 7.5,
-    color: '#9e9b8e',
-    lineHeight: 1.5,
+    fontSize: 8,
+    color: '#4b5563',
+    lineHeight: 1.35,
   },
-  footerBrand: {
-    fontSize: 7.5,
-    color: '#c9a84c',
-    textAlign: 'right',
+  qrBlock: {
+    alignItems: 'center',
+  },
+  qrImage: {
+    width: 54,
+    height: 54,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  qrCaption: {
+    marginTop: 4,
+    fontSize: 7,
+    color: '#6b7280',
   },
 });
 
-function LineItemRow({ item }: { item: JobLineItem }) {
-  let qtyDesc = '';
-  if (item.sqft && item.pricePerSqFt) qtyDesc = `${item.sqft} sq ft @ TTD ${fmtTTD(item.pricePerSqFt)}/sq ft`;
-  else if (item.sheets && item.pricePerSheet) qtyDesc = `${item.sheets} sheet${item.sheets > 1 ? 's' : ''} @ TTD ${fmtTTD(item.pricePerSheet)}/sheet`;
-  else if (item.quantity && item.unitPrice) qtyDesc = `${item.quantity} × TTD ${fmtTTD(item.unitPrice)}`;
-
+function JobInvoiceLineItemRow({ item }: { item: JobLineItem }) {
+  const pricingDetail = formatPricingDetails(item);
   return (
     <View style={styles.tableRow}>
       <View style={styles.colDesc}>
         <Text style={styles.descMain}>{item.description}</Text>
         {item.materialName ? <Text style={styles.descSub}>{item.materialName}</Text> : null}
         {item.notes ? <Text style={styles.descSub}>{item.notes}</Text> : null}
-        <Text style={styles.descService}>{SERVICE_LABELS[item.serviceType]}</Text>
+        <Text style={styles.serviceTag}>{getServiceText(item.serviceType)}</Text>
       </View>
-      <View style={styles.colQty}>
-        <Text style={styles.qtyText}>{qtyDesc}</Text>
+      <View style={styles.colQtyRate}>
+        <Text style={styles.cellText}>{pricingDetail || '-'}</Text>
       </View>
       <View style={styles.colAmount}>
-        <Text style={styles.amountTTD}>TTD {fmtTTD(item.lineTotal)}</Text>
-        <Text style={styles.amountUSD}>≈ USD {fmtUSD(item.lineTotal)}</Text>
+        <Text style={styles.cellAmount}>{fmtMoneyTTD(item.lineTotal)}</Text>
+        <Text style={styles.cellSubAmount}>~ {fmtMoneyUSD(item.lineTotal)}</Text>
+      </View>
+    </View>
+  );
+}
+
+function InvoiceLineItemRow({ item }: { item: InvoiceLineItem }) {
+  const pricingDetail = formatPricingDetails(item);
+  return (
+    <View style={styles.tableRow}>
+      <View style={styles.colDesc}>
+        <Text style={styles.descMain}>{item.description}</Text>
+        {item.materialName ? <Text style={styles.descSub}>{item.materialName}</Text> : null}
+        {item.notes ? <Text style={styles.descSub}>{item.notes}</Text> : null}
+        <Text style={styles.serviceTag}>{getServiceText(item.serviceType)}</Text>
+      </View>
+      <View style={styles.colQtyRate}>
+        <Text style={styles.cellText}>{pricingDetail || `${item.quantity} x ${fmtMoneyTTD(item.unitPrice)}/unit`}</Text>
+      </View>
+      <View style={styles.colAmount}>
+        <Text style={styles.cellAmount}>{fmtMoneyTTD(item.lineTotal)}</Text>
+        <Text style={styles.cellSubAmount}>~ {fmtMoneyUSD(item.lineTotal)}</Text>
       </View>
     </View>
   );
@@ -324,46 +369,44 @@ function LineItemRow({ item }: { item: JobLineItem }) {
 
 interface InvoicePDFProps {
   job: Job;
+  qrCodeDataUrl?: string | null;
 }
 
-export function InvoicePDF({ job }: InvoicePDFProps) {
+export function InvoicePDF({ job, qrCodeDataUrl }: InvoicePDFProps) {
   const vatRate = job.vatPercent ?? 0;
-  const subtotal = job.totalAmountTTD;
+  const subtotalBeforeDiscount = typeof job.subtotalBeforeDiscountTTD === 'number' ? job.subtotalBeforeDiscountTTD : job.totalAmountTTD;
+  const discountAmount = typeof job.discountAmountTTD === 'number' ? job.discountAmountTTD : 0;
+  const subtotal = Math.max(0, subtotalBeforeDiscount - discountAmount);
   const vatAmount = subtotal * (vatRate / 100);
-  const grandTotal = subtotal + vatAmount;
-
-  const invoicedDate = job.invoicedAt ? fmtDate(job.invoicedAt) : fmtDate(job.createdAt);
+  const total = subtotal + vatAmount;
+  const createdDate = fmtDate(job.createdAt);
   const dueDate = job.paymentDueDate ? fmtDate(job.paymentDueDate) : null;
-  const isPaid = job.status === 'paid';
 
   return (
-    <Document title={`${job.invoiceNumber ?? 'Invoice'} — ${job.clientName}`} author='World of Stone'>
+    <Document title={`${job.invoiceNumber ?? 'Invoice'} — ${job.clientName}`} author={COMPANY_NAME}>
       <Page size='A4' style={styles.page}>
-        {/* PAID watermark */}
-        {isPaid && <Text style={styles.watermark}>PAID</Text>}
+        {job.status === 'paid' && <Text style={styles.watermark}>PAID</Text>}
 
-        {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.brandName}>
-              World <Text style={styles.brandGold}>of Stone</Text>
+            <Text style={styles.brandTitle}>
+              World <Text style={styles.brandAccent}>of Stone</Text>
             </Text>
-            <Text style={styles.brandSub}>TRINIDAD & TOBAGO</Text>
+            <Text style={styles.companyMeta}>{COMPANY_NAME}</Text>
+            <Text style={styles.companyMeta}>{COMPANY_ADDRESS}</Text>
+            <Text style={styles.companyMeta}>{COMPANY_PHONE}</Text>
+            <Text style={styles.companyMeta}>{COMPANY_EMAIL}</Text>
           </View>
-          <View style={styles.invoiceRef}>
-            <Text style={styles.invoiceLabel}>Invoice</Text>
-            <Text style={styles.invoiceNumber}>{job.invoiceNumber ?? '—'}</Text>
-            <Text style={styles.invoiceDate}>Issued: {invoicedDate}</Text>
-            {dueDate && (
-              <Text style={styles.dueDateText}>
-                Due: {dueDate}
-                {job.paymentTermsDays ? ` (Net ${job.paymentTermsDays})` : ''}
-              </Text>
-            )}
+
+          <View style={styles.refCard}>
+            <Text style={styles.refLabel}>Invoice Reference</Text>
+            <Text style={styles.refClient}>{job.clientName}</Text>
+            <Text style={styles.refNumber}>Invoice Number: {job.invoiceNumber ?? job.jobNumber}</Text>
+            <Text style={styles.refDate}>Created: {createdDate}</Text>
+            {dueDate ? <Text style={styles.refDate}>Due: {dueDate}</Text> : null}
           </View>
         </View>
 
-        {/* Client + Project info */}
         <View style={styles.infoRow}>
           <View style={styles.infoBlock}>
             <Text style={styles.infoLabel}>Bill To</Text>
@@ -372,132 +415,117 @@ export function InvoicePDF({ job }: InvoicePDFProps) {
             {job.clientEmail ? <Text style={styles.infoSub}>{job.clientEmail}</Text> : null}
             {job.clientAddress ? <Text style={styles.infoSub}>{job.clientAddress}</Text> : null}
           </View>
-          <View style={styles.infoBlock}>
-            <Text style={styles.infoLabel}>Project / Job</Text>
-            <Text style={styles.infoValue}>{job.title}</Text>
-            <Text style={styles.infoSub}>Ref: {job.jobNumber}</Text>
-          </View>
         </View>
 
-        {/* Line items table */}
         <View style={styles.tableHeader}>
           <Text style={[styles.tableHeaderText, styles.colDesc]}>Description</Text>
-          <Text style={[styles.tableHeaderText, styles.colQty, { paddingHorizontal: 8 }]}>Qty / Rate</Text>
+          <Text style={[styles.tableHeaderText, styles.colQtyRate]}>Qty / Rate</Text>
           <Text style={[styles.tableHeaderText, styles.colAmount]}>Amount</Text>
         </View>
 
         {job.lineItems.map((item) => (
-          <LineItemRow key={item.id} item={item} />
+          <JobInvoiceLineItemRow key={item.id} item={item} />
         ))}
 
-        {/* Totals */}
-        <View style={styles.totalsSection}>
+        <View style={styles.totalsBlock}>
+          {discountAmount > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Subtotal</Text>
+              <Text style={styles.totalValue}>{fmtMoneyTTD(subtotalBeforeDiscount)}</Text>
+            </View>
+          )}
+          {discountAmount > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Promotion Discount</Text>
+              <Text style={styles.totalValue}>- {fmtMoneyTTD(discountAmount)}</Text>
+            </View>
+          )}
           {vatRate > 0 && (
             <>
               <View style={styles.totalRow}>
-                <Text style={styles.totalLabel}>Subtotal</Text>
-                <Text style={styles.totalSubtotal}>TTD {fmtTTD(subtotal)}</Text>
+                <Text style={styles.totalLabel}>{discountAmount > 0 ? 'Subtotal After Discount' : 'Subtotal'}</Text>
+                <Text style={styles.totalValue}>{fmtMoneyTTD(subtotal)}</Text>
               </View>
               <View style={styles.totalRow}>
                 <Text style={styles.totalLabel}>VAT ({vatRate}%)</Text>
-                <Text style={styles.totalVat}>TTD {fmtTTD(vatAmount)}</Text>
+                <Text style={styles.totalValue}>{fmtMoneyTTD(vatAmount)}</Text>
               </View>
             </>
           )}
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Due (TTD)</Text>
-            <Text style={styles.totalGrand}>TTD {fmtTTD(grandTotal)}</Text>
+            <Text style={styles.totalLabel}>Total Due</Text>
+            <Text style={styles.totalValueAccent}>{fmtMoneyTTD(total)}</Text>
           </View>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>USD equivalent</Text>
-            <Text style={styles.totalGrandUSD}>≈ USD {fmtUSD(grandTotal)}</Text>
+            <Text style={styles.totalLabel}>USD Equivalent</Text>
+            <Text style={styles.cellText}>~ {fmtMoneyUSD(total)}</Text>
           </View>
         </View>
 
-        {/* Notes */}
-        {job.notes ? (
-          <View style={styles.notesSection}>
-            <Text style={styles.notesLabel}>Notes</Text>
-            <Text style={styles.notesText}>{job.notes}</Text>
-          </View>
-        ) : null}
-
-        {/* Payment instructions */}
-        <View style={styles.paymentSection}>
-          <Text style={styles.paymentLabel}>Payment Instructions</Text>
-          <Text style={styles.paymentText}>
-            {'Please make payment within the specified due date.\nBank transfer details will be provided upon request.\nFor queries contact us at info@worldofstone.tt or WhatsApp.'}
-          </Text>
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionLabel}>Payment Instructions</Text>
+          <Text style={styles.sectionText}>Please make payment by the due date. For payment support or queries, contact us using the details below.</Text>
         </View>
 
-        {/* Footer */}
         <View style={styles.footer}>
-          <Text style={styles.footerText}>{'Prices are in Trinidad & Tobago Dollars (TTD).\nExchange rate used: 1 USD ≈ ' + TTD_USD + ' TTD.\nThank you for choosing World of Stone.'}</Text>
-          <Text style={styles.footerBrand}>{'World of Stone\nworldofstone.tt'}</Text>
+          <View style={styles.footerRow}>
+            <View style={styles.footerLeft}>
+              <Text style={styles.footerText}>{`${COMPANY_NAME} | ${COMPANY_WEBSITE}`}</Text>
+              <Text style={styles.footerText}>{COMPANY_ADDRESS}</Text>
+              <Text style={styles.footerText}>{`${COMPANY_PHONE} | ${COMPANY_EMAIL}`}</Text>
+            </View>
+            {qrCodeDataUrl ? (
+              <View style={styles.qrBlock}>
+                <Image src={qrCodeDataUrl} style={styles.qrImage} />
+                <Text style={styles.qrCaption}>Scan to view our PocketCard</Text>
+              </View>
+            ) : null}
+          </View>
         </View>
       </Page>
     </Document>
   );
 }
 
-// ─── Invoice PDF (for standalone invoice records) ────────────────────────────
-
-function InvoiceLineItemRow({ item }: { item: InvoiceLineItem }) {
-  const qtyDesc = `${item.quantity} × TTD ${fmtTTD(item.unitPrice)}`;
-
-  const serviceLabel = item.serviceType ? SERVICE_LABELS[item.serviceType] : 'Service';
-
-  return (
-    <View style={styles.tableRow}>
-      <View style={styles.colDesc}>
-        <Text style={styles.descMain}>{item.description}</Text>
-        {item.materialName ? <Text style={styles.descSub}>{item.materialName}</Text> : null}
-        {item.notes ? <Text style={styles.descSub}>{item.notes}</Text> : null}
-        <Text style={styles.descService}>{serviceLabel}</Text>
-      </View>
-      <View style={styles.colQty}>
-        <Text style={styles.qtyText}>{qtyDesc}</Text>
-      </View>
-      <View style={styles.colAmount}>
-        <Text style={styles.amountTTD}>TTD {fmtTTD(item.lineTotal)}</Text>
-        <Text style={styles.amountUSD}>≈ USD {fmtUSD(item.lineTotal)}</Text>
-      </View>
-    </View>
-  );
-}
-
 interface InvoiceDocumentProps {
   invoice: Invoice;
+  qrCodeDataUrl?: string | null;
 }
 
-export function InvoiceDocument({ invoice }: InvoiceDocumentProps) {
-  const isPaid = invoice.status === 'paid';
-  const issuedDate = fmtDate(invoice.issuedAt);
-  const dueDate = fmtDate(invoice.dueAt);
+export function InvoiceDocument({ invoice, qrCodeDataUrl }: InvoiceDocumentProps) {
+  const amountPaid = invoice.amountPaidTTD ?? 0;
+  const balanceRemaining = invoice.balanceRemainingTTD ?? Math.max(0, invoice.totalTTD - amountPaid);
+  const history = [...(invoice.paymentHistory ?? [])].sort((a, b) => a.paidAt - b.paidAt);
+
+  const isPaid = invoice.status === 'paid' || balanceRemaining <= 0;
+  const isPartial = !isPaid && amountPaid > 0;
 
   return (
-    <Document title={`${invoice.invoiceNumber} — ${invoice.clientName}`} author='World of Stone'>
+    <Document title={`${invoice.invoiceNumber} — ${invoice.clientName}`} author={COMPANY_NAME}>
       <Page size='A4' style={styles.page}>
-        {/* PAID watermark */}
         {isPaid && <Text style={styles.watermark}>PAID</Text>}
+        {!isPaid && isPartial && <Text style={styles.watermark}>PARTIAL</Text>}
 
-        {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.brandName}>
-              World <Text style={styles.brandGold}>of Stone</Text>
+            <Text style={styles.brandTitle}>
+              World <Text style={styles.brandAccent}>of Stone</Text>
             </Text>
-            <Text style={styles.brandSub}>TRINIDAD & TOBAGO</Text>
+            <Text style={styles.companyMeta}>{COMPANY_NAME}</Text>
+            <Text style={styles.companyMeta}>{COMPANY_ADDRESS}</Text>
+            <Text style={styles.companyMeta}>{COMPANY_PHONE}</Text>
+            <Text style={styles.companyMeta}>{COMPANY_EMAIL}</Text>
           </View>
-          <View style={styles.invoiceRef}>
-            <Text style={styles.invoiceLabel}>Invoice</Text>
-            <Text style={styles.invoiceNumber}>{invoice.invoiceNumber}</Text>
-            <Text style={styles.invoiceDate}>Issued: {issuedDate}</Text>
-            <Text style={styles.dueDateText}>Due: {dueDate}</Text>
+
+          <View style={styles.refCard}>
+            <Text style={styles.refLabel}>Invoice Reference</Text>
+            <Text style={styles.refClient}>{invoice.clientName}</Text>
+            <Text style={styles.refNumber}>Invoice Number: {invoice.invoiceNumber}</Text>
+            <Text style={styles.refDate}>Created: {fmtDate(invoice.createdAt || invoice.issuedAt)}</Text>
+            <Text style={styles.refDate}>Due: {fmtDate(invoice.dueAt)}</Text>
           </View>
         </View>
 
-        {/* Client info */}
         <View style={styles.infoRow}>
           <View style={styles.infoBlock}>
             <Text style={styles.infoLabel}>Bill To</Text>
@@ -510,15 +538,14 @@ export function InvoiceDocument({ invoice }: InvoiceDocumentProps) {
           <View style={styles.infoBlock}>
             <Text style={styles.infoLabel}>Status</Text>
             <Text style={styles.infoValue}>{invoice.status.toUpperCase()}</Text>
-            {invoice.paymentMethod && <Text style={styles.infoSub}>{invoice.paymentMethod.replace('-', ' ')}</Text>}
-            {invoice.paymentReference && <Text style={styles.infoSub}>Ref: {invoice.paymentReference}</Text>}
+            {invoice.paymentMethod ? <Text style={styles.infoSub}>{invoice.paymentMethod}</Text> : null}
+            {invoice.paymentReference ? <Text style={styles.infoSub}>Ref: {invoice.paymentReference}</Text> : null}
           </View>
         </View>
 
-        {/* Line items table */}
         <View style={styles.tableHeader}>
           <Text style={[styles.tableHeaderText, styles.colDesc]}>Description</Text>
-          <Text style={[styles.tableHeaderText, styles.colQty, { paddingHorizontal: 8 }]}>Qty / Rate</Text>
+          <Text style={[styles.tableHeaderText, styles.colQtyRate]}>Qty / Rate</Text>
           <Text style={[styles.tableHeaderText, styles.colAmount]}>Amount</Text>
         </View>
 
@@ -526,65 +553,89 @@ export function InvoiceDocument({ invoice }: InvoiceDocumentProps) {
           <InvoiceLineItemRow key={item.id} item={item} />
         ))}
 
-        {/* Totals */}
-        <View style={styles.totalsSection}>
+        <View style={styles.totalsBlock}>
           {invoice.discountAmount && invoice.discountAmount > 0 && (
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Subtotal</Text>
-              <Text style={styles.totalSubtotal}>TTD {fmtTTD(invoice.subtotalTTD)}</Text>
+              <Text style={styles.totalValue}>{fmtMoneyTTD(invoice.subtotalTTD)}</Text>
             </View>
           )}
           {invoice.taxAmount && invoice.taxAmount > 0 && (
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Tax/VAT</Text>
-              <Text style={styles.totalVat}>TTD {fmtTTD(invoice.taxAmount)}</Text>
+              <Text style={styles.totalValue}>{fmtMoneyTTD(invoice.taxAmount)}</Text>
             </View>
           )}
           {invoice.discountAmount && invoice.discountAmount > 0 && (
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Discount</Text>
-              <Text style={styles.totalVat}>-TTD {fmtTTD(invoice.discountAmount)}</Text>
+              <Text style={styles.totalValue}>- {fmtMoneyTTD(invoice.discountAmount)}</Text>
             </View>
           )}
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Due (TTD)</Text>
-            <Text style={styles.totalGrand}>TTD {fmtTTD(invoice.totalTTD)}</Text>
+            <Text style={styles.totalLabel}>Total Due</Text>
+            <Text style={styles.totalValueAccent}>{fmtMoneyTTD(invoice.totalTTD)}</Text>
           </View>
-          {invoice.totalUSD && (
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>USD equivalent</Text>
-              <Text style={styles.totalGrandUSD}>≈ USD {fmtUSD(invoice.totalTTD)}</Text>
-            </View>
-          )}
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Paid To Date</Text>
+            <Text style={styles.totalValue}>{fmtMoneyTTD(amountPaid)}</Text>
+          </View>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Balance Remaining</Text>
+            <Text style={styles.totalValueAccent}>{fmtMoneyTTD(balanceRemaining)}</Text>
+          </View>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>USD Equivalent</Text>
+            <Text style={styles.cellText}>~ {fmtMoneyUSD(invoice.totalTTD)}</Text>
+          </View>
         </View>
 
-        {/* Terms & Notes */}
-        {invoice.paymentTerms && (
-          <View style={styles.notesSection}>
-            <Text style={styles.notesLabel}>Payment Terms</Text>
-            <Text style={styles.notesText}>{invoice.paymentTerms}</Text>
+        {history.length > 0 && (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionLabel}>Payment History</Text>
+            {history.map((payment, index) => (
+              <View key={`${payment.paidAt}-${index}`} style={styles.paymentRow}>
+                <View>
+                  <Text style={styles.sectionText}>{fmtDate(payment.paidAt)}</Text>
+                  <Text style={styles.paymentMeta}>
+                    {payment.paymentMethod}
+                    {payment.paymentReference ? ` • Ref ${payment.paymentReference}` : ''}
+                  </Text>
+                </View>
+                <Text style={styles.paymentAmount}>{fmtMoneyTTD(payment.amountTTD)}</Text>
+              </View>
+            ))}
           </View>
         )}
 
-        {invoice.notes && (
-          <View style={styles.notesSection}>
-            <Text style={styles.notesLabel}>Notes</Text>
-            <Text style={styles.notesText}>{invoice.notes}</Text>
+        {invoice.paymentTerms ? (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionLabel}>Payment Terms</Text>
+            <Text style={styles.sectionText}>{invoice.paymentTerms}</Text>
           </View>
-        )}
+        ) : null}
 
-        {/* Payment instructions */}
-        <View style={styles.paymentSection}>
-          <Text style={styles.paymentLabel}>Payment Instructions</Text>
-          <Text style={styles.paymentText}>
-            {'Please make payment by the due date.\nBank transfer details will be provided upon request.\nFor queries contact us at info@worldofstone.tt or WhatsApp.'}
-          </Text>
-        </View>
+        {invoice.notes ? (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionLabel}>Notes</Text>
+            <Text style={styles.sectionText}>{invoice.notes}</Text>
+          </View>
+        ) : null}
 
-        {/* Footer */}
         <View style={styles.footer}>
-          <Text style={styles.footerText}>{'Prices are in Trinidad & Tobago Dollars (TTD).\nExchange rate used: 1 USD ≈ ' + TTD_USD + ' TTD.\nThank you for choosing World of Stone.'}</Text>
-          <Text style={styles.footerBrand}>{'World of Stone\nworldofstone.tt'}</Text>
+          <View style={styles.footerRow}>
+            <View style={styles.footerLeft}>
+              <Text style={styles.footerText}>{`${COMPANY_NAME} | ${COMPANY_WEBSITE}`}</Text>
+              <Text style={styles.footerText}>{COMPANY_ADDRESS}</Text>
+              <Text style={styles.footerText}>{`${COMPANY_PHONE} | ${COMPANY_EMAIL}`}</Text>
+            </View>
+            {qrCodeDataUrl ? (
+              <View style={styles.qrBlock}>
+                <Image src={qrCodeDataUrl} style={styles.qrImage} />
+                <Text style={styles.qrCaption}>Scan to view our PocketCard</Text>
+              </View>
+            ) : null}
+          </View>
         </View>
       </Page>
     </Document>

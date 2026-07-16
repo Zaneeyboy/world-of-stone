@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { HiCheck, HiSparkles } from 'react-icons/hi';
+import { HiCheck } from 'react-icons/hi';
 
 const steps = [
   {
@@ -97,12 +97,7 @@ export default function ProcessSection() {
                   </motion.div>
                 </div>
 
-                <div className='h-full min-h-52 rounded-2xl border border-border bg-linear-to-b from-surface to-surface-2 p-5 md:p-6 xl:pt-10 shadow-[0_8px_30px_rgba(45,36,22,0.06)] hover:shadow-[0_18px_38px_rgba(45,36,22,0.10)] hover:border-gold/45 transition-all duration-300 flex flex-col'>
-                  <div className='mb-4 inline-flex w-fit items-center gap-1.5 rounded-full border border-gold/30 bg-gold/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-stone'>
-                    <HiSparkles size={11} className='text-gold' />
-                    Step {idx + 1}
-                  </div>
-
+                <div className='h-full min-h-52 rounded-2xl border border-border bg-linear-to-b from-surface to-surface-2 p-5 pt-6 md:p-6 md:pt-14 xl:pt-16 shadow-[0_8px_30px_rgba(45,36,22,0.06)] hover:shadow-[0_18px_38px_rgba(45,36,22,0.10)] hover:border-gold/45 transition-all duration-300 flex flex-col'>
                   <h3 className='text-lg md:text-xl font-semibold text-foreground mb-3 leading-snug'>{step.title}</h3>
                   <p className='text-sm md:text-[15px] text-foreground/85 leading-relaxed flex-1'>{step.desc}</p>
 

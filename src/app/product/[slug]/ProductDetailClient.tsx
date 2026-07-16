@@ -318,7 +318,9 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
 
             <div>
               <h3 className='text-xs font-semibold uppercase tracking-widest text-gold mb-2'>Care Instructions</h3>
-              <p className='text-sm text-foreground-muted leading-relaxed'>{product.maintenanceNotes || 'Wipe with a soft cloth and pH-neutral cleaner. Avoid acidic or abrasive chemicals.'}</p>
+              <p className='text-sm text-foreground-muted leading-relaxed whitespace-pre-line'>
+                {product.maintenanceNotes || 'Wipe with a soft cloth and pH-neutral cleaner. Avoid acidic or abrasive chemicals.'}
+              </p>
             </div>
 
             {/* CTAs */}

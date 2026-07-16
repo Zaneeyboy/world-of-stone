@@ -3,10 +3,10 @@
  * Calculates KPIs and trends for the dashboard
  */
 
-import { getProducts } from './firestore';
+import { getAllProductsAdmin, getProductEventTrend, getProducts } from './firestore';
 import { getLeads, getLeadConversionStats } from './firestore';
 import { getInvoices, getInvoiceStats } from './firestore';
-import type { Product, Lead, Invoice } from '@/types';
+import type { Lead, Invoice } from '@/types';
 
 export interface DashboardMetrics {
   revenue: {
@@ -75,7 +75,7 @@ function calculateInvoiceTrend(): number {
  * Get main dashboard metrics
  */
 export async function getDashboardMetrics(): Promise<DashboardMetrics> {
-  const [products, leads, invoices, leadsStats, invoicesStats] = await Promise.all([getProducts({}, 'newest', 100), getLeads(), getInvoices(), getLeadConversionStats(), getInvoiceStats()]);
+  const [products, leads, invoices, leadsStats, invoicesStats] = await Promise.all([getAllProductsAdmin(), getLeads(), getInvoices(), getLeadConversionStats(), getInvoiceStats()]);
 
   // Calculate product insights
   const sortedByViews = [...products].sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0));
@@ -91,7 +91,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
 
   // Calculate pending invoices
   const pendingInvoices = invoices.filter((inv) => inv.status !== 'paid' && inv.status !== 'cancelled');
-  const pendingValue = pendingInvoices.reduce((sum, inv) => sum + (inv.totalTTD || 0), 0);
+  const pendingValue = pendingInvoices.reduce((sum, inv) => sum + (inv.balanceRemainingTTD ?? Math.max(0, (inv.totalTTD || 0) - (inv.amountPaidTTD || 0))), 0);
 
   // Calculate overdue invoices
   const now = Date.now();
@@ -99,7 +99,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
     if (!inv.dueAt) return false;
     return inv.dueAt < now;
   });
-  const overdueValue = overdueInvoices.reduce((sum, inv) => sum + (inv.totalTTD || 0), 0);
+  const overdueValue = overdueInvoices.reduce((sum, inv) => sum + (inv.balanceRemainingTTD ?? Math.max(0, (inv.totalTTD || 0) - (inv.amountPaidTTD || 0))), 0);
 
   // Calculate new leads (created in last 7 days)
   const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -137,21 +137,8 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
  * Get product trend data for the last 30 days
  */
 export async function getProductTrendData(limit = 5): Promise<ProductTrendData[]> {
-  const products = await getProducts({}, 'most_viewed', limit);
-
-  // TODO: Fetch daily analytics from analytics_events collection
-  // For now, return mock data
-  const dates = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (6 - i));
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  });
-
-  return dates.map((date, i) => ({
-    date,
-    views: Math.floor(Math.random() * 50) + 20,
-    inquiries: Math.floor(Math.random() * 8) + 2,
-  }));
+  const days = Math.max(3, Math.min(30, limit > 7 ? limit : 7));
+  return getProductEventTrend(days);
 }
 
 /**
@@ -180,7 +167,9 @@ export async function getLeadFunnelData(): Promise<LeadFunnelData[]> {
  * Get recent activity for dashboard feed
  */
 export async function getRecentActivity(limit = 10): Promise<Array<{ type: string; message: string; timestamp: number }>> {
-  const [leads, invoices, products] = await Promise.all([getLeads(), getInvoices(), getProducts({}, 'newest', 10)]);
+  const [leads, invoices, products] = await Promise.all([getLeads(), getInvoices(), getAllProductsAdmin()]);
+
+  const recentProducts = [...products].sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)).slice(0, 10);
 
   const activities: Array<{ type: string; message: string; timestamp: number }> = [];
 
@@ -203,7 +192,7 @@ export async function getRecentActivity(limit = 10): Promise<Array<{ type: strin
   });
 
   // Add recent products
-  products.slice(0, 2).forEach((product) => {
+  recentProducts.slice(0, 2).forEach((product) => {
     activities.push({
       type: 'product',
       message: `Product updated: ${product.name}`,
