@@ -1,4 +1,3 @@
-<!-- BEGIN:nextjs-agent-rules -->
 # How this site reads data
 
 - **Visitors never touch the database.** Public pages read `src/lib/publicData.ts`, forms and counters post to `/api/leads`, `/api/testimonials` and `/api/track`, and `firestore.rules` allows admins only. Never import a Firestore read into a public component.
@@ -7,6 +6,7 @@
 - **The site address** comes only from `getSiteUrl()`. The business is in Cunupia, Trinidad. `worldofstone.co.za` is not ours.
 - **Deploy the site before `firestore.rules`.** Older versions of the site still read the database from the browser.
 
+<!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
