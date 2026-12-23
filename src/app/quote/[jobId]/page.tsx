@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { getJobByToken } from '@/lib/firestore';
+import { getJobByToken } from '@/lib/publicData';
 import { getQuotePaymentTermLabel } from '@/lib/quoteTerms';
 import type { Job, JobLineItem, JobStatus, ServiceType } from '@/types';
 import Navbar from '@/components/Navbar';

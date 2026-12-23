@@ -1,27 +1,24 @@
 import type { Metadata } from 'next';
-import { Inter, Cormorant_Garamond } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import PromotionPopup from '@/components/PromotionPopup';
 import { ToastProvider } from '@/components/ToastProvider';
 import WebVitalsTracker from '@/components/WebVitalsTracker';
-import { getActivePromotions } from '@/lib/firestore';
+import { getPublicPromotions } from '@/lib/publicData';
 import { AuthProvider } from '@/lib/auth-context';
 import PublicMobileBottomNav from '@/components/PublicMobileBottomNav';
 import { absoluteUrl, getSiteUrl } from '@/lib/seo/config';
 import { buildLocalBusinessJsonLd, buildOrganizationJsonLd, buildWebsiteJsonLd } from '@/lib/seo/knowledgeGraph';
 import type { Promotion } from '@/types';
 
-const inter = Inter({
-  variable: '--font-inter',
-  subsets: ['latin'],
-  display: 'swap',
-});
+const inter = localFont({ src: './fonts/inter-latin-wght-normal.woff2', variable: '--font-inter', weight: '100 900', display: 'swap' });
 
-const cormorant = Cormorant_Garamond({
+const cormorant = localFont({
+  src: [
+    { path: './fonts/cormorant-garamond-latin-wght-normal.woff2', weight: '300 700', style: 'normal' },
+    { path: './fonts/cormorant-garamond-latin-wght-italic.woff2', weight: '300 700', style: 'italic' },
+  ],
   variable: '--font-cormorant',
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600', '700'],
-  style: ['normal', 'italic'],
   display: 'swap',
 });
 
@@ -34,8 +31,8 @@ export const metadata: Metadata = {
     default: 'World of Stone — Premium Stone Materials',
     template: '%s | World of Stone',
   },
-  description: 'Premium granite, marble, and natural stone materials for construction, kitchens, interiors, and commercial projects. Supplier and installer based in South Africa.',
-  keywords: ['granite', 'marble', 'natural stone', 'stone supplier', 'kitchen stone', 'floor tiles', 'stone installer', 'South Africa'],
+  description: 'Premium granite, marble, and natural stone materials for construction, kitchens, interiors, and commercial projects. Supplier and installer in Trinidad and Tobago.',
+  keywords: ['granite', 'marble', 'natural stone', 'stone supplier', 'kitchen stone', 'floor tiles', 'stone installer', 'Trinidad and Tobago', 'Trinidad'],
   icons: {
     icon: [
       { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
@@ -67,7 +64,7 @@ export default async function RootLayout({
 }>) {
   let promotions: Promotion[] = [];
   try {
-    promotions = await getActivePromotions();
+    promotions = await getPublicPromotions();
   } catch {
     // Firestore unavailable during build or before setup — degrade gracefully
   }

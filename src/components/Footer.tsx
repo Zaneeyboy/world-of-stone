@@ -3,7 +3,7 @@ import { FaWhatsapp, FaInstagram } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { HiLocationMarker } from 'react-icons/hi';
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '27000000000';
+const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '18686204109';
 const CALL_NUMBER = process.env.NEXT_PUBLIC_CALL_NUMBER ?? '+18686204109';
 const INSTAGRAM_URL = process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? '#';
 const TIKTOK_URL = process.env.NEXT_PUBLIC_TIKTOK_URL ?? '#';

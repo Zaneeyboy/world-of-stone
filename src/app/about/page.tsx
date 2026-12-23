@@ -9,8 +9,9 @@ import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import { FaInstagram } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { HiLocationMarker } from 'react-icons/hi';
+import { getSiteUrl } from '@/lib/seo/config';
 
-const SITE_URL = 'https://worldofstone.co.za';
+const SITE_URL = getSiteUrl();
 
 export const metadata: Metadata = {
   title: 'About Us',
@@ -39,7 +40,7 @@ const MAPS_URL = process.env.NEXT_PUBLIC_MAPS_URL ?? 'https://maps.app.goo.gl/8q
 const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
 
 export default function AboutPage() {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+  const siteUrl = SITE_URL;
 
   return (
     <>

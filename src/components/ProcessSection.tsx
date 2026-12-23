@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion';
 import { HiCheck } from 'react-icons/hi';
+import { getSiteUrl } from '@/lib/seo/config';
 
 const steps = [
   {
@@ -23,7 +24,7 @@ const steps = [
 ];
 
 export default function ProcessSection() {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://worldofstone.co.za';
+  const siteUrl = getSiteUrl();
   const howToJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'HowTo',

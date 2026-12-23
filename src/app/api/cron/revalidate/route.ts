@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { revalidatePath, revalidateTag } from 'next/cache';
+import { revalidateTag } from 'next/cache';
 import { Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { logServerEvent } from '@/lib/serverObservability';
@@ -39,7 +39,7 @@ function isAuthorizedCronRequest(request: NextRequest): boolean {
   return scheme?.toLowerCase() === 'bearer' && token === secret;
 }
 
-export async function POST(request: NextRequest) {
+export async function GET(request: NextRequest) {
   if (!isAuthorizedCronRequest(request)) {
     return NextResponse.json({ ok: false, error: 'Unauthorized cron request' }, { status: 401 });
   }
@@ -48,24 +48,18 @@ export async function POST(request: NextRequest) {
     const nowMs = Date.now();
     const publishedCount = await publishDueScheduledPosts(nowMs);
 
-    revalidatePath('/blog', 'page');
-    revalidateTag('home-testimonials', 'max');
-    revalidateTag('blog', 'max');
+    if (publishedCount) revalidateTag('blog', { expire: 0 });
 
     logServerEvent({
       event: 'cron.revalidate.success',
       details: {
         publishedCount,
-        tags: ['home-testimonials', 'blog'],
-        paths: ['/blog'],
       },
     });
 
     return NextResponse.json({
       ok: true,
       publishedCount,
-      revalidatedTags: ['home-testimonials', 'blog'],
-      revalidatedPaths: ['/blog'],
     });
   } catch (error) {
     logServerEvent({

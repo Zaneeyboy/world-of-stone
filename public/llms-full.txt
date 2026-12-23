@@ -31,13 +31,13 @@ World of Stone provides premium stone materials and installation services for re
 - Rejected testimonials remain internal records and are not shown publicly.
 
 ## Canonical source URLs
-- https://worldofstone.co.za/
-- https://worldofstone.co.za/catalog
-- https://worldofstone.co.za/services
-- https://worldofstone.co.za/projects
-- https://worldofstone.co.za/about
-- https://worldofstone.co.za/contact
+- https://world-of-stone.vercel.app/
+- https://world-of-stone.vercel.app/catalog
+- https://world-of-stone.vercel.app/services
+- https://world-of-stone.vercel.app/projects
+- https://world-of-stone.vercel.app/about
+- https://world-of-stone.vercel.app/contact
 
 ## Technical discovery pointers
-- Sitemap: https://worldofstone.co.za/sitemap.xml
-- Robots: https://worldofstone.co.za/robots.txt
+- Sitemap: https://world-of-stone.vercel.app/sitemap.xml
+- Robots: https://world-of-stone.vercel.app/robots.txt

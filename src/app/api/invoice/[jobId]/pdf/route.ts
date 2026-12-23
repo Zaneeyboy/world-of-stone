@@ -2,44 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { createElement, type ReactElement } from 'react';
 import type { DocumentProps } from '@react-pdf/renderer';
-import { adminDb } from '@/lib/firebaseAdmin';
+import { getJobByToken } from '@/lib/publicData';
 import { buildPocketCardQrDataUrl } from '@/lib/pdfQr';
 import { InvoicePDF } from '@/lib/invoicePdf';
-import type { Job } from '@/types';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 interface RouteParams {
   params: Promise<{ jobId: string }>;
-}
-
-function tsToMs(value: unknown): number {
-  if (typeof value === 'number') return value;
-  if (value && typeof value === 'object' && 'toMillis' in value && typeof (value as { toMillis: () => number }).toMillis === 'function') {
-    return (value as { toMillis: () => number }).toMillis();
-  }
-  return Date.now();
-}
-
-function mapAdminJob(id: string, data: Record<string, unknown>): Job {
-  return {
-    ...(data as Omit<Job, 'id' | 'createdAt' | 'updatedAt'>),
-    id,
-    createdAt: tsToMs(data.createdAt),
-    updatedAt: tsToMs(data.updatedAt),
-    invoicedAt: data.invoicedAt ? tsToMs(data.invoicedAt) : undefined,
-    paymentDueDate: data.paymentDueDate ? tsToMs(data.paymentDueDate) : undefined,
-    lineItems: Array.isArray(data.lineItems) ? (data.lineItems as Job['lineItems']) : [],
-  };
-}
-
-async function getJobByTokenAdmin(id: string, token: string): Promise<Job | null> {
-  const snap = await adminDb.collection('jobs').doc(id).get();
-  if (!snap.exists) return null;
-  const job = mapAdminJob(snap.id, snap.data() as Record<string, unknown>);
-  if (job.accessToken !== token) return null;
-  return job;
 }
 
 export async function GET(request: NextRequest, { params }: RouteParams) {
@@ -52,7 +23,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
   let job;
   try {
-    job = await getJobByTokenAdmin(jobId, token);
+    job = await getJobByToken(jobId, token);
   } catch (err) {
     console.error('Invoice token lookup failed:', err);
     return new NextResponse('Server error', { status: 500 });

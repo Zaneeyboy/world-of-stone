@@ -5,8 +5,9 @@ import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import TestimonialForm from '@/components/TestimonialForm';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
+import { getSiteUrl } from '@/lib/seo/config';
 
-const SITE_URL = 'https://worldofstone.co.za';
+const SITE_URL = getSiteUrl();
 
 export const metadata: Metadata = {
   title: 'Share Your Testimonial | World of Stone',
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
 };
 
 export default function TestimonialsPage() {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+  const siteUrl = SITE_URL;
 
   return (
     <>

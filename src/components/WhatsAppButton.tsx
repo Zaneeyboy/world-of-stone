@@ -1,9 +1,10 @@
 'use client';
 
 import { FaWhatsapp } from 'react-icons/fa';
-import { incrementProductInquiry, trackEvent } from '@/lib/firestore';
+import { trackEvent } from '@/lib/track';
+import { getSiteUrl } from '@/lib/seo/config';
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '27000000000';
+const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '18686204109';
 
 interface WhatsAppButtonProps {
   productId?: string;
@@ -18,19 +19,14 @@ export default function WhatsAppButton({ productId, productName, productSlug, la
   const buildMessage = () => {
     if (message) return encodeURIComponent(message);
     if (productName) {
-      const url = productSlug ? `https://worldofstone.co.za/product/${productSlug}` : '';
+      const url = productSlug ? `${getSiteUrl()}/product/${productSlug}` : '';
       return encodeURIComponent(`Hi, I'm interested in *${productName}*.\n${url}\n\nCould you please send me more information and pricing?`);
     }
     return encodeURIComponent("Hi, I'm interested in your stone materials. Could you please send me more information?");
   };
 
-  const handleClick = async () => {
+  const handleClick = () => {
     if (productId) {
-      try {
-        await incrementProductInquiry(productId);
-      } catch {
-        // non-critical — don't block the user
-      }
       trackEvent('product_whatsapp_click', productId, {
         hasSlug: Boolean(productSlug),
         hasName: Boolean(productName),

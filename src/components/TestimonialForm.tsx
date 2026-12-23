@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { createTestimonial, checkTestimonialRateLimit } from '@/lib/firestore';
 import { toast } from 'sonner';
 import { HiCheckCircle, HiExclamationCircle, HiPhotograph, HiStar, HiX } from 'react-icons/hi';
 import { motion } from 'framer-motion';
@@ -160,34 +159,16 @@ export default function TestimonialForm() {
 
     setLoading(true);
     try {
-      try {
-        const rateLimit = await checkTestimonialRateLimit(identity, TESTIMONIAL_RATE_LIMIT.maxSubmissions, TESTIMONIAL_RATE_LIMIT.windowMs);
-        if (!rateLimit.allowed) {
-          const retryHours = Math.max(1, Math.ceil(rateLimit.retryAfterMs / (1000 * 60 * 60)));
-          toast.error(`You have reached the testimonial submission limit. Please try again in about ${retryHours} hour(s).`);
-          return;
-        }
-      } catch (rateLimitError) {
-        const code = (rateLimitError as { code?: string })?.code;
-        if (code !== 'permission-denied') {
-          console.warn('Rate limit check skipped due to permissions/configuration:', rateLimitError);
-        }
-      }
-
-      await createTestimonial({
-        clientName: form.clientName,
-        clientEmail: form.clientEmail.trim(),
-        clientCompany: form.clientCompany || undefined,
-        testimonialText: form.testimonialText,
-        rating: form.rating,
-        proofImages: proofImages.length > 0 ? proofImages : undefined,
-        linkedProjectId,
-        linkedJobId,
-        projectTitle,
-        invitationToken,
-        source: form.source,
-        status: 'pending', // Needs admin approval
+      const res = await fetch('/api/testimonials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...form, proofImages, linkedProjectId, linkedJobId, projectTitle, invitationToken }),
       });
+      if (!res.ok) {
+        const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+        toast.error(error ?? 'Failed to submit testimonial. Please try again.');
+        return;
+      }
 
       updateLocalRateLimit(identity);
 
@@ -206,11 +187,7 @@ export default function TestimonialForm() {
       }, 1000);
     } catch (error) {
       console.error(error);
-      const message =
-        (error as { code?: string })?.code === 'permission-denied'
-          ? 'Submission failed due to permissions. Please contact support or try again later.'
-          : 'Failed to submit testimonial. Please try again.';
-      toast.error(message);
+      toast.error('Failed to submit testimonial. Please try again.');
     } finally {
       setLoading(false);
     }

@@ -7,7 +7,7 @@ import WhatsAppButton from '@/components/WhatsAppButton';
 import { FaWhatsapp } from 'react-icons/fa';
 import { HiPhone, HiMail, HiLocationMarker } from 'react-icons/hi';
 import { motion } from 'framer-motion';
-import { createLead } from '@/lib/firestore';
+import { CONTACT_EMAIL } from '@/lib/seo/config';
 
 const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '18686204109';
 const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
@@ -53,19 +53,8 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
     e.preventDefault();
     setStatus('sending');
 
-    // Save lead to Firestore (fire-and-forget — don't block WhatsApp open)
-    createLead({
-      clientName: form.name,
-      clientPhone: form.phone,
-      clientEmail: form.email || undefined,
-      productIds: [],
-      materialTypes: [],
-      categories: [],
-      source: 'contact-form',
-      status: 'new',
-      notes: `Subject: ${form.subject}\n\n${form.message}`,
-      tags: [],
-    }).catch((err) => console.error('Failed to save lead:', err));
+    // Saved in the background; keepalive lets it finish while WhatsApp opens.
+    fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form), keepalive: true }).catch(() => {});
 
     // Build pre-filled WhatsApp message and open it directly
     const waText = encodeURIComponent(
@@ -133,17 +122,19 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                     </div>
                   </div>
 
+                  {CONTACT_EMAIL && (
                   <div className='flex items-start gap-3'>
                     <div className='w-8 h-8 border border-border flex items-center justify-center shrink-0 mt-0.5'>
                       <HiMail size={14} className='text-gold' />
                     </div>
                     <div>
                       <p className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-0.5'>Email</p>
-                      <a href='mailto:info@worldofstone.co.za' className='text-sm hover:text-gold transition-colors'>
-                        info@worldofstone.co.za
+                      <a href={`mailto:${CONTACT_EMAIL}`} className='text-sm hover:text-gold transition-colors'>
+                        {CONTACT_EMAIL}
                       </a>
                     </div>
                   </div>
+                  )}
 
                   <div className='flex items-start gap-3'>
                     <div className='w-8 h-8 border border-border flex items-center justify-center shrink-0 mt-0.5'>

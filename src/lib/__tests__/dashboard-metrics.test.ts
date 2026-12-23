@@ -8,6 +8,7 @@ const mockGetInvoiceStats = vi.fn();
 
 vi.mock('@/lib/firestore', () => ({
   getProducts: (...args: unknown[]) => mockGetProducts(...args),
+  getAllProductsAdmin: (...args: unknown[]) => mockGetProducts(...args),
   getLeads: (...args: unknown[]) => mockGetLeads(...args),
   getLeadConversionStats: (...args: unknown[]) => mockGetLeadConversionStats(...args),
   getInvoices: (...args: unknown[]) => mockGetInvoices(...args),
@@ -66,5 +67,13 @@ describe('dashboard metrics and analytics helpers', () => {
     expect(data[0].source).toBe('quote-form');
     expect(data[0].revenue).toBe(12000);
     expect(data.find((d) => d.source === 'product-page')?.totalLeads).toBe(1);
+  });
+
+  it('works out trends from real figures', async () => {
+    const { percentChange } = await import('@/lib/dashboardMetrics');
+    const day = 86_400_000;
+    const now = 100 * day;
+    expect(percentChange([{ at: now - day, value: 150 }, { at: now - 40 * day, value: 100 }], 30, now)).toBe(50);
+    expect(percentChange([{ at: now - day, value: 150 }], 30, now)).toBeNull();
   });
 });

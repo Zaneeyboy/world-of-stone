@@ -17,6 +17,7 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { refreshSite } from './refreshSite';
 import { parseBlogContent } from './blogContent';
 import type {
   Product,
@@ -55,9 +56,9 @@ const TESTIMONIALS = 'testimonials';
 const BLOG_POSTS = 'blog_posts';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+// Works for both the browser's and the server's Timestamp.
 function tsToMs(ts: Timestamp | number): number {
-  if (ts instanceof Timestamp) return ts.toMillis();
-  return ts;
+  return typeof ts === 'object' && ts !== null && 'toMillis' in ts ? ts.toMillis() : ts;
 }
 
 function tsToMsOr(ts: Timestamp | number | undefined | null, fallback: number): number {
@@ -65,7 +66,7 @@ function tsToMsOr(ts: Timestamp | number | undefined | null, fallback: number): 
   return tsToMs(ts);
 }
 
-function mapPromotion(id: string, data: Record<string, unknown>): Promotion {
+export function mapPromotion(id: string, data: Record<string, unknown>): Promotion {
   return {
     ...(data as Omit<Promotion, 'id' | 'createdAt' | 'expiresAt'>),
     id,
@@ -88,7 +89,7 @@ function getLineItemPricingMode(item: Job['lineItems'][number]): 'sqft' | 'sheet
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapProduct(id: string, data: any): Product {
+export function mapProduct(id: string, data: any): Product {
   return {
     ...data,
     id,
@@ -113,7 +114,7 @@ function mapProduct(id: string, data: any): Product {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapProject(id: string, data: any): Project {
+export function mapProject(id: string, data: any): Project {
   const now = Date.now();
   return {
     ...data,
@@ -138,7 +139,7 @@ function mapProject(id: string, data: any): Project {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapBlogPost(id: string, data: any): BlogPost {
+export function mapBlogPost(id: string, data: any): BlogPost {
   return {
     id,
     title: data.title ?? 'Untitled Post',
@@ -320,21 +321,6 @@ export async function getProductById(id: string): Promise<Product | null> {
   return mapProduct(snap.id, snap.data());
 }
 
-export async function incrementProductView(productId: string): Promise<void> {
-  const ref = doc(db, PRODUCTS, productId);
-  await updateDoc(ref, { viewCount: increment(1) });
-}
-
-export async function incrementProductInquiry(productId: string): Promise<void> {
-  const ref = doc(db, PRODUCTS, productId);
-  await updateDoc(ref, { inquiryCount: increment(1) });
-}
-
-export async function incrementProductShare(productId: string): Promise<void> {
-  const ref = doc(db, PRODUCTS, productId);
-  await updateDoc(ref, { shareCount: increment(1) });
-}
-
 // ─── Admin: Products ───────────────────────────────────────────────────────────
 export async function getAllProductsAdmin(): Promise<Product[]> {
   const q = query(collection(db, PRODUCTS), orderBy('createdAt', 'desc'));
@@ -351,6 +337,7 @@ export async function createProduct(data: Omit<Product, 'id' | 'createdAt' | 'up
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  await refreshSite('products');
   return ref.id;
 }
 
@@ -370,6 +357,7 @@ export async function updateProduct(id: string, data: Partial<Omit<Product, 'id'
 
   const ref = doc(db, PRODUCTS, id);
   await updateDoc(ref, { ...data, updatedAt: serverTimestamp() });
+  await refreshSite('products');
 }
 
 export async function deleteProduct(id: string): Promise<void> {
@@ -388,6 +376,7 @@ export async function deleteProduct(id: string): Promise<void> {
 
   // Soft-delete: mark as deleted and hidden
   await updateDoc(doc(db, PRODUCTS, id), { deleted: true, hidden: true, visibility: 'out-of-stock', updatedAt: serverTimestamp() });
+  await refreshSite('products');
 }
 
 // ─── Projects ──────────────────────────────────────────────────────────────────
@@ -421,15 +410,18 @@ export async function createProject(data: Omit<Project, 'id' | 'createdAt'>): Pr
     ...data,
     createdAt: serverTimestamp(),
   });
+  await refreshSite('projects');
   return ref.id;
 }
 
 export async function updateProject(id: string, data: Partial<Omit<Project, 'id' | 'createdAt'>>): Promise<void> {
   await updateDoc(doc(db, PROJECTS, id), data);
+  await refreshSite('projects');
 }
 
 export async function deleteProject(id: string): Promise<void> {
   await deleteDoc(doc(db, PROJECTS, id));
+  await refreshSite('projects');
 }
 
 // ─── Promotions ────────────────────────────────────────────────────────────────
@@ -560,11 +552,13 @@ export async function createPromotion(data: Omit<Promotion, 'id' | 'createdAt'>)
     ...data,
     createdAt: serverTimestamp(),
   });
+  await refreshSite('promotions');
   return ref.id;
 }
 
 export async function updatePromotion(id: string, data: Partial<Omit<Promotion, 'id' | 'createdAt'>>): Promise<void> {
   await updateDoc(doc(db, PROMOTIONS, id), data);
+  await refreshSite('promotions');
 }
 
 // ─── Blog ─────────────────────────────────────────────────────────────────────
@@ -729,6 +723,7 @@ export async function createBlogPost(data: Omit<BlogPost, 'id' | 'createdAt' | '
     updatedAt: serverTimestamp(),
   });
 
+  await refreshSite('blog');
   return ref.id;
 }
 
@@ -766,6 +761,7 @@ export async function updateBlogPost(id: string, data: Partial<Omit<BlogPost, 'i
   }
 
   await updateDoc(doc(db, BLOG_POSTS, id), updates);
+  await refreshSite('blog');
 }
 
 export async function deleteBlogPost(id: string): Promise<void> {
@@ -785,10 +781,7 @@ export async function deleteBlogPost(id: string): Promise<void> {
     archivedAt: Date.now(),
     updatedAt: serverTimestamp(),
   });
-}
-
-export async function incrementBlogPostView(postId: string): Promise<void> {
-  await updateDoc(doc(db, BLOG_POSTS, postId), { viewCount: increment(1) });
+  await refreshSite('blog');
 }
 
 // ─── Slug generation ───────────────────────────────────────────────────────────
@@ -803,7 +796,7 @@ export function generateSlug(name: string): string {
 
 // ─── Jobs ──────────────────────────────────────────────────────────────────────
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapJob(id: string, data: any): Job {
+export function mapJob(id: string, data: any): Job {
   return {
     ...data,
     id,
@@ -839,12 +832,6 @@ export async function getJob(id: string): Promise<Job | null> {
   const snap = await getDoc(doc(db, JOBS, id));
   if (!snap.exists()) return null;
   return mapJob(snap.id, snap.data());
-}
-
-export async function getJobByToken(id: string, token: string): Promise<Job | null> {
-  const job = await getJob(id);
-  if (!job || job.accessToken !== token) return null;
-  return job;
 }
 
 export async function createJob(data: Omit<Job, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
@@ -943,36 +930,6 @@ export async function generateInvoice(jobId: string, options: GenerateInvoiceOpt
 }
 
 // ─── Analytics ────────────────────────────────────────────────────────────────
-
-export type AnalyticsEventType =
-  | 'product_view'
-  | 'product_click'
-  | 'product_inquiry'
-  | 'product_share'
-  | 'product_whatsapp_click'
-  | 'product_contact_click'
-  | 'product_image_next'
-  | 'product_image_prev'
-  | 'product_image_select'
-  | 'quote_view'
-  | 'blog_view'
-  | 'web_vital';
-
-/**
- * Fire-and-forget analytics event tracking. Silently fails on error.
- */
-export function trackEvent(type: AnalyticsEventType, entityId: string, metadata?: Record<string, string | number | boolean>): void {
-  const date = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
-  addDoc(collection(db, ANALYTICS), {
-    type,
-    entityId,
-    date,
-    ...(metadata ? { metadata } : {}),
-    createdAt: serverTimestamp(),
-  }).catch(() => {
-    // Silent — analytics should never break UX
-  });
-}
 
 export interface DailyCount {
   date: string;
@@ -1080,9 +1037,9 @@ export async function getProductAnalytics(productId: string, days = 30): Promise
   const inquiryCounts: Record<string, number> = {};
 
   for (const d of snap.docs) {
-    const { type, date } = d.data() as { type: AnalyticsEventType; date: string };
+    const { type, date } = d.data() as { type: string; date: string };
     if (type === 'product_view') viewCounts[date] = (viewCounts[date] ?? 0) + 1;
-    if (type === 'product_inquiry') inquiryCounts[date] = (inquiryCounts[date] ?? 0) + 1;
+    if (type === 'product_inquiry' || type === 'product_whatsapp_click') inquiryCounts[date] = (inquiryCounts[date] ?? 0) + 1;
   }
 
   const views = Object.entries(viewCounts).map(([date, count]) => ({ date, count }));
@@ -1323,7 +1280,7 @@ const INVOICES = 'invoices';
 const INVOICE_ELIGIBLE_STATUSES: JobStatus[] = ['accepted', 'in_progress', 'completed', 'invoiced'];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapInvoice(id: string, data: any): Invoice {
+export function mapInvoice(id: string, data: any): Invoice {
   const paymentHistory = (data.paymentHistory ?? []) as InvoicePaymentRecord[];
   const amountPaidTTD = typeof data.amountPaidTTD === 'number' ? data.amountPaidTTD : paymentHistory.reduce((sum, payment) => sum + (payment.amountTTD || 0), 0);
   const balanceRemainingTTD = typeof data.balanceRemainingTTD === 'number' ? data.balanceRemainingTTD : Math.max(0, (data.totalTTD ?? 0) - amountPaidTTD);
@@ -1632,74 +1589,12 @@ export async function getInvoiceStats(): Promise<{
 // --- TESTIMONIALS ----------------------------------------------------------
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapTestimonial(id: string, data: any): Testimonial {
+export function mapTestimonial(id: string, data: any): Testimonial {
   return {
     ...data,
     id,
     createdAt: tsToMs(data.createdAt),
     approvedAt: data.approvedAt ? tsToMs(data.approvedAt) : undefined,
-  };
-}
-
-export async function createTestimonial(data: Omit<Testimonial, 'id' | 'createdAt'>): Promise<string> {
-  const ref = await addDoc(collection(db, TESTIMONIALS), {
-    ...data,
-    createdAt: serverTimestamp(),
-  });
-  return ref.id;
-}
-
-export async function checkTestimonialRateLimit(identity: string, maxSubmissions: number, windowMs: number): Promise<{ allowed: boolean; remaining: number; retryAfterMs: number }> {
-  const normalizedIdentity = identity.trim().toLowerCase();
-  if (!normalizedIdentity) {
-    return {
-      allowed: false,
-      remaining: 0,
-      retryAfterMs: windowMs,
-    };
-  }
-
-  const now = Date.now();
-  const windowStart = now - windowMs;
-
-  // Query only recent testimonials and then match identity client-side to avoid composite index requirements.
-  const q = query(collection(db, TESTIMONIALS), where('createdAt', '>=', Timestamp.fromMillis(windowStart)), limit(250));
-  const snap = await getDocs(q);
-
-  const recentMatches = snap.docs
-    .map((d) => d.data())
-    .filter((data) => {
-      const email = (data.clientEmail as string | undefined)?.trim().toLowerCase();
-      const name = (data.clientName as string | undefined)?.trim().toLowerCase();
-      return email === normalizedIdentity || name === normalizedIdentity;
-    });
-
-  const used = recentMatches.length;
-  const remaining = Math.max(0, maxSubmissions - used);
-
-  if (used < maxSubmissions) {
-    return {
-      allowed: true,
-      remaining,
-      retryAfterMs: 0,
-    };
-  }
-
-  let retryAfterMs = windowMs;
-  const oldestMatch = recentMatches.reduce<number | null>((oldest, item) => {
-    const createdAt = tsToMs(item.createdAt as Timestamp | number);
-    if (!oldest) return createdAt;
-    return Math.min(oldest, createdAt);
-  }, null);
-
-  if (oldestMatch) {
-    retryAfterMs = Math.max(0, oldestMatch + windowMs - now);
-  }
-
-  return {
-    allowed: false,
-    remaining,
-    retryAfterMs,
   };
 }
 
@@ -1739,8 +1634,10 @@ export async function updateTestimonial(id: string, data: Partial<Omit<Testimoni
     updates.approvedAt = serverTimestamp();
   }
   await updateDoc(doc(db, TESTIMONIALS, id), updates);
+  await refreshSite('testimonials');
 }
 
 export async function deleteTestimonial(id: string): Promise<void> {
   await deleteDoc(doc(db, TESTIMONIALS, id));
+  await refreshSite('testimonials');
 }

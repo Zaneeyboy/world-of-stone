@@ -6,12 +6,11 @@
 import { getAllProductsAdmin, getProductEventTrend, getProducts } from './firestore';
 import { getLeads, getLeadConversionStats } from './firestore';
 import { getInvoices, getInvoiceStats } from './firestore';
-import type { Lead, Invoice } from '@/types';
 
 export interface DashboardMetrics {
   revenue: {
     total: number;
-    trend: number;
+    trend: number | null;
     currencyTTD: number;
     currencyUSD: number;
   };
@@ -19,13 +18,13 @@ export interface DashboardMetrics {
     total: number;
     newCount: number;
     conversionRate: number;
-    trend: number;
+    trend: number | null;
   };
   invoices: {
     pendingCount: number;
     totalValue: number;
     overdueValue: number;
-    trend: number;
+    trend: number | null;
   };
   products: {
     mostViewedName: string;
@@ -46,29 +45,13 @@ export interface LeadFunnelData {
   value: number;
 }
 
-/**
- * Calculate revenue trend (compares revenue vs previous period)
- * For now, returns a static percentage. In production, track monthly data.
- */
-function calculateRevenueTrend(): number {
-  // TODO: Compare current month vs previous month
-  return 12;
-}
+const DAY = 86_400_000;
 
-/**
- * Calculate lead trend
- */
-function calculateLeadTrend(totalLeads: number): number {
-  // TODO: Compare current week vs previous week
-  return 5;
-}
-
-/**
- * Calculate invoice trend
- */
-function calculateInvoiceTrend(): number {
-  // TODO: Compare current month vs previous month
-  return -3; // Fewer invoices (negative trend)
+/** Percent change between the last `days` and the same stretch before it. Null when there is nothing to compare with. */
+export function percentChange(items: { at?: number; value: number }[], days: number, now = Date.now()): number | null {
+  const total = (from: number, to: number) => items.reduce((sum, { at, value }) => (at && at > from && at <= to ? sum + value : sum), 0);
+  const before = total(now - 2 * days * DAY, now - days * DAY);
+  return before ? ((total(now - days * DAY, now) - before) / before) * 100 : null;
 }
 
 /**
@@ -108,7 +91,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
   return {
     revenue: {
       total: totalRevenueTTD,
-      trend: calculateRevenueTrend(),
+      trend: percentChange(invoices.filter((i) => i.status === 'paid').map((i) => ({ at: i.paidAt, value: i.totalTTD || 0 })), 30, now),
       currencyTTD: totalRevenueTTD,
       currencyUSD: totalRevenueUSD,
     },
@@ -116,13 +99,13 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
       total: leads.length,
       newCount: newLeads,
       conversionRate: leadsStats?.conversionRate ?? 0,
-      trend: calculateLeadTrend(leads.length),
+      trend: percentChange(leads.map((l) => ({ at: l.createdAt, value: 1 })), 7, now),
     },
     invoices: {
       pendingCount: pendingInvoices.length,
       totalValue: pendingValue,
       overdueValue: overdueValue,
-      trend: calculateInvoiceTrend(),
+      trend: percentChange(invoices.map((i) => ({ at: i.issuedAt, value: 1 })), 30, now),
     },
     products: {
       mostViewedName: mostViewed?.name ?? 'N/A',
@@ -146,7 +129,6 @@ export async function getProductTrendData(limit = 5): Promise<ProductTrendData[]
  */
 export async function getLeadFunnelData(): Promise<LeadFunnelData[]> {
   const leads = await getLeads();
-  const stats = await getLeadConversionStats();
 
   const statusCounts = {
     new: leads.filter((l) => l.status === 'new').length,
@@ -286,7 +268,7 @@ export async function getSourceAttributionData(): Promise<Array<{ source: string
   // Attribute revenue to sources based on leads
   invoices.forEach((invoice) => {
     // Find the lead that generated this invoice
-    const leadId = leads.find((l) => l.id === invoice.linkedJobId || l.clientEmail === invoice.clientEmail)?.id;
+    const leadId = leads.find((l) => l.id === invoice.linkedJobId || (l.clientEmail && l.clientEmail === invoice.clientEmail))?.id;
     if (leadId) {
       const lead = leads.find((l) => l.id === leadId);
       if (lead) {

@@ -3,12 +3,12 @@
 > World of Stone is a supplier and installer of premium natural and engineered stone in Trinidad and Tobago.
 
 ## Main pages
-- https://worldofstone.co.za/
-- https://worldofstone.co.za/catalog
-- https://worldofstone.co.za/services
-- https://worldofstone.co.za/projects
-- https://worldofstone.co.za/about
-- https://worldofstone.co.za/contact
+- https://world-of-stone.vercel.app/
+- https://world-of-stone.vercel.app/catalog
+- https://world-of-stone.vercel.app/services
+- https://world-of-stone.vercel.app/projects
+- https://world-of-stone.vercel.app/about
+- https://world-of-stone.vercel.app/contact
 
 ## Key entities
 - Organization: World of Stone
@@ -17,6 +17,6 @@
 - Process: consultation, material selection, fabrication, installation
 
 ## Important discovery files
-- Sitemap: https://worldofstone.co.za/sitemap.xml
-- Robots: https://worldofstone.co.za/robots.txt
-- Full LLM summary: https://worldofstone.co.za/llms-full.txt
+- Sitemap: https://world-of-stone.vercel.app/sitemap.xml
+- Robots: https://world-of-stone.vercel.app/robots.txt
+- Full LLM summary: https://world-of-stone.vercel.app/llms-full.txt

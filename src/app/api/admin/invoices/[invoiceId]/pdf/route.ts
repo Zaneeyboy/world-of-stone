@@ -3,7 +3,8 @@ import { renderToBuffer } from '@react-pdf/renderer';
 import { createElement, type ReactElement } from 'react';
 import type { DocumentProps } from '@react-pdf/renderer';
 import { verifyAdminRequest } from '@/lib/serverAdminAuth';
-import { getInvoiceById } from '@/lib/firestore';
+import { adminDb } from '@/lib/firebaseAdmin';
+import { mapInvoice } from '@/lib/firestore';
 import { buildPocketCardQrDataUrl } from '@/lib/pdfQr';
 import { InvoiceDocument } from '@/lib/invoicePdf';
 
@@ -35,7 +36,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   }
 
   const { invoiceId } = await params;
-  const invoice = await getInvoiceById(invoiceId);
+  const snap = await adminDb.collection('invoices').doc(invoiceId).get();
+  const invoice = snap.exists ? mapInvoice(snap.id, snap.data()) : null;
 
   if (!invoice) {
     return new NextResponse('Invoice not found', { status: 404 });

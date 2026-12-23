@@ -4,7 +4,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import ProductDetailClient from './ProductDetailClient';
-import { getProductBySlug, getProducts } from '@/lib/firestore';
+import { getPublicProduct, getPublicProducts } from '@/lib/publicData';
 import { getSiteUrl } from '@/lib/seo/config';
 import { buildProductJsonLd } from '@/lib/seo/knowledgeGraph';
 
@@ -13,17 +13,12 @@ type Props = {
 };
 
 export async function generateStaticParams() {
-  try {
-    const products = await getProducts(undefined, 'newest', 100);
-    return products.filter((p) => typeof p.slug === 'string' && p.slug.trim().length > 0).map((p) => ({ slug: p.slug }));
-  } catch {
-    return [];
-  }
+  return (await getPublicProducts()).slice(0, 100).map((p) => ({ slug: p.slug || p.id }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const product = await getProductBySlug(slug).catch(() => null);
+  const product = await getPublicProduct(slug);
 
   if (!product) {
     return {
@@ -34,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const materialType = product.materialType.charAt(0).toUpperCase() + product.materialType.slice(1);
   const siteUrl = getSiteUrl();
   const resolvedProductPath = typeof product.slug === 'string' && product.slug.trim().length > 0 ? product.slug : product.id;
-  const title = `${product.name} | World of Stone`;
+  const title = product.name;
   const description = `${materialType} by World of Stone. ${product.description}`.slice(0, 170);
   const image = product.images[0] ?? undefined;
 
@@ -61,11 +56,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export const revalidate = 60;
+export const revalidate = 86400;
 
 export default async function ProductPage({ params }: Props) {
   const { slug } = await params;
-  const product = await getProductBySlug(slug).catch(() => null);
+  const product = await getPublicProduct(slug);
 
   if (!product) {
     notFound();

@@ -1,49 +1,15 @@
 import Link from 'next/link';
-import { unstable_cache } from 'next/cache';
-import { getApprovedTestimonials, getProjectById } from '@/lib/firestore';
+import { getPublicProjects, getPublicTestimonials } from '@/lib/publicData';
 import TestimonialsCarousel from '@/components/TestimonialsCarousel';
 
-const getDailyTestimonials = unstable_cache(
-  async () => {
-    const approved = await getApprovedTestimonials(200).catch(() => []);
-    if (approved.length <= 5) return approved;
-
-    const newestApproved = approved[0];
-    const pool = approved.slice(1);
-
-    // Deterministic day-seeded shuffle so all users see the same 5 for the day.
-    const daySeed = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    let seed = Number(daySeed) || 1;
-    const random = () => {
-      seed = (seed * 1664525 + 1013904223) % 4294967296;
-      return seed / 4294967296;
-    };
-
-    const shuffled = [...pool];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-
-    return [newestApproved, ...shuffled.slice(0, 4)];
-  },
-  ['home-approved-testimonials-daily'],
-  { revalidate: 86400, tags: ['home-testimonials'] },
-);
-
 export default async function TestimonialSection() {
-  const testimonials = await getDailyTestimonials();
-  const linkedProjectIds = Array.from(new Set(testimonials.map((t) => t.linkedProjectId).filter((id): id is string => Boolean(id))));
-
-  const linkedProjects = await Promise.all(linkedProjectIds.map((projectId) => getProjectById(projectId).catch(() => null)));
+  const [approved, projects] = await Promise.all([getPublicTestimonials(), getPublicProjects()]);
+  const testimonials = approved.slice(0, 5);
   const projectImagesById: Record<string, string[]> = {};
-
-  linkedProjectIds.forEach((projectId, index) => {
-    const project = linkedProjects[index];
-    if (project?.images?.length) {
-      projectImagesById[projectId] = project.images;
-    }
-  });
+  for (const { linkedProjectId } of testimonials) {
+    const images = projects.find((p) => p.id === linkedProjectId)?.images;
+    if (linkedProjectId && images?.length) projectImagesById[linkedProjectId] = images;
+  }
 
   return (
     <section className='py-16 md:py-24 bg-surface border-t border-border'>

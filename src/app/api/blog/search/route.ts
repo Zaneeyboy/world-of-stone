@@ -1,47 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getBlogPosts } from '@/lib/firestore';
+import { getPublicPosts } from '@/lib/publicData';
 import type { BlogPost } from '@/types';
 
 export const runtime = 'nodejs';
-
-function normalizePost(id: string, data: Record<string, unknown>): BlogPost {
-  const toMs = (value: unknown): number | undefined => {
-    if (typeof value === 'number') return value;
-    if (value && typeof value === 'object' && 'toMillis' in value && typeof (value as { toMillis?: unknown }).toMillis === 'function') {
-      return (value as { toMillis: () => number }).toMillis();
-    }
-    return undefined;
-  };
-
-  return {
-    id,
-    title: (data.title as string) ?? 'Untitled Post',
-    slug: (data.slug as string) ?? id,
-    excerpt: (data.excerpt as string) ?? '',
-    body: (data.body as string) ?? '',
-    status: (data.status as BlogPost['status']) ?? 'draft',
-    featured: Boolean(data.featured),
-    category: (data.category as BlogPost['category']) ?? 'other',
-    tags: (data.tags as string[]) ?? [],
-    keywords: (data.keywords as string[]) ?? [],
-    featuredImage: (data.featuredImage as string) ?? '',
-    featuredImageAlt: (data.featuredImageAlt as string) ?? '',
-    socialImage: (data.socialImage as string) ?? '',
-    socialImageAlt: (data.socialImageAlt as string) ?? '',
-    socialTitle: (data.socialTitle as string) ?? '',
-    socialDescription: (data.socialDescription as string) ?? '',
-    metaDescription: (data.metaDescription as string) ?? '',
-    authorName: (data.authorName as string) ?? 'World of Stone',
-    publishedAt: toMs(data.publishedAt),
-    scheduledFor: toMs(data.scheduledFor),
-    archivedAt: toMs(data.archivedAt),
-    rankOrder: data.rankOrder as number | undefined,
-    viewCount: (data.viewCount as number) ?? 0,
-    clickCount: (data.clickCount as number) ?? 0,
-    createdAt: toMs(data.createdAt) ?? Date.now(),
-    updatedAt: toMs(data.updatedAt) ?? Date.now(),
-  };
-}
 
 function tokenize(value: string): string[] {
   return value
@@ -90,19 +51,9 @@ export async function GET(request: NextRequest) {
     const pageSize = 5;
     const q = (request.nextUrl.searchParams.get('q') ?? '').trim();
 
-    const getPublishedPool = async (): Promise<BlogPost[]> => {
-      try {
-        const { adminDb } = await import('@/lib/firebaseAdmin');
-        const snap = await adminDb.collection('blog_posts').where('status', '==', 'published').orderBy('createdAt', 'desc').limit(250).get();
-        return snap.docs.map((doc) => normalizePost(doc.id, doc.data()));
-      } catch {
-        // Local/dev fallback when Firebase Admin env vars are not configured.
-        return getBlogPosts('published', 250);
-      }
-    };
 
     if (q) {
-      const all = await getPublishedPool();
+      const all = await getPublicPosts();
       const ranked = all
         .map((post) => ({ post, score: scoreMatch(post, q) }))
         .filter((entry) => entry.score > 0)
@@ -116,7 +67,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ items, page, pageSize, hasMore, total: ranked.length });
     }
 
-    const all = await getPublishedPool();
+    const all = await getPublicPosts();
     const start = (page - 1) * pageSize;
     const items = all.slice(start, start + pageSize);
     const hasMore = start + pageSize < all.length;

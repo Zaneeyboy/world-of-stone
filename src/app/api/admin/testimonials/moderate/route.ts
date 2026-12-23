@@ -125,7 +125,7 @@ export async function POST(request: NextRequest) {
     });
 
     if ((parsed.action === 'approve' || parsed.action === 'delete') && result.changedCount > 0) {
-      revalidateTag('home-testimonials', 'max');
+      revalidateTag('testimonials', { expire: 0 });
     }
 
     // Audit + operational signal.

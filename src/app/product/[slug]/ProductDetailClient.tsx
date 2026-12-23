@@ -6,11 +6,12 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { HiChevronLeft, HiChevronRight, HiEye } from 'react-icons/hi';
 import type { Product } from '@/types';
-import { incrementProductView, trackEvent } from '@/lib/firestore';
+import { trackEvent } from '@/lib/track';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import cfImageLoader from '@/lib/cfImageLoader';
 import ProductShareActions from '@/components/product/ProductShareActions';
 import ProductConnectSection from '@/components/product/ProductConnectSection';
+import { getSiteUrl } from '@/lib/seo/config';
 
 const materialLabel: Record<Product['materialType'], string> = {
   granite: 'Granite',
@@ -51,23 +52,20 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
   const productColorTags = Array.isArray(product.colorTags) ? product.colorTags : [];
   const productUses = Array.isArray(product.categories) ? product.categories : [];
 
-  const shareUrl = typeof window !== 'undefined' ? window.location.href : `https://worldofstone.co.za/product/${product.slug}`;
+  const shareUrl = typeof window !== 'undefined' ? window.location.href : `${getSiteUrl()}/product/${product.slug}`;
   const shareTitle = `${product.name} | World of Stone`;
   const shareText = `${materialLabel[product.materialType]} - ${product.description.slice(0, 120)}`;
 
   useEffect(() => {
-    incrementProductView(product.id).catch(() => {});
     trackEvent('product_view', product.id);
   }, [product.id]);
 
   const prevImage = () => {
     setActiveImage((i) => (i - 1 + productImages.length) % productImages.length);
-    trackEvent('product_image_prev', product.id);
   };
 
   const nextImage = () => {
     setActiveImage((i) => (i + 1) % productImages.length);
-    trackEvent('product_image_next', product.id);
   };
 
   const effectivePrice = product.pricePerSqFt ?? product.pricePerSheet ?? product.price;
@@ -173,7 +171,6 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
                     key={i}
                     onClick={() => {
                       setActiveImage(i);
-                      trackEvent('product_image_select', product.id, { imageIndex: i + 1 });
                     }}
                     className={`relative shrink-0 w-20 h-24 rounded-xl border-2 overflow-hidden transition-all duration-200 ${activeImage === i ? 'border-gold shadow-[0_0_0_2px_rgba(199,105,31,0.2)]' : 'border-border hover:border-stone'}`}
                   >

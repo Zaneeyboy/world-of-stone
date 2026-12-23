@@ -88,7 +88,7 @@ export default function AdminLoginPage() {
                     onChange={(e) => setEmail(e.target.value)}
                     required
                     autoComplete='email'
-                    placeholder='admin@worldofstone.co.za'
+                    placeholder='you@example.com'
                     className='w-full rounded-lg bg-background border border-border text-foreground text-sm px-4 py-3 focus:outline-none focus:border-gold placeholder-foreground-muted/50 transition-colors'
                   />
                 </div>

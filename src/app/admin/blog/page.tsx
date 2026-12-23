@@ -88,18 +88,6 @@ async function uploadSingleFile(file: File): Promise<string> {
   return `https://imagedelivery.net/${ACCOUNT_HASH}/${id}/public`;
 }
 
-async function triggerBlogRevalidation(): Promise<void> {
-  try {
-    const headers = await getFirebaseAuthHeaders();
-    await fetch('/api/admin/blog/revalidate', {
-      method: 'POST',
-      headers,
-    });
-  } catch {
-    // Revalidation is best-effort. Publishing should still succeed if this fails.
-  }
-}
-
 function formatStatus(post: BlogPost): string {
   if (post.status === 'scheduled') {
     if (isBlogPostPubliclyVisible(post)) return 'scheduled (live)';
@@ -372,7 +360,6 @@ export default function AdminBlogPage() {
           }
 
           if (payload.status === 'published') {
-            await triggerBlogRevalidation();
           }
 
           writeCompleted = true;
@@ -450,7 +437,6 @@ export default function AdminBlogPage() {
 
       if (action === 'publish-now') {
         await updateBlogPost(post.id, { status: 'published', scheduledFor: null as unknown as number });
-        await triggerBlogRevalidation();
         toast.success('Post published now');
       }
 

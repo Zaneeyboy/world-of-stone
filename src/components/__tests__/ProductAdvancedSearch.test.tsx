@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { ProductAdvancedSearch } from '@/components/ProductAdvancedSearch';
 import type { Product } from '@/types';
 
-vi.mock('@/lib/firestore', () => ({
+vi.mock('@/lib/track', () => ({
   trackEvent: vi.fn(),
 }));
 
@@ -23,6 +23,11 @@ const products: Product[] = [
     pricePerSqFt: 180,
     featured: false,
     hidden: false,
+    visibility: 'public',
+    categories: [],
+    tags: [],
+    availability: 'in_stock',
+    useCases: [],
     viewCount: 0,
     inquiryCount: 0,
     createdAt: 1,
@@ -42,6 +47,11 @@ const products: Product[] = [
     pricePerSqFt: 320,
     featured: false,
     hidden: false,
+    visibility: 'public',
+    categories: [],
+    tags: [],
+    availability: 'in_stock',
+    useCases: [],
     viewCount: 0,
     inquiryCount: 0,
     createdAt: 1,

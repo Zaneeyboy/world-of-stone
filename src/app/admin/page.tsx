@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useState } from 'react';
 import AdminShell from '@/components/admin/AdminShell';
@@ -8,6 +8,8 @@ import { SkeletonGrid, SkeletonChart } from '@/components/admin/SkeletonCard';
 import { getDashboardMetrics, getProductTrendData, getLeadFunnelData, getRecentActivity, type DashboardMetrics } from '@/lib/dashboardMetrics';
 import Link from 'next/link';
 import { HiArrowRight, HiCurrencyDollar, HiUserGroup, HiClipboardList, HiTrendingUp, HiChartBar, HiPlus } from 'react-icons/hi';
+
+const trendOf = (value?: number | null) => (value == null ? undefined : { value, direction: value >= 0 ? ('up' as const) : ('down' as const) });
 
 export default function AdminDashboard() {
   return (
@@ -72,7 +74,7 @@ function DashboardContent() {
               title='Total Revenue'
               value={`TTD ${metrics?.revenue.currencyTTD.toLocaleString('en-US', { maximumFractionDigits: 0 }) || '0'}`}
               subtitle={`USD $${(metrics?.revenue.currencyUSD || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
-              trend={{ value: metrics?.revenue.trend || 0, direction: (metrics?.revenue.trend || 0) >= 0 ? 'up' : 'down' }}
+              trend={trendOf(metrics?.revenue.trend)}
               color='green'
               icon={<HiCurrencyDollar size={24} />}
             />
@@ -81,7 +83,7 @@ function DashboardContent() {
               title='Active Leads'
               value={metrics?.leads.total || 0}
               subtitle={`${metrics?.leads.newCount || 0} new this week`}
-              trend={{ value: metrics?.leads.trend || 0, direction: (metrics?.leads.trend || 0) >= 0 ? 'up' : 'down' }}
+              trend={trendOf(metrics?.leads.trend)}
               color='blue'
               icon={<HiUserGroup size={24} />}
             />
@@ -90,7 +92,7 @@ function DashboardContent() {
               title='Pending Invoices'
               value={metrics?.invoices.pendingCount || 0}
               subtitle={`TTD ${(metrics?.invoices.totalValue || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
-              trend={{ value: Math.abs(metrics?.invoices.trend || 0), direction: (metrics?.invoices.trend || 0) <= 0 ? 'down' : 'up' }}
+              trend={trendOf(metrics?.invoices.trend)}
               color='amber'
               icon={<HiClipboardList size={24} />}
             />

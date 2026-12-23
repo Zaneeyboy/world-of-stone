@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { HiArrowTopRightOnSquare } from 'react-icons/hi2';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import PageWrapper from '@/components/PageWrapper';
-import { getApprovedTestimonials, getProjectById } from '@/lib/firestore';
+import { getPublicProject, getPublicProjects, getPublicTestimonials } from '@/lib/publicData';
 import { getSiteUrl } from '@/lib/seo/config';
 import { buildProjectJsonLd } from '@/lib/seo/knowledgeGraph';
 import type { MaterialType, Project } from '@/types';
@@ -41,9 +42,15 @@ const MATERIAL_LABELS: Record<MaterialType, string> = {
   other: 'Other',
 };
 
+export const revalidate = 86400;
+
+export async function generateStaticParams() {
+  return (await getPublicProjects()).slice(0, 100).map((p) => ({ id: p.id }));
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const project = await getProjectById(id);
+  const project = await getPublicProject(id);
   const siteUrl = getSiteUrl();
 
   if (!project) {
@@ -53,7 +60,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   return {
-    title: `${project.title} | Project`,
+    title: project.title,
     description: project.description,
     alternates: {
       canonical: `${siteUrl}/projects/${project.id}`,
@@ -83,26 +90,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProjectDetailPage({ params }: Props) {
   const { id } = await params;
-  const [project, approvedTestimonials] = await Promise.all([getProjectById(id), getApprovedTestimonials(300)]);
+  const [project, approvedTestimonials] = await Promise.all([getPublicProject(id), getPublicTestimonials()]);
 
-  if (!project) {
-    return (
-      <>
-        <Navbar />
-        <PageWrapper>
-          <div className='max-w-4xl mx-auto px-6 lg:px-8 py-20 text-center'>
-            <h1 className='font-display text-4xl font-semibold mb-3'>Project Not Found</h1>
-            <p className='text-foreground-muted mb-8'>The project you requested is unavailable.</p>
-            <Link href='/projects' className='inline-flex items-center gap-2 px-6 py-3 border border-gold text-gold hover:bg-gold hover:text-background transition-colors'>
-              Back to Projects
-            </Link>
-          </div>
-        </PageWrapper>
-        <Footer />
-        <WhatsAppButton variant='floating' />
-      </>
-    );
-  }
+  if (!project) notFound();
 
   const linkedTestimonials = approvedTestimonials.filter((testimonial) => testimonial.linkedProjectId === project.id).slice(0, 6);
   const primaryImage = project.images?.[0];

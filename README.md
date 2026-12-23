@@ -21,11 +21,12 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 Set these in your `.env.local` file to control contact/social links:
 
 ```bash
+NEXT_PUBLIC_SITE_URL=https://world-of-stone.vercel.app
 NEXT_PUBLIC_POCKETCARD_URL=https://pocketcard.example/world-of-stone
 NEXT_PUBLIC_MAPS_URL=https://maps.app.goo.gl/8q9uzZbqeAodc49x9
 NEXT_PUBLIC_XENOVIA_LINK_URL=https://xenoviatech.com
 NEXT_PUBLIC_COMPANY_NAME=World of Stone
-NEXT_PUBLIC_COMPANY_ADDRESS=LP #17 Saddle Road, Maraval, Trinidad & Tobago
+NEXT_PUBLIC_COMPANY_ADDRESS=#106 Bejucal Road, Cunupia, Trinidad and Tobago
 NEXT_PUBLIC_DIRECT_PHONE_NUMBER=+18680000000
 NEXT_PUBLIC_COMPANY_EMAIL=info@worldofstone.tt
 NEXT_PUBLIC_COMPANY_WEBSITE=worldofstone.tt

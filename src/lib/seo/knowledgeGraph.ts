@@ -28,7 +28,7 @@ export function buildLocalBusinessJsonLd() {
     name: 'World of Stone',
     url: siteUrl,
     image: absoluteUrl('/android-chrome-512x512.png'),
-    telephone: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || undefined,
+    telephone: process.env.NEXT_PUBLIC_CALL_NUMBER || '+18686204109',
     address: {
       '@type': 'PostalAddress',
       streetAddress: '106 Bejucal Road',

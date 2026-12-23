@@ -5,7 +5,7 @@ import { FaWhatsapp } from 'react-icons/fa';
 import { HiPhone } from 'react-icons/hi';
 import { motion } from 'framer-motion';
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '27000000000';
+const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '18686204109';
 const DIRECT_PHONE_NUMBER = process.env.NEXT_PUBLIC_DIRECT_PHONE_NUMBER ?? WHATSAPP_NUMBER;
 
 export default function ContactBanner() {

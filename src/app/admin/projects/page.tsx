@@ -12,6 +12,7 @@ import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
 import { getCache, setCache, invalidateCache, CACHE_KEYS } from '@/lib/adminCache';
 import ImageUploader from '@/components/ImageUploader';
 import { getFirebaseAuthHeaders } from '@/lib/clientAuthHeaders';
+import { getSiteUrl } from '@/lib/seo/config';
 
 export default function AdminProjectsPage() {
   return (
@@ -99,21 +100,8 @@ function ProjectsContent() {
       });
   }, []);
 
-  const triggerContentRevalidation = async (payload: { entity: 'projects'; projectId?: string }) => {
-    try {
-      const headers = await getFirebaseAuthHeaders();
-      await fetch('/api/admin/revalidate-content', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-      });
-    } catch {
-      // Best-effort; admin action should still succeed.
-    }
-  };
-
   const getTestimonialLink = (project: Project) => {
-    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : 'https://worldofstone.co.za');
+    const baseUrl = getSiteUrl();
     return `${baseUrl}/testimonials?projectId=${project.id}&projectTitle=${encodeURIComponent(project.title)}`;
   };
 
@@ -130,7 +118,7 @@ function ProjectsContent() {
   };
 
   const getProjectLink = (project: Project) => {
-    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : 'https://worldofstone.co.za');
+    const baseUrl = getSiteUrl();
     return `${baseUrl}/projects/${project.id}`;
   };
 
@@ -377,11 +365,9 @@ function ProjectsContent() {
       if (editingId) {
         await updateProject(editingId, data);
         toast.success('Project updated successfully');
-        await triggerContentRevalidation({ entity: 'projects', projectId: editingId });
       } else {
         const createdId = await createProject(data as Omit<Project, 'id' | 'createdAt'>);
         toast.success('Project created successfully');
-        await triggerContentRevalidation({ entity: 'projects', projectId: createdId });
       }
 
       invalidateCache(CACHE_KEYS.PROJECTS);
@@ -406,7 +392,6 @@ function ProjectsContent() {
     try {
       await deleteProject(id);
       toast.success('Project deleted successfully');
-      await triggerContentRevalidation({ entity: 'projects' });
       invalidateCache(CACHE_KEYS.PROJECTS);
       await loadProjects(true);
     } catch (err) {

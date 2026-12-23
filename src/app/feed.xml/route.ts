@@ -1,4 +1,4 @@
-import { getBlogPosts } from '@/lib/firestore';
+import { getPublicPosts } from '@/lib/publicData';
 import { absoluteUrl, getSiteUrl } from '@/lib/seo/config';
 
 function xmlEscape(value: string): string {
@@ -14,7 +14,7 @@ function stripHtml(value: string): string {
 
 export async function GET() {
   const siteUrl = getSiteUrl();
-  const posts = await getBlogPosts('published', 100).catch(() => []);
+  const posts = (await getPublicPosts()).slice(0, 100);
 
   const items = posts
     .map((post) => {
@@ -36,7 +36,7 @@ export async function GET() {
     .join('');
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
     <title>World of Stone Journal</title>
     <link>${absoluteUrl('/blog')}</link>
@@ -44,10 +44,8 @@ export async function GET() {
     <language>en</language>
     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
     <generator>Next.js</generator>
-    <managingEditor>info@worldofstone.co.za (World of Stone)</managingEditor>
-    <webMaster>info@worldofstone.co.za (World of Stone)</webMaster>
     <ttl>60</ttl>
-    <atom:link href="${absoluteUrl('/feed.xml')}" rel="self" type="application/rss+xml" xmlns:atom="http://www.w3.org/2005/Atom" />
+    <atom:link href="${absoluteUrl('/feed.xml')}" rel="self" type="application/rss+xml" />
     ${items}
   </channel>
 </rss>`;

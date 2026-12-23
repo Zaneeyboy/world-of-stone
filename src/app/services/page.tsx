@@ -8,8 +8,9 @@ import PageWrapper from '@/components/PageWrapper';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import SectionReveal from '@/components/SectionReveal';
 import { HiArrowRight, HiCheckCircle } from 'react-icons/hi';
+import { getSiteUrl } from '@/lib/seo/config';
 
-const SITE_URL = 'https://worldofstone.co.za';
+const SITE_URL = getSiteUrl();
 const SERVICES_HERO_IMAGE = 'https://imagedelivery.net/ecdEo-DBm7G7aeUYmdFLBA/25b7565c-6988-4d52-dde8-08377f32c900/w=800';
 
 export const metadata: Metadata = {
@@ -138,7 +139,7 @@ const serviceFaqs = [
 ];
 
 export default function ServicesPage() {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+  const siteUrl = SITE_URL;
   const servicesJsonLd = {
     '@context': 'https://schema.org',
     '@graph': services.map((svc) => ({

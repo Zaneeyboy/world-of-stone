@@ -1,14 +1,14 @@
-'use client';
-
-import { useEffect, useState, useCallback } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { getJobByToken } from '@/lib/firestore';
-import type { Job } from '@/types';
+import type { Metadata } from 'next';
+import { getJobByToken } from '@/lib/publicData';
+import { CONTACT_EMAIL } from '@/lib/seo/config';
 import { HiDownload, HiCheckCircle, HiClock, HiExclamationCircle } from 'react-icons/hi';
 
 interface PageProps {
   params: Promise<{ jobId: string }>;
+  searchParams: Promise<{ token?: string }>;
 }
+
+export const metadata: Metadata = { title: 'Invoice', robots: { index: false, follow: false } };
 
 function fmtTTD(n: number) {
   return n.toLocaleString('en-TT', { minimumFractionDigits: 2 });
@@ -22,46 +22,13 @@ function fmtDate(ms: number) {
   });
 }
 
-export default function InvoicePage({ params }: PageProps) {
-  const searchParams = useSearchParams();
-  const [job, setJob] = useState<Job | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [jobId, setJobId] = useState<string>('');
-
-  useEffect(() => {
-    params.then((p) => setJobId(p.jobId));
-  }, [params]);
-
-  const load = useCallback(async () => {
-    if (!jobId) return;
-    const token = searchParams.get('token');
-    if (!token) {
-      setError('Invalid link — missing access token.');
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const found = await getJobByToken(jobId, token);
-      if (!found) {
-        setError('Invoice not found or access link is invalid.');
-      } else if (!found.invoiceNumber) {
-        setError('No invoice has been generated for this job yet.');
-      } else {
-        setJob(found);
-      }
-    } catch {
-      setError('Failed to load invoice. Please try again.');
-    }
-    setLoading(false);
-  }, [jobId, searchParams]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const pdfUrl = job && searchParams.get('token') ? `/api/invoice/${jobId}/pdf?token=${searchParams.get('token')}` : null;
+export default async function InvoicePage({ params, searchParams }: PageProps) {
+  const { jobId } = await params;
+  const { token } = await searchParams;
+  const found = token ? await getJobByToken(jobId, token) : null;
+  const job = found?.invoiceNumber ? found : null;
+  const error = !token ? 'Invalid link — missing access token.' : !found ? 'Invoice not found or access link is invalid.' : !job ? 'No invoice has been generated for this job yet.' : null;
+  const pdfUrl = job && token ? `/api/invoice/${encodeURIComponent(jobId)}/pdf?token=${encodeURIComponent(token)}` : null;
 
   return (
     <div className='min-h-screen bg-background text-foreground'>
@@ -86,12 +53,6 @@ export default function InvoicePage({ params }: PageProps) {
       </header>
 
       <main className='max-w-2xl mx-auto px-6 py-12'>
-        {loading && (
-          <div className='flex justify-center py-24'>
-            <div className='w-8 h-8 border-2 border-gold/30 border-t-gold rounded-full animate-spin' />
-          </div>
-        )}
-
         {error && (
           <div className='flex flex-col items-center py-24 text-center gap-4'>
             <HiExclamationCircle size={40} className='text-foreground-muted' />
@@ -201,11 +162,7 @@ export default function InvoicePage({ params }: PageProps) {
             <div className='p-4 border border-gold/30'>
               <p className='text-[10px] text-gold uppercase tracking-widest font-semibold mb-2'>Payment Instructions</p>
               <p className='text-sm text-foreground-muted'>
-                Please make payment within the specified due date. Bank transfer details will be provided upon request. Contact us at{' '}
-                <a href='mailto:info@worldofstone.tt' className='text-gold hover:underline'>
-                  info@worldofstone.tt
-                </a>{' '}
-                or WhatsApp for any queries.
+                Please make payment within the specified due date. Bank transfer details will be provided upon request. Contact us on WhatsApp{CONTACT_EMAIL && ` or at ${CONTACT_EMAIL}`} for any queries.
               </p>
             </div>
           </div>

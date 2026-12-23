@@ -96,7 +96,7 @@ export function FunnelVisualization({ stages, title }: { stages: Array<{ name: s
       <div className='space-y-4'>
         {stages.map((stage, i) => {
           const percentage = (stage.value / maxValue) * 100;
-          const conversionFromPrevious = i === 0 ? 100 : ((stage.value / stages[i - 1].value) * 100).toFixed(1);
+          const conversionFromPrevious = i === 0 || !stages[i - 1].value ? 0 : ((stage.value / stages[i - 1].value) * 100).toFixed(1);
 
           return (
             <div key={stage.name}>

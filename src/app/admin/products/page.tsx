@@ -16,6 +16,7 @@ import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
 import { getCache, setCache, invalidateCache, CACHE_KEYS } from '@/lib/adminCache';
 import Image from 'next/image';
 import { getFirebaseAuthHeaders } from '@/lib/clientAuthHeaders';
+import { getSiteUrl } from '@/lib/seo/config';
 
 export default function AdminProductsPage() {
   return (
@@ -336,22 +337,9 @@ function ProductsContent() {
   }, []);
 
   const getProductPublicLink = (product: Product) => {
-    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : 'https://worldofstone.co.za');
+    const baseUrl = getSiteUrl();
     const pathPart = typeof product.slug === 'string' && product.slug.trim().length > 0 ? product.slug : product.id;
     return `${baseUrl}/product/${pathPart}`;
-  };
-
-  const triggerContentRevalidation = async (payload: { entity: 'products'; productPath?: string }) => {
-    try {
-      const headers = await getFirebaseAuthHeaders();
-      await fetch('/api/admin/revalidate-content', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-      });
-    } catch {
-      // Revalidation is best-effort; admin save/delete should still complete.
-    }
   };
 
   const handleCopyProductLink = async (product: Product) => {
@@ -631,11 +619,9 @@ function ProductsContent() {
         toast.success('Product updated');
         const existing = products.find((p) => p.id === editingId);
         const productPath = `/product/${existing?.slug || editingId}`;
-        await triggerContentRevalidation({ entity: 'products', productPath });
       } else {
         const createdId = await createProduct(data);
         toast.success('Product created');
-        await triggerContentRevalidation({ entity: 'products', productPath: `/product/${createdId}` });
       }
 
       invalidateCache(CACHE_KEYS.PRODUCTS);
@@ -655,7 +641,6 @@ function ProductsContent() {
     try {
       await deleteProduct(deleteTarget);
       toast.success('Product deleted');
-      await triggerContentRevalidation({ entity: 'products' });
       invalidateCache(CACHE_KEYS.PRODUCTS);
       await loadProducts(true);
     } catch (err) {
