@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { getJobByToken } from '@/lib/publicData';
+import { getCustomerInvoiceByToken, getJobByToken } from '@/lib/publicData';
+import { calculateJobTotals } from '@/lib/money';
 import { CONTACT_EMAIL } from '@/lib/seo/config';
 import { HiDownload, HiCheckCircle, HiClock, HiExclamationCircle } from 'react-icons/hi';
 
@@ -26,9 +27,10 @@ export default async function InvoicePage({ params, searchParams }: PageProps) {
   const { jobId } = await params;
   const { token } = await searchParams;
   const found = token ? await getJobByToken(jobId, token) : null;
-  const job = found?.invoiceNumber ? found : null;
+  const job = token ? await getCustomerInvoiceByToken(jobId, token) : null;
   const error = !token ? 'Invalid link — missing access token.' : !found ? 'Invoice not found or access link is invalid.' : !job ? 'No invoice has been generated for this job yet.' : null;
   const pdfUrl = job && token ? `/api/invoice/${encodeURIComponent(jobId)}/pdf?token=${encodeURIComponent(token)}` : null;
+  const totals = job ? calculateJobTotals(job) : null;
 
   return (
     <div className='min-h-screen bg-background text-foreground'>
@@ -132,21 +134,27 @@ export default async function InvoicePage({ params, searchParams }: PageProps) {
 
             {/* Totals */}
             <div className='flex flex-col items-end gap-2'>
-              {(job.vatPercent ?? 0) > 0 && (
-                <>
-                  <div className='flex justify-between w-64'>
-                    <p className='text-sm text-foreground-muted'>Subtotal</p>
-                    <p className='text-sm'>TTD {fmtTTD(job.totalAmountTTD)}</p>
-                  </div>
-                  <div className='flex justify-between w-64'>
-                    <p className='text-sm text-foreground-muted'>VAT ({job.vatPercent}%)</p>
-                    <p className='text-sm'>TTD {fmtTTD(job.totalAmountTTD * ((job.vatPercent ?? 0) / 100))}</p>
-                  </div>
-                </>
+              {totals && (totals.discountAmountTTD > 0 || totals.vatPercent > 0) && (
+                <div className='flex justify-between w-64'>
+                  <p className='text-sm text-foreground-muted'>Subtotal</p>
+                  <p className='text-sm'>TTD {fmtTTD(totals.subtotalBeforeDiscountTTD)}</p>
+                </div>
+              )}
+              {totals && totals.discountAmountTTD > 0 && (
+                <div className='flex justify-between w-64'>
+                  <p className='text-sm text-foreground-muted'>Discount</p>
+                  <p className='text-sm'>TTD {fmtTTD(totals.discountAmountTTD)}</p>
+                </div>
+              )}
+              {totals && totals.vatPercent > 0 && (
+                <div className='flex justify-between w-64'>
+                  <p className='text-sm text-foreground-muted'>VAT ({totals.vatPercent}%)</p>
+                  <p className='text-sm'>TTD {fmtTTD(totals.vatAmountTTD)}</p>
+                </div>
               )}
               <div className='flex justify-between w-64 pt-2 border-t border-gold/30'>
                 <p className='text-sm text-foreground-muted'>Total Due</p>
-                <p className='text-lg font-semibold text-gold'>TTD {fmtTTD(job.totalAmountTTD * (1 + (job.vatPercent ?? 0) / 100))}</p>
+                <p className='text-lg font-semibold text-gold'>TTD {fmtTTD(totals?.totalTTD ?? job.totalAmountTTD)}</p>
               </div>
             </div>
 
