@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { createElement, type ReactElement } from 'react';
 import type { DocumentProps } from '@react-pdf/renderer';
-import { getJobByToken } from '@/lib/publicData';
+import { getCustomerInvoiceByToken } from '@/lib/publicData';
 import { buildPocketCardQrDataUrl } from '@/lib/pdfQr';
 import { InvoicePDF } from '@/lib/invoicePdf';
 
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
   let job;
   try {
-    job = await getJobByToken(jobId, token);
+    job = await getCustomerInvoiceByToken(jobId, token);
   } catch (err) {
     console.error('Invoice token lookup failed:', err);
     return new NextResponse('Server error', { status: 500 });

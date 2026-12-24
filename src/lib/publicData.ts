@@ -3,8 +3,9 @@ import { timingSafeEqual } from 'node:crypto';
 import { unstable_cache } from 'next/cache';
 import { cache } from 'react';
 import { adminDb } from './firebaseAdmin';
-import { isBlogPostPubliclyVisible, mapBlogPost, mapJob, mapProduct, mapProject, mapPromotion, mapTestimonial } from './firestore';
-import type { BlogPost, Job, Product, Project, Promotion, Testimonial } from '@/types';
+import { isBlogPostPubliclyVisible, mapBlogPost, mapInvoice, mapJob, mapProduct, mapProject, mapPromotion, mapTestimonial } from './firestore';
+import { customerInvoiceIsAvailable } from './money';
+import type { BlogPost, Invoice, Job, Product, Project, Promotion, Testimonial } from '@/types';
 
 /**
  * Everything the public site reads. Each list is read once and kept until an
@@ -79,4 +80,23 @@ export const getJobByToken = cache(async (id: string, token: string): Promise<Jo
   const job = mapJob(snap.id, snap.data());
   const [a, b] = [Buffer.from(String(job.accessToken ?? '')), Buffer.from(token)];
   return a.length > 0 && a.length === b.length && timingSafeEqual(a, b) ? job : null;
+});
+
+/** Customer invoice view. Uses the job invoice number when present, otherwise a linked invoice created from the job. */
+export const getCustomerInvoiceByToken = cache(async (id: string, token: string): Promise<Job | null> => {
+  const job = await getJobByToken(id, token);
+  if (!job) return null;
+  if (job.invoiceNumber) return job;
+
+  const snap = await adminDb.collection('invoices').where('linkedJobId', '==', id).limit(5).get();
+  const invoices = snap.docs.map((d) => mapInvoice(d.id, d.data())).filter((invoice: Invoice) => invoice.status !== 'cancelled');
+  if (!customerInvoiceIsAvailable(job, invoices.length) || invoices.length === 0) return null;
+
+  const latest = invoices.sort((a, b) => b.issuedAt - a.issuedAt)[0];
+  return {
+    ...job,
+    invoiceNumber: latest.invoiceNumber,
+    invoicedAt: job.invoicedAt ?? latest.issuedAt,
+    paymentDueDate: job.paymentDueDate ?? latest.dueAt,
+  };
 });
