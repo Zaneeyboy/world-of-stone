@@ -73,7 +73,7 @@ function DashboardContent() {
             <KPICard
               title='Total Revenue'
               value={`TTD ${metrics?.revenue.currencyTTD.toLocaleString('en-US', { maximumFractionDigits: 0 }) || '0'}`}
-              subtitle={`USD $${(metrics?.revenue.currencyUSD || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
+              subtitle={`USD $${(metrics?.revenue.currencyUSD || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} · Invoiced, not yet paid TTD ${(metrics?.invoices.invoicedUnpaidTTD || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
               trend={trendOf(metrics?.revenue.trend)}
               color='green'
               icon={<HiCurrencyDollar size={24} />}
