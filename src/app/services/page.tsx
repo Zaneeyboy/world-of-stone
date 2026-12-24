@@ -8,7 +8,7 @@ import PageWrapper from '@/components/PageWrapper';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import SectionReveal from '@/components/SectionReveal';
 import { HiArrowRight, HiCheckCircle } from 'react-icons/hi';
-import { getSiteUrl } from '@/lib/seo/config';
+import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 
 const SITE_URL = getSiteUrl();
 const SERVICES_HERO_IMAGE = 'https://imagedelivery.net/ecdEo-DBm7G7aeUYmdFLBA/25b7565c-6988-4d52-dde8-08377f32c900/w=800';
@@ -24,6 +24,7 @@ export const metadata: Metadata = {
     title: 'Services | World of Stone',
     description: 'Professional stone installation services across Trinidad & Tobago.',
     url: `${SITE_URL}/services`,
+    images: [SHARE_IMAGE],
   },
 };
 

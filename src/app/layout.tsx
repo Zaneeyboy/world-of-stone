@@ -7,7 +7,7 @@ import WebVitalsTracker from '@/components/WebVitalsTracker';
 import { getPublicPromotions } from '@/lib/publicData';
 import { AuthProvider } from '@/lib/auth-context';
 import PublicMobileBottomNav from '@/components/PublicMobileBottomNav';
-import { absoluteUrl, getSiteUrl } from '@/lib/seo/config';
+import { absoluteUrl, getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 import { buildLocalBusinessJsonLd, buildOrganizationJsonLd, buildWebsiteJsonLd } from '@/lib/seo/knowledgeGraph';
 import type { Promotion } from '@/types';
 
@@ -46,7 +46,7 @@ export const metadata: Metadata = {
     siteName: 'World of Stone',
     title: 'World of Stone — Premium Stone Materials',
     description: 'Premium granite, marble, and natural stone materials for construction, kitchens, interiors, and commercial projects.',
-    images: [{ url: absoluteUrl('/android-chrome-512x512.png'), width: 512, height: 512 }],
+    images: [SHARE_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',

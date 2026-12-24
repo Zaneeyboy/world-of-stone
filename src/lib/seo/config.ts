@@ -11,3 +11,6 @@ export function absoluteUrl(path: string): string {
 
 /** Empty until a working mailbox is set, so customers are never sent to someone else's domain. */
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_COMPANY_EMAIL?.trim() || process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || '';
+
+/** The picture shown when a link is shared. Rename the file when it changes, because apps remember it by address. */
+export const SHARE_IMAGE = { url: absoluteUrl('/share.jpg'), width: 1200, height: 630, alt: 'World of Stone, countertops in Trinidad and Tobago', type: 'image/jpeg' };

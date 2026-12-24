@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getSiteUrl } from '@/lib/seo/config';
+import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 
 const SITE_URL = getSiteUrl();
 
@@ -13,6 +13,7 @@ export const metadata: Metadata = {
     title: 'Stone Material Catalog | World of Stone',
     description: 'Explore premium stone materials for residential and commercial projects.',
     url: `${SITE_URL}/catalog`,
+    images: [SHARE_IMAGE],
   },
 };
 

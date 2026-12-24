@@ -1,3 +1,4 @@
+import { shareImage } from '@/lib/seo/shareImage';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
@@ -11,7 +12,7 @@ import BlogShareActions from '@/components/blog/BlogShareActions';
 import BlogViewTracker from '@/components/blog/BlogViewTracker';
 import BlogConnectSection from '@/components/blog/BlogConnectSection';
 import { getPublicPost, getPublicPosts } from '@/lib/publicData';
-import { absoluteUrl, getSiteUrl } from '@/lib/seo/config';
+import { absoluteUrl, getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 import { buildArticleJsonLd } from '@/lib/seo/knowledgeGraph';
 
 const SITE_URL = getSiteUrl();
@@ -29,7 +30,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: BlogPostPageProps): Promise<Metadata> {
   const { slug } = await params;
   const siteUrl = getSiteUrl();
-  const defaultOgImage = process.env.NEXT_PUBLIC_OG_IMAGE || `${siteUrl}/android-chrome-512x512.png`;
+  const defaultOgImage = process.env.NEXT_PUBLIC_OG_IMAGE || SHARE_IMAGE.url;
   const post = await getPublicPost(slug);
 
   if (!post) {
@@ -57,20 +58,13 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
       description: socialDescription,
       url: `${siteUrl}/blog/${post.slug}`,
       type: 'article',
-      images: socialImage
-        ? [
-            {
-              url: socialImage,
-              alt: socialAlt,
-            },
-          ]
-        : undefined,
+      images: [await shareImage(socialImage, socialAlt)],
     },
     twitter: {
       card: 'summary_large_image',
       title: socialTitle,
       description: socialDescription,
-      images: socialImage ? [{ url: socialImage, alt: socialAlt }] : undefined,
+      images: [await shareImage(socialImage, socialAlt)],
     },
   };
 }

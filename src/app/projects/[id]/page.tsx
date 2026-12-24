@@ -1,3 +1,4 @@
+import { shareImage } from '@/lib/seo/shareImage';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -70,20 +71,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description: project.description,
       url: `${siteUrl}/projects/${project.id}`,
       type: 'website',
-      images: project.images?.[0]
-        ? [
-            {
-              url: project.images[0],
-              alt: project.title,
-            },
-          ]
-        : undefined,
+      images: [await shareImage(project.images?.[0], project.title)],
     },
     twitter: {
       card: 'summary_large_image',
       title: `${project.title} | World of Stone Projects`,
       description: project.description,
-      images: project.images?.[0] ? [project.images[0]] : undefined,
+      images: [await shareImage(project.images?.[0], project.title)],
     },
   };
 }

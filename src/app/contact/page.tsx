@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import ContactForm from './ContactForm';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
-import { getSiteUrl } from '@/lib/seo/config';
+import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 
 const SITE_URL = getSiteUrl();
 
@@ -15,6 +15,7 @@ export const metadata: Metadata = {
     title: 'Contact World of Stone',
     description: 'Request a quote or ask about our premium stone materials and installation services.',
     url: `${SITE_URL}/contact`,
+    images: [SHARE_IMAGE],
   },
 };
 

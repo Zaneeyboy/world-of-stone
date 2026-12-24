@@ -6,7 +6,7 @@ import PageWrapper from '@/components/PageWrapper';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import BlogListSection from '@/components/blog/BlogListSection';
 import { getPublicPosts } from '@/lib/publicData';
-import { absoluteUrl, getSiteUrl } from '@/lib/seo/config';
+import { absoluteUrl, getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 import type { BlogPost } from '@/types';
 
 const SITE_URL = getSiteUrl();
@@ -75,7 +75,7 @@ export async function generateMetadata({ searchParams }: BlogPageProps): Promise
   const params = await searchParams;
   const queryText = (params.q ?? '').trim();
   const siteUrl = getSiteUrl();
-  const ogImage = process.env.NEXT_PUBLIC_OG_IMAGE || `${siteUrl}/android-chrome-512x512.png`;
+  const ogImage = process.env.NEXT_PUBLIC_OG_IMAGE || SHARE_IMAGE.url;
   const title = queryText ? `Search results for "${queryText}"` : 'Blog';
   const description = queryText ? `Search results in World of Stone Journal for ${queryText}.` : 'Professional stone insights, guides, and project intelligence from World of Stone.';
   const canonical = queryText ? `${siteUrl}/blog?q=${encodeURIComponent(queryText)}` : `${siteUrl}/blog`;

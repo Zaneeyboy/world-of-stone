@@ -6,7 +6,7 @@ import PageWrapper from '@/components/PageWrapper';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import { getPublicProjects } from '@/lib/publicData';
 import ProjectsClient from './ProjectsClient';
-import { getSiteUrl } from '@/lib/seo/config';
+import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 
 const SITE_URL = getSiteUrl();
 
@@ -20,6 +20,7 @@ export const metadata: Metadata = {
     title: 'Our Projects | World of Stone',
     description: 'Browse completed stone installation projects across residential and commercial spaces.',
     url: `${SITE_URL}/projects`,
+    images: [SHARE_IMAGE],
   },
 };
 

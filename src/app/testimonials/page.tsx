@@ -5,7 +5,7 @@ import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import TestimonialForm from '@/components/TestimonialForm';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
-import { getSiteUrl } from '@/lib/seo/config';
+import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 
 const SITE_URL = getSiteUrl();
 
@@ -19,6 +19,7 @@ export const metadata: Metadata = {
     title: 'Share Your Testimonial | World of Stone',
     description: "Share your experience with World of Stone. We'd love to hear about your stone project!",
     url: `${SITE_URL}/testimonials`,
+    images: [SHARE_IMAGE],
   },
 };
 

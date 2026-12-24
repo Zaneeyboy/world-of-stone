@@ -15,6 +15,7 @@ Direction from Zane: keep the current look and polish it, and polish every featu
 - Leads have no one-tap WhatsApp or call button, and no "turn into a quote" step.
 
 ## Pictures
+- **Every photo on the live site is gone from Cloudflare.** 60 were deleted on 16 Oct 2026. They need uploading again: home, services (`pexels-curtis-adams-1694007-3935337.jpg`), about (`WOS About .jpg`) and the project (`20240408_101126.jpg`, `20240210_105822.jpg`, `20231225_152812.jpg`, `20231225_183838.jpg`, `20240717_112041 (1).jpg`). The product photos were test pictures.
 - The home, services and about photos are fixed at 800 to 1200 pixels wide, so they go soft on big or sharp screens. Three category photos are stock pictures from Unsplash.
 - Uploads aren't checked for size or sharpness.
 

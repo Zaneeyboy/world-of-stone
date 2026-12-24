@@ -9,7 +9,7 @@ import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import { FaInstagram } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { HiLocationMarker } from 'react-icons/hi';
-import { getSiteUrl } from '@/lib/seo/config';
+import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 
 const SITE_URL = getSiteUrl();
 
@@ -23,6 +23,7 @@ export const metadata: Metadata = {
     title: 'About Us | World of Stone',
     description: 'Learn about World of Stone and our commitment to premium materials and expert installation.',
     url: `${SITE_URL}/about`,
+    images: [SHARE_IMAGE],
   },
 };
 
