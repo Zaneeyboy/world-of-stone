@@ -4,7 +4,6 @@ const mockGetProducts = vi.fn();
 const mockGetLeads = vi.fn();
 const mockGetLeadConversionStats = vi.fn();
 const mockGetInvoices = vi.fn();
-const mockGetInvoiceStats = vi.fn();
 
 vi.mock('@/lib/firestore', () => ({
   getProducts: (...args: unknown[]) => mockGetProducts(...args),
@@ -12,7 +11,6 @@ vi.mock('@/lib/firestore', () => ({
   getLeads: (...args: unknown[]) => mockGetLeads(...args),
   getLeadConversionStats: (...args: unknown[]) => mockGetLeadConversionStats(...args),
   getInvoices: (...args: unknown[]) => mockGetInvoices(...args),
-  getInvoiceStats: (...args: unknown[]) => mockGetInvoiceStats(...args),
 }));
 
 describe('dashboard metrics and analytics helpers', () => {
@@ -33,19 +31,20 @@ describe('dashboard metrics and analytics helpers', () => {
     ]);
     mockGetLeadConversionStats.mockResolvedValue({ conversionRate: 50 });
     mockGetInvoices.mockResolvedValue([
-      { id: 'i1', status: 'issued', totalTTD: 5000, dueAt: now - 1000 },
-      { id: 'i2', status: 'paid', totalTTD: 7000, dueAt: now + 1000 },
+      { id: 'i1', status: 'issued', totalTTD: 5000, amountPaidTTD: 0, dueAt: now - 1000, issuedAt: now - 2000, paymentHistory: [] },
+      { id: 'i2', status: 'paid', totalTTD: 7000, amountPaidTTD: 7000, dueAt: now + 1000, issuedAt: now - 2000, paidAt: now - 500, paymentHistory: [{ amountTTD: 7000, paidAt: now - 500, paymentMethod: 'cash' }] },
+      { id: 'i3', status: 'partial', totalTTD: 4000, amountPaidTTD: 1500, dueAt: now + 1000, issuedAt: now - 2000, paymentHistory: [{ amountTTD: 1500, paidAt: now - 400, paymentMethod: 'cash' }] },
     ]);
-    mockGetInvoiceStats.mockResolvedValue({ totalPaid: 7000 });
 
     const { getDashboardMetrics } = await import('@/lib/dashboardMetrics');
     const metrics = await getDashboardMetrics();
 
-    expect(metrics.revenue.total).toBe(7000);
-    expect(metrics.revenue.currencyUSD).toBeCloseTo(1076.92, 2);
+    expect(metrics.revenue.total).toBe(8500);
+    expect(metrics.revenue.currencyUSD).toBeCloseTo(1307.69, 2);
     expect(metrics.leads.total).toBe(2);
     expect(metrics.leads.newCount).toBe(1);
-    expect(metrics.invoices.pendingCount).toBe(1);
+    expect(metrics.invoices.pendingCount).toBe(2);
+    expect(metrics.invoices.invoicedUnpaidTTD).toBe(7500);
     expect(metrics.invoices.overdueValue).toBe(5000);
     expect(metrics.products.mostViewedName).toBe('Granite A');
     expect(metrics.products.highestInterestName).toBe('Marble B');
@@ -57,8 +56,8 @@ describe('dashboard metrics and analytics helpers', () => {
       { id: 'lead-2', source: 'product-page', status: 'new', clientEmail: 'b@x.com' },
     ]);
     mockGetInvoices.mockResolvedValue([
-      { id: 'inv-1', status: 'paid', clientEmail: 'a@x.com', linkedJobId: 'n/a', totalTTD: 12000 },
-      { id: 'inv-2', status: 'paid', clientEmail: 'none@x.com', linkedJobId: 'n/a', totalTTD: 5000 },
+      { id: 'inv-1', status: 'paid', clientEmail: 'a@x.com', linkedJobId: 'n/a', totalTTD: 12000, amountPaidTTD: 12000, issuedAt: 1, paymentHistory: [{ amountTTD: 12000, paidAt: 2, paymentMethod: 'cash' }] },
+      { id: 'inv-2', status: 'partial', clientEmail: 'none@x.com', linkedJobId: 'n/a', totalTTD: 5000, amountPaidTTD: 2000, issuedAt: 1, paymentHistory: [{ amountTTD: 2000, paidAt: 2, paymentMethod: 'cash' }] },
     ]);
 
     const { getSourceAttributionData } = await import('@/lib/dashboardMetrics');

@@ -5,9 +5,12 @@ import { toast } from 'sonner';
 import { ColumnDef } from '@tanstack/react-table';
 import AdminShell from '@/components/admin/AdminShell';
 import { AdminDataTable } from '@/components/admin/AdminDataTable';
-import { applyLineItemPromotions, createJob, deleteJob, getActivePromotions, getAllProductsAdmin, getClients, getJobs, getLeads, getNextJobNumber, updateJob } from '@/lib/firestore';
+import { applyLineItemPromotions, createJob, deleteJob, getActivePromotions, getAllProductsAdmin, getClients, getInvoices, getJobs, getLeads, getNextJobNumber, updateJob } from '@/lib/firestore';
+import { calculateJobTotals, calculateTotalsFromParts } from '@/lib/money';
+import { discountForJobSave, jobCanBeMarkedPaid, jobIsAcceptedOrLater, jobLineItemsChanged, jobUsesManualTotal, manualTotalForJobEdit } from '@/lib/jobBilling';
+import { invoicedUnpaidTTD, sumReceivedRevenue } from '@/lib/revenue';
 import { DEFAULT_QUOTE_PAYMENT_TERM } from '@/lib/quoteTerms';
-import type { Job, JobStatus, JobLineItem, ServiceType, Client, Lead, Product } from '@/types';
+import type { Job, JobStatus, JobLineItem, ServiceType, Client, Lead, Product, Invoice, Promotion } from '@/types';
 import { HiPencil, HiTrash, HiPlus, HiX, HiDownload, HiChevronDown, HiSearch, HiChevronUp, HiLink, HiMail, HiDotsVertical } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
 import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
@@ -158,9 +161,12 @@ function JobsContent() {
   const [clients, setClients] = useState<Client[]>(() => getCache<Client[]>(CACHE_KEYS.CLIENTS) ?? []);
   const [leads, setLeads] = useState<Lead[]>(() => getCache<Lead[]>(CACHE_KEYS.LEADS) ?? []);
   const [products, setProducts] = useState<Product[]>(() => getCache<Product[]>(CACHE_KEYS.PRODUCTS) ?? []);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [loading, setLoading] = useState(() => !getCache(CACHE_KEYS.JOBS));
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingJob, setEditingJob] = useState<Job | null>(null);
   const [filterStatus, setFilterStatus] = useState<JobStatus | ''>('');
   const [form, setForm] = useState<JobForm>({ ...EMPTY_FORM, lineItems: [newLineItem()] });
   const [activeActionsMenuId, setActiveActionsMenuId] = useState<string | null>(null);
@@ -203,12 +209,14 @@ function JobsContent() {
     }
 
     try {
-      const [jobsData, clientsData, leadsData, productsData] = await Promise.all([getJobs(), getClients(), getLeads(), getAllProductsAdmin()]);
+      const [jobsData, clientsData, leadsData, productsData, invoicesData, promotionsData] = await Promise.all([getJobs(), getClients(), getLeads(), getAllProductsAdmin(), getInvoices(), getActivePromotions()]);
       const sorted = jobsData.sort((a, b) => b.createdAt - a.createdAt);
       setJobs(sorted);
       setClients(clientsData);
       setLeads(leadsData);
       setProducts(productsData);
+      setInvoices(invoicesData);
+      setPromotions(promotionsData);
       setCache(CACHE_KEYS.JOBS, sorted);
       setCache(CACHE_KEYS.CLIENTS, clientsData);
       setCache(CACHE_KEYS.LEADS, leadsData);
@@ -234,9 +242,10 @@ function JobsContent() {
       total: jobs.filter((j) => ['accepted', 'in_progress', 'completed', 'invoiced', 'paid'].includes(j.status)).length,
       quotes: jobs.filter((j) => j.status === 'quote').length,
       pipelineTTD: jobs.filter((j) => ['accepted', 'in_progress', 'completed', 'invoiced'].includes(j.status)).reduce((s, j) => s + j.totalAmountTTD, 0),
-      revenueTTD: jobs.filter((j) => ['completed', 'invoiced', 'paid'].includes(j.status)).reduce((s, j) => s + j.totalAmountTTD, 0),
+      revenueTTD: sumReceivedRevenue(invoices),
+      invoicedUnpaidTTD: invoicedUnpaidTTD(invoices),
     }),
-    [jobs],
+    [jobs, invoices],
   );
 
   const columns = useMemo<ColumnDef<Job>[]>(
@@ -346,6 +355,7 @@ function JobsContent() {
   const openNew = () => {
     setForm({ ...EMPTY_FORM, lineItems: [newLineItem()] });
     setEditingId(null);
+    setEditingJob(null);
     setFormOpen(true);
   };
 
@@ -385,15 +395,20 @@ function JobsContent() {
       notes: job.notes || '',
       vatPercent: job.vatPercent?.toString() || '0',
       paymentTerms: (job.paymentTerms as 'fifty_down_completion' | 'on_completion') || 'fifty_down_completion',
-      manualTotal: job.totalAmountTTD.toString(),
-      useManualTotal: job.lineItems.every((li) => li.lineTotal === 0),
+      manualTotal: manualTotalForJobEdit(job).toString(),
+      useManualTotal: jobUsesManualTotal(job),
       lineItems: lineItemForms.length > 0 ? lineItemForms : [newLineItem()],
     });
     setEditingId(job.id);
+    setEditingJob(job);
     setFormOpen(true);
   };
 
   const handleStatusChange = async (job: Job, status: JobStatus) => {
+    if (status === 'paid' && !jobCanBeMarkedPaid(job)) {
+      toast.error('This job still has money owed. Record the remaining payment on the invoice first.');
+      return;
+    }
     try {
       await updateJob(job.id, { status });
       setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, status } : j)));
@@ -430,6 +445,24 @@ function JobsContent() {
       toast.error('Failed to download PDF');
     } finally {
       setDownloadingJobId(null);
+    }
+  };
+
+  const handleCopyInvoiceLink = async (job: Job) => {
+    const linked = invoices.some((invoice) => invoice.linkedJobId === job.id && invoice.status !== 'cancelled');
+    if (!job.invoiceNumber && !linked && job.status !== 'invoiced' && job.status !== 'paid') {
+      toast.error('No invoice has been generated for this job yet.');
+      return;
+    }
+
+    const base = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
+    const link = `${base}/invoice/${job.id}?token=${encodeURIComponent(job.accessToken)}`;
+
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success('Invoice link copied.');
+    } catch {
+      toast.error('Unable to copy link.');
     }
   };
 
@@ -528,15 +561,44 @@ function JobsContent() {
       return item;
     });
 
+    const existingJob = editingId ? editingJob ?? jobs.find((job) => job.id === editingId) ?? null : null;
+    const comparableExistingLines = (existingJob?.lineItems ?? []).map((item) => ({
+      ...item,
+      lineTotal: item.originalLineTotalTTD ?? item.lineTotal,
+    }));
+    const lineItemsChanged = existingJob ? jobLineItemsChanged(comparableExistingLines, lineItems) : true;
+    const keepAcceptedPrice = Boolean(existingJob && jobIsAcceptedOrLater(existingJob.status) && !lineItemsChanged && !jobForm.useManualTotal);
+
     const subtotal = jobForm.useManualTotal ? parseFloat(jobForm.manualTotal) || 0 : lineItems.reduce((s, li) => s + li.lineTotal, 0);
     const vat = parseFloat(jobForm.vatPercent) || 0;
-    const activePromotions = await getActivePromotions();
+    const activePromotions = keepAcceptedPrice ? [] : await getActivePromotions();
     const promotionResult = applyLineItemPromotions(lineItems, activePromotions);
-    const discountedSubtotal = promotionResult.totalAfterDiscountTTD;
-    const vatBase = jobForm.useManualTotal ? subtotal : discountedSubtotal;
-    const total = vatBase + (vatBase * vat) / 100;
+    const savedTotals = existingJob ? calculateJobTotals(existingJob) : null;
+    const discountChoice = discountForJobSave({
+      status: existingJob?.status ?? jobForm.status,
+      lineItemsChanged: jobForm.useManualTotal ? true : lineItemsChanged,
+      savedDiscountAmountTTD: savedTotals?.discountAmountTTD ?? 0,
+      savedSubtotalBeforeDiscountTTD: savedTotals?.subtotalBeforeDiscountTTD ?? subtotal,
+      liveDiscountAmountTTD: jobForm.useManualTotal ? 0 : promotionResult.discountAmountTTD,
+      liveSubtotalBeforeDiscountTTD: jobForm.useManualTotal ? subtotal : promotionResult.subtotalBeforeDiscountTTD,
+    });
 
-    const finalizedLineItems = jobForm.useManualTotal ? lineItems : promotionResult.adjustedLineItems;
+    if (existingJob && discountChoice.priceWouldChange && !confirm('Changing the line items will update the agreed price. Continue?')) {
+      return;
+    }
+
+    const totals = calculateTotalsFromParts({
+      subtotalBeforeDiscountTTD: keepAcceptedPrice ? discountChoice.subtotalBeforeDiscountTTD : jobForm.useManualTotal ? subtotal : discountChoice.subtotalBeforeDiscountTTD,
+      discountAmountTTD: keepAcceptedPrice ? discountChoice.discountAmountTTD : jobForm.useManualTotal ? 0 : discountChoice.discountAmountTTD,
+      vatPercent: vat,
+    });
+
+    const finalizedLineItems = keepAcceptedPrice && existingJob ? existingJob.lineItems : jobForm.useManualTotal ? lineItems : promotionResult.adjustedLineItems;
+
+    if (jobForm.status === 'paid' && existingJob && !jobCanBeMarkedPaid({ ...existingJob, totalAmountTTD: totals.totalTTD })) {
+      toast.error('This job still has money owed. Record the remaining payment on the invoice first.');
+      return;
+    }
 
     const jobData: Record<string, unknown> = {
       clientName: jobForm.clientName,
@@ -544,13 +606,14 @@ function JobsContent() {
       title: jobForm.title,
       status: jobForm.status,
       lineItems: finalizedLineItems,
-      totalAmountTTD: total,
+      totalAmountTTD: totals.totalTTD,
       vatPercent: vat,
       paymentTerms: jobForm.paymentTerms,
-      subtotalBeforeDiscountTTD: jobForm.useManualTotal ? subtotal : promotionResult.subtotalBeforeDiscountTTD,
-      discountAmountTTD: jobForm.useManualTotal ? 0 : promotionResult.discountAmountTTD,
-      appliedPromotionIds: jobForm.useManualTotal ? [] : promotionResult.appliedPromotionIds,
-      appliedPromotionSummary: jobForm.useManualTotal ? [] : promotionResult.appliedPromotionSummary,
+      subtotalBeforeDiscountTTD: totals.subtotalBeforeDiscountTTD,
+      discountAmountTTD: totals.discountAmountTTD,
+      usesManualTotal: jobForm.useManualTotal,
+      appliedPromotionIds: keepAcceptedPrice && existingJob ? existingJob.appliedPromotionIds ?? [] : jobForm.useManualTotal ? [] : promotionResult.appliedPromotionIds,
+      appliedPromotionSummary: keepAcceptedPrice && existingJob ? existingJob.appliedPromotionSummary ?? [] : jobForm.useManualTotal ? [] : promotionResult.appliedPromotionSummary,
     };
     if (jobForm.clientEmail) jobData.clientEmail = jobForm.clientEmail;
     if (jobForm.clientAddress) jobData.clientAddress = jobForm.clientAddress;
@@ -602,6 +665,7 @@ function JobsContent() {
           { label: 'Open Quotes', value: stats.quotes },
           { label: 'Pipeline', value: fmtTTD(stats.pipelineTTD) },
           { label: 'Revenue', value: fmtTTD(stats.revenueTTD) },
+          { label: 'Invoiced, not yet paid', value: fmtTTD(stats.invoicedUnpaidTTD) },
         ].map((s) => (
           <div key={s.label} className='bg-admin-surface border border-admin-border-subtle rounded-xl p-4'>
             <p className='text-xs text-admin-text-tertiary uppercase tracking-wider'>{s.label}</p>
@@ -704,6 +768,17 @@ function JobsContent() {
                     onClick={() => {
                       setActiveActionsMenuId(null);
                       setActiveActionsMenuPos(null);
+                      void handleCopyInvoiceLink(activeJob);
+                    }}
+                    className='w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-admin-text-secondary hover:text-admin-text-primary hover:bg-admin-surface-2 transition-colors text-left'
+                  >
+                    <HiLink size={15} />
+                    Copy Invoice Link
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveActionsMenuId(null);
+                      setActiveActionsMenuPos(null);
                       handleOpenWhatsappFollowUp(activeJob);
                     }}
                     className='w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-admin-text-secondary hover:text-admin-text-primary hover:bg-admin-surface-2 transition-colors text-left'
@@ -739,7 +814,7 @@ function JobsContent() {
         </div>
       )}
 
-      {formOpen && <JobFormModal form={form} setForm={setForm} clients={clients} leads={leads} products={products} editingId={editingId} onSave={handleSave} onClose={() => setFormOpen(false)} />}
+      {formOpen && <JobFormModal form={form} setForm={setForm} clients={clients} leads={leads} products={products} promotions={promotions} editingId={editingId} editingJob={editingJob} onSave={handleSave} onClose={() => setFormOpen(false)} />}
     </div>
   );
 }
@@ -752,7 +827,9 @@ interface JobFormModalProps {
   clients: Client[];
   leads: Lead[];
   products: Product[];
+  promotions: Promotion[];
   editingId: string | null;
+  editingJob: Job | null;
   onSave: (form: JobForm) => Promise<void>;
   onClose: () => void;
 }
@@ -767,7 +844,7 @@ type ExistingContactOption = {
   notes?: string;
 };
 
-function JobFormModal({ form, setForm, clients, leads, products, editingId, onSave, onClose }: JobFormModalProps) {
+function JobFormModal({ form, setForm, clients, leads, products, promotions, editingId, editingJob, onSave, onClose }: JobFormModalProps) {
   const [saving, setSaving] = useState(false);
   const [clientDropOpen, setClientDropOpen] = useState(false);
   const [debouncedClientQuery, setDebouncedClientQuery] = useState(form.clientSearchQuery);
@@ -880,11 +957,43 @@ function JobFormModal({ form, setForm, clients, leads, products, editingId, onSa
     setForm((p) => ({ ...p, lineItems: p.lineItems.filter((li) => li._key !== key) }));
   };
 
-  const lineSubtotal = form.lineItems.reduce((s, li) => s + calcLineTotal(li), 0);
-  const subtotal = form.useManualTotal ? parseFloat(form.manualTotal) || 0 : lineSubtotal;
+  const previewLineItems: JobLineItem[] = form.lineItems.map((li, i) => {
+    const item: JobLineItem = {
+      id: li._key || `item-${i}`,
+      description: li.description,
+      serviceType: li.serviceType,
+      lineTotal: calcLineTotal(li),
+      materialId: li.materialId || undefined,
+      materialName: li.materialName || undefined,
+    };
+    if (li.pricingMode === 'sqft') {
+      item.sqft = parseFloat(li.sqft) || 0;
+      item.pricePerSqFt = parseFloat(li.pricePerSqFt) || 0;
+    } else if (li.pricingMode === 'sheet') {
+      item.sheets = parseFloat(li.sheets) || 0;
+      item.pricePerSheet = parseFloat(li.pricePerSheet) || 0;
+    } else if (li.pricingMode === 'unit') {
+      item.quantity = parseFloat(li.quantity) || 1;
+      item.unitPrice = parseFloat(li.unitPrice) || 0;
+    }
+    return item;
+  });
+  const comparableExistingLines = (editingJob?.lineItems ?? []).map((item) => ({
+    ...item,
+    lineTotal: item.originalLineTotalTTD ?? item.lineTotal,
+  }));
+  const keepAcceptedPrice = Boolean(editingJob && jobIsAcceptedOrLater(editingJob.status) && !form.useManualTotal && !jobLineItemsChanged(comparableExistingLines, previewLineItems));
+  const promotionPreview = applyLineItemPromotions(previewLineItems, keepAcceptedPrice ? [] : promotions);
   const vat = parseFloat(form.vatPercent) || 0;
-  const vatAmount = (subtotal * vat) / 100;
-  const total = subtotal + vatAmount;
+  const savedTotals = editingJob ? calculateJobTotals(editingJob) : null;
+  const totals = calculateTotalsFromParts({
+    subtotalBeforeDiscountTTD: form.useManualTotal ? parseFloat(form.manualTotal) || 0 : keepAcceptedPrice && savedTotals ? savedTotals.subtotalBeforeDiscountTTD : promotionPreview.subtotalBeforeDiscountTTD,
+    discountAmountTTD: form.useManualTotal ? 0 : keepAcceptedPrice && savedTotals ? savedTotals.discountAmountTTD : promotionPreview.discountAmountTTD,
+    vatPercent: vat,
+  });
+  const subtotal = totals.subtotalBeforeDiscountTTD;
+  const vatAmount = totals.vatAmountTTD;
+  const total = totals.totalTTD;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1094,9 +1203,12 @@ function JobFormModal({ form, setForm, clients, leads, products, editingId, onSa
                   Set total amount manually (for jobs where line item prices are TBD or bundled)
                 </label>
                 {form.useManualTotal && (
-                  <div className='flex items-center gap-2'>
-                    <span className='text-sm text-admin-text-secondary'>TTD</span>
-                    <input type='number' min='0' step='0.01' value={form.manualTotal} onChange={(e) => set('manualTotal', e.target.value)} className='admin-input max-w-50' placeholder='0.00' />
+                  <div className='space-y-1'>
+                    <div className='flex items-center gap-2'>
+                      <span className='text-sm text-admin-text-secondary'>TTD</span>
+                      <input type='number' min='0' step='0.01' value={form.manualTotal} onChange={(e) => set('manualTotal', e.target.value)} className='admin-input max-w-50' placeholder='0.00' />
+                    </div>
+                    <p className='text-xs text-admin-text-muted'>Amount before VAT</p>
                   </div>
                 )}
               </div>
@@ -1117,6 +1229,12 @@ function JobFormModal({ form, setForm, clients, leads, products, editingId, onSa
                   <span className='text-admin-text-secondary'>Subtotal</span>
                   <span className='font-medium text-admin-text-primary'>{fmtTTD(subtotal)}</span>
                 </div>
+                {totals.discountAmountTTD > 0 && (
+                  <div className='flex justify-between text-sm'>
+                    <span className='text-admin-text-secondary'>Discount</span>
+                    <span className='text-admin-text-primary'>- {fmtTTD(totals.discountAmountTTD)}</span>
+                  </div>
+                )}
                 {vat > 0 && (
                   <div className='flex justify-between text-sm'>
                     <span className='text-admin-text-secondary'>VAT ({vat}%)</span>

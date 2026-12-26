@@ -88,7 +88,7 @@ function ReportsContent() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [revenueData, setRevenueData] = useState<RevenueMonth[]>([]);
-  const [jobStats, setJobStats] = useState<{ byStatus: Partial<Record<string, number>>; totalRevenueTTD: number; pipelineValueTTD: number } | null>(null);
+  const [jobStats, setJobStats] = useState<{ byStatus: Partial<Record<string, number>>; totalRevenueTTD: number; pipelineValueTTD: number; invoicedUnpaidTTD: number } | null>(null);
   const [blogStats, setBlogStats] = useState<{ totalViews: number; topPosts: Array<{ title: string; views: number }> }>({ totalViews: 0, topPosts: [] });
   const [webVitals, setWebVitals] = useState<{
     totalEvents: number;
@@ -151,6 +151,7 @@ function ReportsContent() {
 
   const paidRevenue = jobStats?.totalRevenueTTD ?? 0;
   const pipeline = jobStats?.pipelineValueTTD ?? 0;
+  const unpaidInvoiced = jobStats?.invoicedUnpaidTTD ?? 0;
   const acceptedPlusJobs = jobs.filter((job) => ['accepted', 'in_progress', 'completed', 'invoiced', 'paid'].includes(job.status));
 
   return (
@@ -177,6 +178,7 @@ function ReportsContent() {
             {[
               { label: 'Revenue (TTD)', value: `$${paidRevenue.toLocaleString('en-TT', { minimumFractionDigits: 2 })}` },
               { label: 'Revenue (USD)', value: `$${(paidRevenue / TTD_USD).toLocaleString('en-US', { minimumFractionDigits: 2 })}` },
+              { label: 'Invoiced, not yet paid', value: `$${unpaidInvoiced.toLocaleString('en-TT', { minimumFractionDigits: 2 })}` },
               { label: 'Pipeline (TTD)', value: `$${pipeline.toLocaleString('en-TT', { minimumFractionDigits: 2 })}` },
               { label: 'Total Jobs', value: acceptedPlusJobs.length },
               { label: 'Products', value: products.length },

@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import AdminShell from '@/components/admin/AdminShell';
-import { getClient, getJobsByClientId } from '@/lib/firestore';
-import type { Client, Job } from '@/types';
+import { getClient, getInvoices, getJobsByClientId } from '@/lib/firestore';
+import { invoicedUnpaidTTD, sumReceivedRevenue } from '@/lib/revenue';
+import type { Client, Invoice, Job } from '@/types';
 import { HiArrowLeft, HiPhone, HiMail, HiLocationMarker, HiAnnotation } from 'react-icons/hi';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -34,22 +35,24 @@ export default function ClientDetailPage() {
 
   const [client, setClient] = useState<Client | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!id) return;
-    Promise.all([getClient(id), getJobsByClientId(id)])
-      .then(([c, j]) => {
+    Promise.all([getClient(id), getJobsByClientId(id), getInvoices()])
+      .then(([c, j, inv]) => {
         setClient(c);
         setJobs(j);
+        setInvoices(inv.filter((invoice) => j.some((job) => job.id === invoice.linkedJobId)));
       })
       .catch(console.error)
       .finally(() => setLoading(false));
   }, [id]);
 
   const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE ?? '6.78');
-  const paidJobs = jobs.filter((j) => j.status === 'paid');
-  const totalRevenue = paidJobs.reduce((s, j) => s + j.totalAmountTTD, 0);
+  const totalRevenue = sumReceivedRevenue(invoices);
+  const unpaidInvoiced = invoicedUnpaidTTD(invoices);
   const pipeline = jobs.filter((j) => ['accepted', 'in_progress', 'completed', 'invoiced'].includes(j.status)).reduce((s, j) => s + j.totalAmountTTD, 0);
   const acceptedPlusJobs = jobs.filter((j) => ['accepted', 'in_progress', 'completed', 'invoiced', 'paid'].includes(j.status));
 
@@ -106,10 +109,11 @@ export default function ClientDetailPage() {
             </div>
 
             {/* Stats */}
-            <div className='grid grid-cols-3 gap-4'>
+            <div className='grid grid-cols-2 sm:grid-cols-4 gap-4'>
               {[
                 { label: 'Total Jobs', value: acceptedPlusJobs.length },
                 { label: 'Revenue (TTD)', value: `$${totalRevenue.toLocaleString('en-TT', { minimumFractionDigits: 2 })}` },
+                { label: 'Invoiced, not yet paid', value: `$${unpaidInvoiced.toLocaleString('en-TT', { minimumFractionDigits: 2 })}` },
                 { label: 'Pipeline (TTD)', value: `$${pipeline.toLocaleString('en-TT', { minimumFractionDigits: 2 })}` },
               ].map((s) => (
                 <div key={s.label} className='bg-surface border border-border rounded-lg p-4'>

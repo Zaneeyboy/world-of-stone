@@ -5,7 +5,8 @@
 
 import { getAllProductsAdmin, getProductEventTrend, getProducts } from './firestore';
 import { getLeads, getLeadConversionStats } from './firestore';
-import { getInvoices, getInvoiceStats } from './firestore';
+import { getInvoices } from './firestore';
+import { invoicedUnpaidTTD, paymentsReceived, sumReceivedRevenue } from './revenue';
 
 export interface DashboardMetrics {
   revenue: {
@@ -24,6 +25,7 @@ export interface DashboardMetrics {
     pendingCount: number;
     totalValue: number;
     overdueValue: number;
+    invoicedUnpaidTTD: number;
     trend: number | null;
   };
   products: {
@@ -58,7 +60,7 @@ export function percentChange(items: { at?: number; value: number }[], days: num
  * Get main dashboard metrics
  */
 export async function getDashboardMetrics(): Promise<DashboardMetrics> {
-  const [products, leads, invoices, leadsStats, invoicesStats] = await Promise.all([getAllProductsAdmin(), getLeads(), getInvoices(), getLeadConversionStats(), getInvoiceStats()]);
+  const [products, leads, invoices, leadsStats] = await Promise.all([getAllProductsAdmin(), getLeads(), getInvoices(), getLeadConversionStats()]);
 
   // Calculate product insights
   const sortedByViews = [...products].sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0));
@@ -67,8 +69,9 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
   const mostViewed = sortedByViews[0];
   const highestInterest = sortedByInquiries[0];
 
-  // Calculate revenue from paid invoices
-  const totalRevenueTTD = invoicesStats?.totalPaid ?? 0;
+  // Revenue is money actually received, including part payments.
+  const totalRevenueTTD = sumReceivedRevenue(invoices);
+  const unpaidInvoicedTTD = invoicedUnpaidTTD(invoices);
   const exchangeRate = parseFloat(process.env.NEXT_PUBLIC_TTD_USD_RATE || '6.78');
   const totalRevenueUSD = totalRevenueTTD / exchangeRate;
 
@@ -91,7 +94,11 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
   return {
     revenue: {
       total: totalRevenueTTD,
-      trend: percentChange(invoices.filter((i) => i.status === 'paid').map((i) => ({ at: i.paidAt, value: i.totalTTD || 0 })), 30, now),
+      trend: percentChange(
+        invoices.flatMap((invoice) => paymentsReceived(invoice).map((payment) => ({ at: payment.paidAt, value: payment.amountTTD }))),
+        30,
+        now,
+      ),
       currencyTTD: totalRevenueTTD,
       currencyUSD: totalRevenueUSD,
     },
@@ -105,6 +112,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
       pendingCount: pendingInvoices.length,
       totalValue: pendingValue,
       overdueValue: overdueValue,
+      invoicedUnpaidTTD: unpaidInvoicedTTD,
       trend: percentChange(invoices.map((i) => ({ at: i.issuedAt, value: 1 })), 30, now),
     },
     products: {
@@ -204,23 +212,25 @@ export async function getRevenueHeatmapData(): Promise<Array<{ product: string; 
   });
 
   // Group invoices by material name and date
-  invoices
-    .filter((inv) => inv.status === 'paid')
-    .forEach((invoice) => {
-      invoice.lineItems?.forEach((item) => {
-        const materialName = item.materialName || item.description;
-        if (materialMap.has(materialName)) {
-          const dateStr = new Date(invoice.paidAt || invoice.issuedAt).toISOString().split('T')[0];
-          const dateMap = materialMap.get(materialName)!;
-          if (!dateMap.has(dateStr)) {
-            dateMap.set(dateStr, { count: 0, revenue: 0 });
-          }
-          const entry = dateMap.get(dateStr)!;
-          entry.count += 1;
-          entry.revenue += item.unitPrice * item.quantity;
+  invoices.forEach((invoice) => {
+    const received = paymentsReceived(invoice).reduce((sum, payment) => sum + payment.amountTTD, 0);
+    if (received <= 0) return;
+    const paidAt = paymentsReceived(invoice).at(-1)?.paidAt || invoice.paidAt || invoice.issuedAt;
+    invoice.lineItems?.forEach((item) => {
+      const materialName = item.materialName || item.description;
+      if (materialMap.has(materialName)) {
+        const dateStr = new Date(paidAt).toISOString().split('T')[0];
+        const dateMap = materialMap.get(materialName)!;
+        if (!dateMap.has(dateStr)) {
+          dateMap.set(dateStr, { count: 0, revenue: 0 });
         }
-      });
+        const entry = dateMap.get(dateStr)!;
+        entry.count += 1;
+        const lineShare = invoice.totalTTD > 0 ? received * ((item.lineTotal || item.unitPrice * item.quantity) / invoice.totalTTD) : 0;
+        entry.revenue += lineShare;
+      }
     });
+  });
 
   // Convert to heatmap format
   materialMap.forEach((dateMap, materialName) => {
@@ -243,7 +253,7 @@ export async function getRevenueHeatmapData(): Promise<Array<{ product: string; 
  */
 export async function getSourceAttributionData(): Promise<Array<{ source: string; totalLeads: number; converted: number; revenue: number }>> {
   const leads = await getLeads();
-  const invoices = await getInvoices().then((invs) => invs.filter((inv) => inv.status === 'paid'));
+  const invoices = await getInvoices();
 
   const sourceMap = new Map<string, { totalLeads: number; converted: number; revenue: number }>();
 
@@ -274,7 +284,7 @@ export async function getSourceAttributionData(): Promise<Array<{ source: string
       if (lead) {
         const sourceData = sourceMap.get(lead.source);
         if (sourceData) {
-          sourceData.revenue += invoice.totalTTD || 0;
+          sourceData.revenue += paymentsReceived(invoice).reduce((sum, payment) => sum + payment.amountTTD, 0);
         }
       }
     }

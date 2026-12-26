@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
-import { getJobByToken } from '@/lib/publicData';
+import { getCustomerInvoiceByToken, getJobByToken } from '@/lib/publicData';
+import { calculateJobTotals } from '@/lib/money';
+import { customerInvoiceFigures } from '@/lib/jobBilling';
 import { CONTACT_EMAIL } from '@/lib/seo/config';
 import { HiDownload, HiCheckCircle, HiClock, HiExclamationCircle } from 'react-icons/hi';
 
@@ -26,9 +28,26 @@ export default async function InvoicePage({ params, searchParams }: PageProps) {
   const { jobId } = await params;
   const { token } = await searchParams;
   const found = token ? await getJobByToken(jobId, token) : null;
-  const job = found?.invoiceNumber ? found : null;
+  const view = token ? await getCustomerInvoiceByToken(jobId, token) : null;
+  const job = view?.job ?? null;
+  const invoice = view?.invoice ?? null;
   const error = !token ? 'Invalid link — missing access token.' : !found ? 'Invoice not found or access link is invalid.' : !job ? 'No invoice has been generated for this job yet.' : null;
   const pdfUrl = job && token ? `/api/invoice/${encodeURIComponent(jobId)}/pdf?token=${encodeURIComponent(token)}` : null;
+  const jobTotals = job && !invoice ? calculateJobTotals(job) : null;
+  const figures = invoice
+    ? customerInvoiceFigures(invoice)
+    : jobTotals
+      ? {
+          subtotalTTD: jobTotals.subtotalBeforeDiscountTTD,
+          discountAmountTTD: jobTotals.discountAmountTTD,
+          vatAmountTTD: jobTotals.vatAmountTTD,
+          totalTTD: jobTotals.totalTTD,
+          amountPaidTTD: job?.amountPaidTTD ?? 0,
+          balanceDueTTD: job?.balanceRemainingTTD ?? jobTotals.totalTTD,
+        }
+      : null;
+  const lineItems = invoice?.lineItems ?? job?.lineItems ?? [];
+  const isPaid = (invoice?.status === 'paid' || job?.status === 'paid' || (figures?.balanceDueTTD ?? 1) <= 0) && Boolean(figures);
 
   return (
     <div className='min-h-screen bg-background text-foreground'>
@@ -60,24 +79,20 @@ export default async function InvoicePage({ params, searchParams }: PageProps) {
           </div>
         )}
 
-        {job && (
+        {job && figures && (
           <div className='space-y-8'>
             {/* Status banner */}
-            <div
-              className={`flex items-center gap-3 px-5 py-3 border ${
-                job.status === 'paid' ? 'border-emerald-800 bg-emerald-950/30' : job.status === 'invoiced' ? 'border-gold/40 bg-gold/5' : 'border-border'
-              }`}
-            >
-              {job.status === 'paid' ? <HiCheckCircle size={18} className='text-emerald-400 flex-shrink-0' /> : <HiClock size={18} className='text-gold flex-shrink-0' />}
+            <div className={`flex items-center gap-3 px-5 py-3 border ${isPaid ? 'border-emerald-800 bg-emerald-950/30' : 'border-gold/40 bg-gold/5'}`}>
+              {isPaid ? <HiCheckCircle size={18} className='text-emerald-400 flex-shrink-0' /> : <HiClock size={18} className='text-gold flex-shrink-0' />}
               <div>
-                <p className='text-sm font-semibold'>{job.status === 'paid' ? 'Payment Received' : 'Awaiting Payment'}</p>
-                {job.paymentDueDate && job.status !== 'paid' && (
+                <p className='text-sm font-semibold'>{isPaid ? 'Payment Received' : figures.amountPaidTTD > 0 ? 'Part payment received' : 'Awaiting Payment'}</p>
+                {(invoice?.dueAt ?? job.paymentDueDate) && !isPaid && (
                   <p className='text-xs text-foreground-muted mt-0.5'>
-                    Due by {fmtDate(job.paymentDueDate)}
+                    Due by {fmtDate(invoice?.dueAt ?? job.paymentDueDate!)}
                     {job.paymentTermsDays ? ` · Net ${job.paymentTermsDays}` : ''}
                   </p>
                 )}
-                {job.paidAt && job.status === 'paid' && <p className='text-xs text-foreground-muted mt-0.5'>Paid on {fmtDate(job.paidAt)}</p>}
+                {(invoice?.paidAt ?? job.paidAt) && isPaid && <p className='text-xs text-foreground-muted mt-0.5'>Paid on {fmtDate(invoice?.paidAt ?? job.paidAt!)}</p>}
               </div>
             </div>
 
@@ -85,8 +100,8 @@ export default async function InvoicePage({ params, searchParams }: PageProps) {
             <div className='flex items-start justify-between pb-6 border-b border-border'>
               <div>
                 <p className='text-xs text-foreground-muted uppercase tracking-widest mb-1'>Invoice</p>
-                <p className='font-display text-2xl font-semibold text-gold'>{job.invoiceNumber}</p>
-                <p className='text-sm text-foreground-muted mt-1'>Issued {fmtDate(job.invoicedAt ?? job.createdAt)}</p>
+                <p className='font-display text-2xl font-semibold text-gold'>{invoice?.invoiceNumber ?? job.invoiceNumber}</p>
+                <p className='text-sm text-foreground-muted mt-1'>Issued {fmtDate(invoice?.issuedAt ?? job.invoicedAt ?? job.createdAt)}</p>
               </div>
               {pdfUrl && (
                 <a href={pdfUrl} download className='flex items-center gap-2 px-3 py-1.5 border border-border hover:border-gold text-foreground-muted hover:text-gold text-xs transition-colors'>
@@ -100,10 +115,10 @@ export default async function InvoicePage({ params, searchParams }: PageProps) {
             <div className='grid grid-cols-2 gap-8'>
               <div>
                 <p className='text-[10px] text-gold uppercase tracking-widest font-semibold mb-2'>Bill To</p>
-                <p className='font-semibold'>{job.clientName}</p>
-                <p className='text-sm text-foreground-muted'>{job.clientPhone}</p>
-                {job.clientEmail && <p className='text-sm text-foreground-muted'>{job.clientEmail}</p>}
-                {job.clientAddress && <p className='text-sm text-foreground-muted'>{job.clientAddress}</p>}
+                <p className='font-semibold'>{invoice?.clientName ?? job.clientName}</p>
+                <p className='text-sm text-foreground-muted'>{invoice?.clientPhone ?? job.clientPhone}</p>
+                {(invoice?.clientEmail ?? job.clientEmail) && <p className='text-sm text-foreground-muted'>{invoice?.clientEmail ?? job.clientEmail}</p>}
+                {(invoice?.clientAddress ?? job.clientAddress) && <p className='text-sm text-foreground-muted'>{invoice?.clientAddress ?? job.clientAddress}</p>}
               </div>
               <div>
                 <p className='text-[10px] text-gold uppercase tracking-widest font-semibold mb-2'>Project</p>
@@ -118,7 +133,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps) {
                 <p className='text-[10px] text-foreground-muted uppercase tracking-wider font-semibold'>Description</p>
                 <p className='text-[10px] text-foreground-muted uppercase tracking-wider font-semibold text-right'>Amount (TTD)</p>
               </div>
-              {job.lineItems.map((item) => (
+              {lineItems.map((item) => (
                 <div key={item.id} className='grid grid-cols-[1fr_auto] py-3 border-b border-border/50'>
                   <div>
                     <p className='text-sm font-semibold'>{item.description}</p>
@@ -132,29 +147,43 @@ export default async function InvoicePage({ params, searchParams }: PageProps) {
 
             {/* Totals */}
             <div className='flex flex-col items-end gap-2'>
-              {(job.vatPercent ?? 0) > 0 && (
-                <>
-                  <div className='flex justify-between w-64'>
-                    <p className='text-sm text-foreground-muted'>Subtotal</p>
-                    <p className='text-sm'>TTD {fmtTTD(job.totalAmountTTD)}</p>
-                  </div>
-                  <div className='flex justify-between w-64'>
-                    <p className='text-sm text-foreground-muted'>VAT ({job.vatPercent}%)</p>
-                    <p className='text-sm'>TTD {fmtTTD(job.totalAmountTTD * ((job.vatPercent ?? 0) / 100))}</p>
-                  </div>
-                </>
+              {(figures.discountAmountTTD > 0 || figures.vatAmountTTD > 0) && (
+                <div className='flex justify-between w-64'>
+                  <p className='text-sm text-foreground-muted'>Subtotal</p>
+                  <p className='text-sm'>TTD {fmtTTD(figures.subtotalTTD)}</p>
+                </div>
+              )}
+              {figures.discountAmountTTD > 0 && (
+                <div className='flex justify-between w-64'>
+                  <p className='text-sm text-foreground-muted'>Discount</p>
+                  <p className='text-sm'>TTD {fmtTTD(figures.discountAmountTTD)}</p>
+                </div>
+              )}
+              {figures.vatAmountTTD > 0 && (
+                <div className='flex justify-between w-64'>
+                  <p className='text-sm text-foreground-muted'>VAT</p>
+                  <p className='text-sm'>TTD {fmtTTD(figures.vatAmountTTD)}</p>
+                </div>
               )}
               <div className='flex justify-between w-64 pt-2 border-t border-gold/30'>
-                <p className='text-sm text-foreground-muted'>Total Due</p>
-                <p className='text-lg font-semibold text-gold'>TTD {fmtTTD(job.totalAmountTTD * (1 + (job.vatPercent ?? 0) / 100))}</p>
+                <p className='text-sm text-foreground-muted'>Total</p>
+                <p className='text-sm'>TTD {fmtTTD(figures.totalTTD)}</p>
+              </div>
+              <div className='flex justify-between w-64'>
+                <p className='text-sm text-foreground-muted'>Paid</p>
+                <p className='text-sm'>TTD {fmtTTD(figures.amountPaidTTD)}</p>
+              </div>
+              <div className='flex justify-between w-64'>
+                <p className='text-sm text-foreground-muted'>Balance Due</p>
+                <p className='text-lg font-semibold text-gold'>TTD {fmtTTD(figures.balanceDueTTD)}</p>
               </div>
             </div>
 
             {/* Notes */}
-            {job.notes && (
+            {(invoice?.notes ?? job.notes) && (
               <div className='p-4 border border-border'>
                 <p className='text-[10px] text-gold uppercase tracking-widest font-semibold mb-2'>Notes</p>
-                <p className='text-sm text-foreground-muted whitespace-pre-line'>{job.notes}</p>
+                <p className='text-sm text-foreground-muted whitespace-pre-line'>{invoice?.notes ?? job.notes}</p>
               </div>
             )}
 

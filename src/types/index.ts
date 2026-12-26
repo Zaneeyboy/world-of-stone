@@ -268,6 +268,7 @@ export interface Job {
   discountAmountTTD?: number;
   appliedPromotionIds?: string[];
   appliedPromotionSummary?: string[];
+  usesManualTotal?: boolean;
 }
 
 // ─── Clients ─────────────────────────────────────────────────────────────────

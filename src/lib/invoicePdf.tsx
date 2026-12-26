@@ -1,5 +1,6 @@
 import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
 import type { Job, JobLineItem, ServiceType, Invoice, InvoiceLineItem } from '@/types';
+import { calculateJobTotals } from './money';
 
 const COMPANY_NAME = process.env.NEXT_PUBLIC_COMPANY_NAME || 'World of Stone';
 const COMPANY_ADDRESS = process.env.NEXT_PUBLIC_COMPANY_ADDRESS || '#106 Bejucal Road, Cunupia, Trinidad and Tobago';
@@ -373,12 +374,13 @@ interface InvoicePDFProps {
 }
 
 export function InvoicePDF({ job, qrCodeDataUrl }: InvoicePDFProps) {
-  const vatRate = job.vatPercent ?? 0;
-  const subtotalBeforeDiscount = typeof job.subtotalBeforeDiscountTTD === 'number' ? job.subtotalBeforeDiscountTTD : job.totalAmountTTD;
-  const discountAmount = typeof job.discountAmountTTD === 'number' ? job.discountAmountTTD : 0;
-  const subtotal = Math.max(0, subtotalBeforeDiscount - discountAmount);
-  const vatAmount = subtotal * (vatRate / 100);
-  const total = subtotal + vatAmount;
+  const totals = calculateJobTotals(job);
+  const vatRate = totals.vatPercent;
+  const subtotalBeforeDiscount = totals.subtotalBeforeDiscountTTD;
+  const discountAmount = totals.discountAmountTTD;
+  const subtotal = totals.subtotalAfterDiscountTTD;
+  const vatAmount = totals.vatAmountTTD;
+  const total = totals.totalTTD;
   const createdDate = fmtDate(job.createdAt);
   const dueDate = job.paymentDueDate ? fmtDate(job.paymentDueDate) : null;
 
@@ -453,8 +455,16 @@ export function InvoicePDF({ job, qrCodeDataUrl }: InvoicePDFProps) {
             </>
           )}
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Due</Text>
-            <Text style={styles.totalValueAccent}>{fmtMoneyTTD(total)}</Text>
+            <Text style={styles.totalLabel}>Total</Text>
+            <Text style={styles.totalValue}>{fmtMoneyTTD(total)}</Text>
+          </View>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Paid</Text>
+            <Text style={styles.totalValue}>{fmtMoneyTTD(job.amountPaidTTD ?? 0)}</Text>
+          </View>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Balance Due</Text>
+            <Text style={styles.totalValueAccent}>{fmtMoneyTTD(job.balanceRemainingTTD ?? Math.max(0, total - (job.amountPaidTTD ?? 0)))}</Text>
           </View>
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>USD Equivalent</Text>
@@ -573,15 +583,15 @@ export function InvoiceDocument({ invoice, qrCodeDataUrl }: InvoiceDocumentProps
             </View>
           )}
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Due</Text>
-            <Text style={styles.totalValueAccent}>{fmtMoneyTTD(invoice.totalTTD)}</Text>
+            <Text style={styles.totalLabel}>Total</Text>
+            <Text style={styles.totalValue}>{fmtMoneyTTD(invoice.totalTTD)}</Text>
           </View>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Paid To Date</Text>
+            <Text style={styles.totalLabel}>Paid</Text>
             <Text style={styles.totalValue}>{fmtMoneyTTD(amountPaid)}</Text>
           </View>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Balance Remaining</Text>
+            <Text style={styles.totalLabel}>Balance Due</Text>
             <Text style={styles.totalValueAccent}>{fmtMoneyTTD(balanceRemaining)}</Text>
           </View>
           <View style={styles.totalRow}>

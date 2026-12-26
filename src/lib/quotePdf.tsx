@@ -1,6 +1,7 @@
 import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
 import type { Job, JobLineItem, JobStatus, ServiceType } from '@/types';
 import { getQuotePaymentTermLabel } from './quoteTerms';
+import { calculateJobTotals } from './money';
 
 const COMPANY_NAME = process.env.NEXT_PUBLIC_COMPANY_NAME || 'World of Stone';
 const COMPANY_ADDRESS = process.env.NEXT_PUBLIC_COMPANY_ADDRESS || '#106 Bejucal Road, Cunupia, Trinidad and Tobago';
@@ -330,8 +331,9 @@ export function QuotePDF({ job, qrCodeDataUrl }: QuotePDFProps) {
   });
 
   const paymentTerms = getQuotePaymentTermLabel(job.paymentTerms);
-  const subtotalBeforeDiscount = typeof job.subtotalBeforeDiscountTTD === 'number' ? job.subtotalBeforeDiscountTTD : job.totalAmountTTD;
-  const discountAmount = typeof job.discountAmountTTD === 'number' ? job.discountAmountTTD : 0;
+  const totals = calculateJobTotals(job);
+  const subtotalBeforeDiscount = totals.subtotalBeforeDiscountTTD;
+  const discountAmount = totals.discountAmountTTD;
 
   return (
     <Document title={`${job.jobNumber} — ${job.clientName}`} author={COMPANY_NAME}>
@@ -388,13 +390,25 @@ export function QuotePDF({ job, qrCodeDataUrl }: QuotePDFProps) {
               <Text style={styles.cellText}>- {fmtMoneyTTD(discountAmount)}</Text>
             </View>
           )}
+          {totals.vatPercent > 0 && (
+            <>
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>{discountAmount > 0 ? 'Subtotal After Discount' : 'Subtotal'}</Text>
+                <Text style={styles.cellText}>{fmtMoneyTTD(totals.subtotalAfterDiscountTTD)}</Text>
+              </View>
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>VAT ({totals.vatPercent}%)</Text>
+                <Text style={styles.cellText}>{fmtMoneyTTD(totals.vatAmountTTD)}</Text>
+              </View>
+            </>
+          )}
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>Quote Total</Text>
-            <Text style={styles.totalValue}>{fmtMoneyTTD(job.totalAmountTTD)}</Text>
+            <Text style={styles.totalValue}>{fmtMoneyTTD(totals.totalTTD)}</Text>
           </View>
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>USD Equivalent</Text>
-            <Text style={styles.cellText}>~ {fmtMoneyUSD(job.totalAmountTTD)}</Text>
+            <Text style={styles.cellText}>~ {fmtMoneyUSD(totals.totalTTD)}</Text>
           </View>
         </View>
 
