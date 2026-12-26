@@ -16,6 +16,7 @@ import {
   QueryConstraint,
   runTransaction,
   arrayUnion,
+  type Transaction,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { refreshSite } from './refreshSite';
@@ -45,6 +46,7 @@ import type {
 } from '@/types';
 import { cleanupBlogPostImages, cleanupOrphanedImages, cleanupProductImages } from './imageCleanup';
 import { allocateInvoiceAmounts, calculateJobTotals, omitUndefined, overpaymentMessage, paymentExceedsBalance, roundCents } from './money';
+import { invoiceCanBeDeleted, jobPaidFromInvoices, nothingLeftToInvoiceMessage, paymentWouldExceedJobTotal, remainingToInvoice } from './jobBilling';
 import { invoicedUnpaidTTD, revenueByMonth, sumReceivedRevenue } from './revenue';
 
 // ─── Collections ───────────────────────────────────────────────────────────
@@ -1314,6 +1316,7 @@ export interface InvoiceSourceJob {
   totalPaidTTD: number;
   balanceRemainingTTD: number;
   invoiceCount: number;
+  openInvoiceNumbers: string[];
 }
 
 export interface CreateInvoiceFromJobInput {
@@ -1329,32 +1332,69 @@ export interface CreateInvoiceFromJobInput {
   paymentNowReference?: string;
 }
 
+export async function getInvoicesForJob(jobId: string): Promise<Invoice[]> {
+  const q = query(collection(db, INVOICES), where('linkedJobId', '==', jobId));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => mapInvoice(d.id, d.data()));
+}
+
+async function readInvoicesInTransaction(tx: Transaction, ids: string[]): Promise<Invoice[]> {
+  const invoices: Invoice[] = [];
+  for (const id of [...new Set(ids.filter(Boolean))]) {
+    const snap = await tx.get(doc(db, INVOICES, id));
+    if (snap.exists()) invoices.push(mapInvoice(snap.id, snap.data()));
+  }
+  return invoices;
+}
+
+function jobInvoiceIds(job: Job, invoices: Invoice[], extraIds: string[] = []): string[] {
+  return [...new Set([...(job.invoiceIds ?? []), ...invoices.map((invoice) => invoice.id), ...extraIds])];
+}
+
+function jobRollupUpdate(job: Job, invoices: Invoice[], paidAt?: number) {
+  const jobTotal = calculateJobTotals(job).totalTTD;
+  const amountPaidTTD = jobPaidFromInvoices(invoices);
+  const balanceRemainingTTD = Math.max(0, roundCents(jobTotal - amountPaidTTD));
+  const openInvoices = invoices.filter((invoice) => invoice.status !== 'cancelled');
+  let status = job.status;
+  if (balanceRemainingTTD <= 0 && amountPaidTTD > 0) status = 'paid';
+  else if (job.status === 'paid' && balanceRemainingTTD > 0) status = openInvoices.length > 0 ? 'invoiced' : job.completedAt ? 'completed' : 'accepted';
+  else if (job.status === 'completed' && openInvoices.length > 0) status = 'invoiced';
+
+  return omitUndefined({
+    amountPaidTTD,
+    balanceRemainingTTD,
+    status,
+    paidAt: status === 'paid' ? paidAt ?? job.paidAt ?? Date.now() : job.paidAt,
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export async function getInvoiceSourceJobs(): Promise<InvoiceSourceJob[]> {
   const [jobs, invoices] = await Promise.all([getJobs(), getInvoices()]);
 
-  const byJob = new Map<string, { paid: number; count: number }>();
+  const byJob = new Map<string, Invoice[]>();
   for (const invoice of invoices) {
-    if (!invoice.linkedJobId || invoice.status === 'cancelled') continue;
-    const summary = byJob.get(invoice.linkedJobId) ?? { paid: 0, count: 0 };
-    summary.paid += invoice.amountPaidTTD ?? 0;
-    summary.count += 1;
-    byJob.set(invoice.linkedJobId, summary);
+    if (!invoice.linkedJobId) continue;
+    const list = byJob.get(invoice.linkedJobId) ?? [];
+    list.push(invoice);
+    byJob.set(invoice.linkedJobId, list);
   }
 
   return jobs
     .filter((job) => INVOICE_ELIGIBLE_STATUSES.includes(job.status))
     .map((job) => {
-      const summary = byJob.get(job.id) ?? { paid: 0, count: 0 };
+      const jobInvoices = byJob.get(job.id) ?? [];
       const jobTotal = calculateJobTotals(job).totalTTD;
-      const balanceRemainingTTD = Math.max(0, jobTotal - summary.paid);
+      const remaining = remainingToInvoice(jobTotal, jobInvoices);
       return {
         job,
-        totalPaidTTD: summary.paid,
-        balanceRemainingTTD,
-        invoiceCount: summary.count,
+        totalPaidTTD: remaining.paidTTD,
+        balanceRemainingTTD: remaining.remainingTTD,
+        invoiceCount: jobInvoices.filter((invoice) => invoice.status !== 'cancelled').length,
+        openInvoiceNumbers: remaining.openInvoiceNumbers,
       };
     })
-    .filter((entry) => entry.balanceRemainingTTD > 0)
     .sort((a, b) => b.job.createdAt - a.job.createdAt);
 }
 
@@ -1363,84 +1403,90 @@ export async function createInvoiceFromJob(input: CreateInvoiceFromJobInput): Pr
   if (!job) throw new Error('Selected quote/job not found.');
   if (!INVOICE_ELIGIBLE_STATUSES.includes(job.status)) throw new Error('Selected quote/job is not eligible for invoicing.');
 
-  const sourceSummary = await getInvoiceSourceJobs();
-  const source = sourceSummary.find((entry) => entry.job.id === job.id);
-  const jobTotals = calculateJobTotals(job);
-  const alreadyPaid = source?.totalPaidTTD ?? 0;
-  const remaining = source?.balanceRemainingTTD ?? Math.max(0, jobTotals.totalTTD - alreadyPaid);
-
-  if (remaining <= 0) throw new Error('This quote/job is already fully settled.');
-
-  const paymentNow = Math.max(0, input.paymentNowAmountTTD ?? 0);
-  if (paymentExceedsBalance(paymentNow, remaining)) throw new Error(overpaymentMessage(paymentNow, remaining));
-
+  const prefetched = await getInvoicesForJob(job.id);
   const invoiceNumber = await getNextInvoiceNumber();
-  const invoiceAmounts = allocateInvoiceAmounts(jobTotals, remaining);
-  const isBalanceInvoice = remaining + 0.001 < jobTotals.totalTTD;
-  const lineItems = isBalanceInvoice
-    ? [
-        {
-          id: 'balance-remaining',
-          description: `Balance remaining on job #${job.jobNumber}`,
-          quantity: 1,
-          unitPrice: invoiceAmounts.subtotalTTD - invoiceAmounts.discountAmount,
-          lineTotal: roundCents(invoiceAmounts.subtotalTTD - invoiceAmounts.discountAmount),
-        },
-      ]
-    : job.lineItems.map(mapJobLineItemToInvoiceLineItem);
-
-  const paymentHistory: InvoicePaymentRecord[] =
-    paymentNow > 0
-      ? [
-          omitUndefined({
-            amountTTD: paymentNow,
-            paidAt: input.paymentNowDate ?? Date.now(),
-            paymentMethod: input.paymentNowMethod ?? 'bank-transfer',
-            paymentReference: input.paymentNowReference,
-          }),
-        ]
-      : [];
-
-  const amountPaidTTD = paymentNow;
-  const balanceRemainingTTD = Math.max(0, remaining - paymentNow);
-
-  const payload: Omit<Invoice, 'id' | 'createdAt' | 'updatedAt'> = omitUndefined({
-    invoiceNumber,
-    linkedJobId: job.id,
-    clientName: job.clientName,
-    clientPhone: job.clientPhone,
-    clientEmail: job.clientEmail,
-    clientAddress: job.clientAddress,
-    lineItems,
-    issuedAt: input.issuedAt,
-    dueAt: input.dueAt,
-    subtotalTTD: invoiceAmounts.subtotalTTD,
-    discountAmount: invoiceAmounts.discountAmount,
-    taxAmount: invoiceAmounts.taxAmount,
-    totalTTD: invoiceAmounts.totalTTD,
-    status: input.status,
-    paymentTerms: input.paymentTerms,
-    notes: input.notes,
-    paymentMethod: paymentHistory[0]?.paymentMethod,
-    paymentReference: paymentHistory[0]?.paymentReference,
-    amountPaidTTD,
-    balanceRemainingTTD,
-    paymentHistory,
-  });
-
-  if (amountPaidTTD >= remaining && remaining > 0) {
-    payload.status = 'paid';
-    payload.paidAt = paymentHistory[0]?.paidAt ?? Date.now();
-  } else if (amountPaidTTD > 0 && payload.status === 'issued') {
-    payload.status = 'partial';
-  }
-
   const invoiceRef = doc(collection(db, INVOICES));
   const jobRef = doc(db, JOBS, job.id);
 
   await runTransaction(db, async (tx) => {
     const jobSnap = await tx.get(jobRef);
     if (!jobSnap.exists()) throw new Error('Selected quote/job not found.');
+
+    const currentJob = mapJob(jobSnap.id, jobSnap.data());
+    const invoices = await readInvoicesInTransaction(tx, jobInvoiceIds(currentJob, prefetched));
+    const jobTotals = calculateJobTotals(currentJob);
+    const remainingInfo = remainingToInvoice(jobTotals.totalTTD, invoices);
+    const remaining = remainingInfo.remainingTTD;
+
+    if (remaining <= 0) throw new Error(nothingLeftToInvoiceMessage(remainingInfo.openInvoiceNumbers));
+
+    const paymentNow = Math.max(0, input.paymentNowAmountTTD ?? 0);
+    if (paymentExceedsBalance(paymentNow, remaining)) throw new Error(overpaymentMessage(paymentNow, remaining));
+    if (paymentWouldExceedJobTotal(jobTotals.totalTTD, remainingInfo.paidTTD, paymentNow)) {
+      throw new Error(overpaymentMessage(paymentNow, Math.max(0, jobTotals.totalTTD - remainingInfo.paidTTD)));
+    }
+
+    const invoiceAmounts = allocateInvoiceAmounts(jobTotals, remaining);
+    const isBalanceInvoice = remaining + 0.001 < jobTotals.totalTTD;
+    const lineItems = isBalanceInvoice
+      ? [
+          {
+            id: 'balance-remaining',
+            description: `Balance remaining on job #${currentJob.jobNumber}`,
+            quantity: 1,
+            unitPrice: invoiceAmounts.subtotalTTD - invoiceAmounts.discountAmount,
+            lineTotal: roundCents(invoiceAmounts.subtotalTTD - invoiceAmounts.discountAmount),
+          },
+        ]
+      : currentJob.lineItems.map(mapJobLineItemToInvoiceLineItem);
+
+    const paymentHistory: InvoicePaymentRecord[] =
+      paymentNow > 0
+        ? [
+            omitUndefined({
+              amountTTD: paymentNow,
+              paidAt: input.paymentNowDate ?? Date.now(),
+              paymentMethod: input.paymentNowMethod ?? 'bank-transfer',
+              paymentReference: input.paymentNowReference,
+            }),
+          ]
+        : [];
+
+    const amountPaidTTD = paymentNow;
+    const balanceRemainingTTD = Math.max(0, remaining - paymentNow);
+
+    const payload: Omit<Invoice, 'id' | 'createdAt' | 'updatedAt'> = omitUndefined({
+      invoiceNumber,
+      linkedJobId: currentJob.id,
+      clientName: currentJob.clientName,
+      clientPhone: currentJob.clientPhone,
+      clientEmail: currentJob.clientEmail,
+      clientAddress: currentJob.clientAddress,
+      lineItems,
+      issuedAt: input.issuedAt,
+      dueAt: input.dueAt,
+      subtotalTTD: invoiceAmounts.subtotalTTD,
+      discountAmount: invoiceAmounts.discountAmount,
+      taxAmount: invoiceAmounts.taxAmount,
+      totalTTD: invoiceAmounts.totalTTD,
+      status: input.status,
+      paymentTerms: input.paymentTerms,
+      notes: input.notes,
+      paymentMethod: paymentHistory[0]?.paymentMethod,
+      paymentReference: paymentHistory[0]?.paymentReference,
+      amountPaidTTD,
+      balanceRemainingTTD,
+      paymentHistory,
+    });
+
+    if (amountPaidTTD >= remaining && remaining > 0) {
+      payload.status = 'paid';
+      payload.paidAt = paymentHistory[0]?.paidAt ?? Date.now();
+    } else if (amountPaidTTD > 0 && payload.status === 'issued') {
+      payload.status = 'partial';
+    } else if (payload.status === 'paid' && balanceRemainingTTD > 0) {
+      payload.status = 'issued';
+    }
 
     tx.set(
       invoiceRef,
@@ -1451,9 +1497,15 @@ export async function createInvoiceFromJob(input: CreateInvoiceFromJobInput): Pr
       }),
     );
 
-    const totalPaidForJob = roundCents(alreadyPaid + amountPaidTTD);
-    const remainingForJob = Math.max(0, roundCents(jobTotals.totalTTD - totalPaidForJob));
-    const currentJob = mapJob(jobSnap.id, jobSnap.data());
+    const invoicesAfter = [
+      ...invoices,
+      {
+        ...payload,
+        id: invoiceRef.id,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      } as Invoice,
+    ];
 
     tx.update(
       jobRef,
@@ -1463,10 +1515,7 @@ export async function createInvoiceFromJob(input: CreateInvoiceFromJobInput): Pr
         paymentDueDate: currentJob.paymentDueDate ?? input.dueAt,
         vatPercent: currentJob.vatPercent ?? job.vatPercent,
         invoiceIds: arrayUnion(invoiceRef.id),
-        amountPaidTTD: totalPaidForJob,
-        balanceRemainingTTD: remainingForJob,
-        status: remainingForJob <= 0 ? 'paid' : currentJob.status === 'completed' ? 'invoiced' : currentJob.status,
-        updatedAt: serverTimestamp(),
+        ...jobRollupUpdate(currentJob, invoicesAfter, payload.paidAt),
       }),
     );
   });
@@ -1488,6 +1537,8 @@ export async function recordInvoicePayment(input: RecordInvoicePaymentInput): Pr
   if (amount <= 0) throw new Error('Payment amount must be greater than zero.');
 
   const invoiceRef = doc(db, INVOICES, input.invoiceId);
+  const existingInvoice = await getInvoiceById(input.invoiceId);
+  const prefetched = existingInvoice?.linkedJobId ? await getInvoicesForJob(existingInvoice.linkedJobId) : [];
 
   await runTransaction(db, async (tx) => {
     const invoiceSnap = await tx.get(invoiceRef);
@@ -1498,10 +1549,20 @@ export async function recordInvoicePayment(input: RecordInvoicePaymentInput): Pr
 
     const jobRef = invoice.linkedJobId ? doc(db, JOBS, invoice.linkedJobId) : null;
     const jobSnap = jobRef ? await tx.get(jobRef) : null;
+    const job = jobSnap?.exists() ? mapJob(jobSnap.id, jobSnap.data()) : null;
+    const jobInvoices = job ? await readInvoicesInTransaction(tx, jobInvoiceIds(job, prefetched, [invoice.id])) : [invoice];
 
     const currentPaid = invoice.amountPaidTTD ?? 0;
     const balance = invoice.balanceRemainingTTD ?? Math.max(0, invoice.totalTTD - currentPaid);
     if (paymentExceedsBalance(amount, balance)) throw new Error(overpaymentMessage(amount, balance));
+
+    if (job) {
+      const jobTotal = calculateJobTotals(job).totalTTD;
+      const paidOnOtherInvoices = jobPaidFromInvoices(jobInvoices.filter((item) => item.id !== invoice.id));
+      if (paymentWouldExceedJobTotal(jobTotal, roundCents(paidOnOtherInvoices + currentPaid), amount)) {
+        throw new Error(overpaymentMessage(amount, Math.max(0, roundCents(jobTotal - paidOnOtherInvoices - currentPaid))));
+      }
+    }
 
     const nextPaid = roundCents(currentPaid + amount);
     const nextBalance = Math.max(0, roundCents(invoice.totalTTD - nextPaid));
@@ -1532,24 +1593,34 @@ export async function recordInvoicePayment(input: RecordInvoicePaymentInput): Pr
       }),
     );
 
-    if (!jobRef || !jobSnap?.exists()) return;
+    if (!jobRef || !job) return;
 
-    const job = mapJob(jobSnap.id, jobSnap.data());
-    const jobTotal = calculateJobTotals(job).totalTTD;
-    const previousJobPaid = typeof job.amountPaidTTD === 'number' ? job.amountPaidTTD : currentPaid;
-    const totalPaidForJob = roundCents(previousJobPaid + amount);
-    const remainingForJob = Math.max(0, roundCents(jobTotal - totalPaidForJob));
+    const invoicesAfter = jobInvoices.map((item) => (item.id === invoice.id ? { ...item, amountPaidTTD: nextPaid, balanceRemainingTTD: nextBalance, status: nextStatus } : item));
+    tx.update(jobRef, jobRollupUpdate(job, invoicesAfter, input.paidAt));
+  });
+}
 
-    tx.update(
-      jobRef,
-      omitUndefined({
-        amountPaidTTD: totalPaidForJob,
-        balanceRemainingTTD: remainingForJob,
-        status: remainingForJob <= 0 ? 'paid' : job.status === 'completed' ? 'invoiced' : job.status,
-        paidAt: remainingForJob <= 0 ? input.paidAt : job.paidAt,
-        updatedAt: serverTimestamp(),
-      }),
-    );
+export async function cancelInvoice(id: string): Promise<void> {
+  const invoiceRef = doc(db, INVOICES, id);
+  const existingInvoice = await getInvoiceById(id);
+  const prefetched = existingInvoice?.linkedJobId ? await getInvoicesForJob(existingInvoice.linkedJobId) : [];
+
+  await runTransaction(db, async (tx) => {
+    const invoiceSnap = await tx.get(invoiceRef);
+    if (!invoiceSnap.exists()) throw new Error('Invoice not found.');
+
+    const invoice = mapInvoice(invoiceSnap.id, invoiceSnap.data());
+    const jobRef = invoice.linkedJobId ? doc(db, JOBS, invoice.linkedJobId) : null;
+    const jobSnap = jobRef ? await tx.get(jobRef) : null;
+    const job = jobSnap?.exists() ? mapJob(jobSnap.id, jobSnap.data()) : null;
+    const jobInvoices = job ? await readInvoicesInTransaction(tx, jobInvoiceIds(job, prefetched, [invoice.id])) : [invoice];
+
+    tx.update(invoiceRef, omitUndefined({ status: 'cancelled', updatedAt: serverTimestamp() }));
+
+    if (!jobRef || !job) return;
+
+    const invoicesAfter = jobInvoices.map((item) => (item.id === invoice.id ? { ...item, status: 'cancelled' as const } : item));
+    tx.update(jobRef, jobRollupUpdate(job, invoicesAfter));
   });
 }
 
@@ -1588,7 +1659,37 @@ export async function updateInvoice(id: string, data: Partial<Omit<Invoice, 'id'
 }
 
 export async function deleteInvoice(id: string): Promise<void> {
-  await deleteDoc(doc(db, INVOICES, id));
+  const invoiceRef = doc(db, INVOICES, id);
+  const existingInvoice = await getInvoiceById(id);
+  const prefetched = existingInvoice?.linkedJobId ? await getInvoicesForJob(existingInvoice.linkedJobId) : [];
+
+  await runTransaction(db, async (tx) => {
+    const invoiceSnap = await tx.get(invoiceRef);
+    if (!invoiceSnap.exists()) throw new Error('Invoice not found.');
+
+    const invoice = mapInvoice(invoiceSnap.id, invoiceSnap.data());
+    if (!invoiceCanBeDeleted(invoice)) {
+      throw new Error('This invoice has payments. Cancel it instead to keep the payment record.');
+    }
+
+    const jobRef = invoice.linkedJobId ? doc(db, JOBS, invoice.linkedJobId) : null;
+    const jobSnap = jobRef ? await tx.get(jobRef) : null;
+    const job = jobSnap?.exists() ? mapJob(jobSnap.id, jobSnap.data()) : null;
+    const jobInvoices = job ? await readInvoicesInTransaction(tx, jobInvoiceIds(job, prefetched, [invoice.id])) : [invoice];
+
+    tx.delete(invoiceRef);
+
+    if (!jobRef || !job) return;
+
+    const invoicesAfter = jobInvoices.filter((item) => item.id !== invoice.id);
+    tx.update(
+      jobRef,
+      omitUndefined({
+        ...jobRollupUpdate(job, invoicesAfter),
+        invoiceIds: invoicesAfter.map((item) => item.id),
+      }),
+    );
+  });
 }
 
 export async function getInvoiceStats(): Promise<{

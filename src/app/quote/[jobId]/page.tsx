@@ -202,7 +202,7 @@ export default async function QuotePage({ params, searchParams }: PageProps) {
               {totals.vatPercent > 0 && (
                 <>
                   <div className='flex items-center justify-between w-full max-w-xs'>
-                    <span className='text-foreground-muted text-sm'>Subtotal</span>
+                    <span className='text-foreground-muted text-sm'>{totals.discountAmountTTD > 0 ? 'Subtotal after discount' : 'Subtotal'}</span>
                     <span className='text-foreground text-sm'>TTD {fmtTTD(totals.subtotalAfterDiscountTTD)}</span>
                   </div>
                   <div className='flex items-center justify-between w-full max-w-xs'>

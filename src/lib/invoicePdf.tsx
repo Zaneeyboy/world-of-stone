@@ -455,8 +455,16 @@ export function InvoicePDF({ job, qrCodeDataUrl }: InvoicePDFProps) {
             </>
           )}
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Due</Text>
-            <Text style={styles.totalValueAccent}>{fmtMoneyTTD(total)}</Text>
+            <Text style={styles.totalLabel}>Total</Text>
+            <Text style={styles.totalValue}>{fmtMoneyTTD(total)}</Text>
+          </View>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Paid</Text>
+            <Text style={styles.totalValue}>{fmtMoneyTTD(job.amountPaidTTD ?? 0)}</Text>
+          </View>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Balance Due</Text>
+            <Text style={styles.totalValueAccent}>{fmtMoneyTTD(job.balanceRemainingTTD ?? Math.max(0, total - (job.amountPaidTTD ?? 0)))}</Text>
           </View>
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>USD Equivalent</Text>
@@ -575,15 +583,15 @@ export function InvoiceDocument({ invoice, qrCodeDataUrl }: InvoiceDocumentProps
             </View>
           )}
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Due</Text>
-            <Text style={styles.totalValueAccent}>{fmtMoneyTTD(invoice.totalTTD)}</Text>
+            <Text style={styles.totalLabel}>Total</Text>
+            <Text style={styles.totalValue}>{fmtMoneyTTD(invoice.totalTTD)}</Text>
           </View>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Paid To Date</Text>
+            <Text style={styles.totalLabel}>Paid</Text>
             <Text style={styles.totalValue}>{fmtMoneyTTD(amountPaid)}</Text>
           </View>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Balance Remaining</Text>
+            <Text style={styles.totalLabel}>Balance Due</Text>
             <Text style={styles.totalValueAccent}>{fmtMoneyTTD(balanceRemaining)}</Text>
           </View>
           <View style={styles.totalRow}>

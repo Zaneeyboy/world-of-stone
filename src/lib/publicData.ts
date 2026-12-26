@@ -82,21 +82,32 @@ export const getJobByToken = cache(async (id: string, token: string): Promise<Jo
   return a.length > 0 && a.length === b.length && timingSafeEqual(a, b) ? job : null;
 });
 
+export interface CustomerInvoiceView {
+  job: Job;
+  invoice: Invoice | null;
+}
+
 /** Customer invoice view. Uses the job invoice number when present, otherwise a linked invoice created from the job. */
-export const getCustomerInvoiceByToken = cache(async (id: string, token: string): Promise<Job | null> => {
+export const getCustomerInvoiceByToken = cache(async (id: string, token: string): Promise<CustomerInvoiceView | null> => {
   const job = await getJobByToken(id, token);
   if (!job) return null;
-  if (job.invoiceNumber) return job;
 
-  const snap = await adminDb.collection('invoices').where('linkedJobId', '==', id).limit(5).get();
+  const snap = await adminDb.collection('invoices').where('linkedJobId', '==', id).limit(10).get();
   const invoices = snap.docs.map((d) => mapInvoice(d.id, d.data())).filter((invoice: Invoice) => invoice.status !== 'cancelled');
-  if (!customerInvoiceIsAvailable(job, invoices.length) || invoices.length === 0) return null;
+  const latest = invoices.sort((a, b) => b.issuedAt - a.issuedAt)[0] ?? null;
 
-  const latest = invoices.sort((a, b) => b.issuedAt - a.issuedAt)[0];
+  if (!job.invoiceNumber && (!customerInvoiceIsAvailable(job, invoices.length) || !latest)) return null;
+  if (!job.invoiceNumber && !latest) return null;
+
   return {
-    ...job,
-    invoiceNumber: latest.invoiceNumber,
-    invoicedAt: job.invoicedAt ?? latest.issuedAt,
-    paymentDueDate: job.paymentDueDate ?? latest.dueAt,
+    job: latest
+      ? {
+          ...job,
+          invoiceNumber: job.invoiceNumber ?? latest.invoiceNumber,
+          invoicedAt: job.invoicedAt ?? latest.issuedAt,
+          paymentDueDate: job.paymentDueDate ?? latest.dueAt,
+        }
+      : job,
+    invoice: latest,
   };
 });

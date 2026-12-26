@@ -34,6 +34,37 @@ These were not rewritten. To find them in Firestore:
 - Landing page, leads and photos, as agreed.
 - Decide whether to repair any of the existing records listed above.
 
+## Money, second pass (checked 26 Dec 2026)
+
+A later review found seven more money bugs. Each was proved with a failing test in `src/lib/__tests__/money-review-bugs.test.ts`, then fixed. Existing saved jobs and invoices were left unchanged. New jobs now store `usesManualTotal` so a later save does not have to guess from zero-priced lines.
+
+### What was wrong and what changed
+- **Re-saving a manual-total job added VAT again.** The edit form loaded the VAT-inclusive `totalAmountTTD` into the manual total, then `handleSave` treated that figure as pre-VAT. 11,250 became 12,656.25, then 14,238.28. The form now loads the pre-VAT subtotal. Saving with no edits keeps the same total.
+- **Marking an invoice paid from the status dropdown recorded no payment.** The dropdown only set `status` and `paidAt`. It now asks for payment method and date, then records the remaining balance through `recordInvoicePayment`. The invoice edit form does the same. A job cannot be marked paid from the jobs list while money is still owed.
+- **A job could be invoiced twice in full.** `createInvoiceFromJob` used total minus paid and ignored open invoices. It now subtracts the unpaid balance of open invoices. If nothing is left, it says so and names the open invoice. `recordInvoicePayment` refuses a payment that would take the job above its total.
+- **The customer invoice page and PDF ignored payments.** “Total Due” stayed at the full total after a part payment. They now show Total, Paid and Balance Due from the figures saved on the invoice, so editing the job later does not change an already-sent invoice.
+- **Job payment totals could go stale.** Invoice create read `alreadyPaid` before its transaction. Payment recording added to `job.amountPaidTTD` instead of recalculating. Cancelling or deleting an invoice did not correct the job. The job is now updated in the same transaction. An invoice with payments cannot be deleted; cancel it instead and keep the payment record.
+- **Editing an accepted job re-applied today's promotions.** Once a job is accepted, the saved discount is kept unless the line items change. Changing the price asks first.
+- **The quote page showed two rows both called “Subtotal”** when there was a discount and VAT. The second row is now “Subtotal after discount”.
+
+### How it was tested
+- `npx tsc --noEmit`, `npm test` (94 passing) and `npm run build` all passed.
+- Against the Firebase emulators, not the live database:
+  - A manual-total job of TTD 10,000 plus 12.5% VAT stayed at TTD 11,250 after three saves with no edits.
+  - After a part payment of 4,000 on invoice INV-2026-001, the customer invoice page and PDF showed Total TTD 11,250, Paid TTD 4,000 and Balance Due TTD 7,250.
+  - A second full invoice for the same job was refused: “Nothing left to invoice. Open invoice INV-2026-001 still has an unpaid balance.”
+  - Marking that invoice paid from the status dropdown asked for method and date, recorded the remaining 7,250, and Jobs revenue became TTD 11,250.
+  - A job with TTD 8,500 still owed could not be marked paid from the jobs list.
+  - Deleting INV-2026-002 after a 500 payment was refused. Cancelling it kept the payment record, dropped Jobs revenue from TTD 11,750 back to TTD 11,250, and put the TTD 9,000 job back in the pipeline.
+
+### Existing records Zane may want to inspect
+These were not rewritten:
+- Manual-total jobs saved more than once before this fix. Their `totalAmountTTD` may already include VAT more than once. Older jobs with no `usesManualTotal` still count as manual when every line total is 0.
+- Invoices marked `paid` with `amountPaidTTD` still below `totalTTD`, or with no matching `paymentHistory` entry for the remaining balance.
+- Jobs with more than one open invoice whose totals add up to more than the job total.
+- Jobs whose `amountPaidTTD` does not match the sum of payments on invoices that are not cancelled.
+- Accepted jobs whose discount changed after a later promotion, even though the line items stayed the same.
+
 ## Prospecting
 - Leads have a `nextActionDate`, but the form never lets anyone set it, so there are no follow-up reminders.
 - Leads have no one-tap WhatsApp or call button, and no "turn into a quote" step.
