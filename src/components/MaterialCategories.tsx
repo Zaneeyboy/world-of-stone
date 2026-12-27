@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
+import StoneSurface, { stoneKindFor } from './StoneSurface';
+import PhotoOverStone from './PhotoOverStone';
 import { motion } from 'framer-motion';
 import type { MaterialType } from '@/types';
 
@@ -16,35 +17,31 @@ interface MaterialCategoriesProps {
   categories: CategoryCard[];
 }
 
-const CATEGORY_COPY: Record<MaterialType, { desc: string; detail: string; fallbackImage: string }> = {
+const CATEGORY_COPY: Record<MaterialType, { desc: string; detail: string }> = {
   granite: {
     desc: 'Durable, low-maintenance stone ideal for high-traffic surfaces and statement installations.',
     detail: 'Countertops · Flooring · Feature Walls',
-    fallbackImage: 'https://imagedelivery.net/ecdEo-DBm7G7aeUYmdFLBA/ddc0ec99-84aa-4f56-47bc-8dda5d8ea700/w=1200',
   },
   marble: {
     desc: 'Elegant veining and refined character for premium interiors and timeless architectural spaces.',
     detail: 'Vanities · Walls · Staircases',
-    fallbackImage: 'https://images.unsplash.com/photo-1567538096621-38d2284b23ff?auto=format&fit=crop&w=1200&q=85',
   },
   quartz: {
     desc: 'Engineered consistency with strong performance for modern kitchens and commercial worktops.',
     detail: 'Countertops · Islands · Retail Surfaces',
-    fallbackImage: 'https://images.unsplash.com/photo-1600607688969-a5bfcd646154?auto=format&fit=crop&w=1200&q=85',
   },
   onyx: {
     desc: 'Distinctive translucency and dramatic movement for luxury accents and signature focal points.',
     detail: 'Backlit Panels · Bars · Feature Pieces',
-    fallbackImage: 'https://images.unsplash.com/photo-1614292253389-bd2c1f89cd0e?auto=format&fit=crop&w=1200&q=85',
   },
-  quartzite: { desc: '', detail: '', fallbackImage: '' },
-  limestone: { desc: '', detail: '', fallbackImage: '' },
-  travertine: { desc: '', detail: '', fallbackImage: '' },
-  sandstone: { desc: '', detail: '', fallbackImage: '' },
-  slate: { desc: '', detail: '', fallbackImage: '' },
-  coral_stone: { desc: '', detail: '', fallbackImage: '' },
-  flagstone: { desc: '', detail: '', fallbackImage: '' },
-  other: { desc: '', detail: '', fallbackImage: '' },
+  quartzite: { desc: '', detail: '' },
+  limestone: { desc: '', detail: '' },
+  travertine: { desc: '', detail: '' },
+  sandstone: { desc: '', detail: '' },
+  slate: { desc: '', detail: '' },
+  coral_stone: { desc: '', detail: '' },
+  flagstone: { desc: '', detail: '' },
+  other: { desc: '', detail: '' },
 };
 
 export default function MaterialCategories({ categories }: MaterialCategoriesProps) {
@@ -76,13 +73,17 @@ export default function MaterialCategories({ categories }: MaterialCategoriesPro
           >
             <Link href={`/catalog?material=${cat.slug}`} className='group relative flex flex-col justify-end h-72 lg:h-96 overflow-hidden border-r border-t border-border last:border-r-0'>
               {/* Stone image */}
-              <Image
-                src={cat.image || CATEGORY_COPY[cat.slug].fallbackImage}
-                alt={cat.name}
-                fill
-                className='object-cover object-center transition-transform duration-700 group-hover:scale-105'
-                sizes='(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw'
-              />
+              <StoneSurface kind={stoneKindFor(cat.slug)} id={`cat-${cat.slug}`} className='absolute inset-0 h-full w-full transition-transform duration-700 group-hover:scale-105' />
+              {cat.image && (
+                <PhotoOverStone
+                  src={cat.image}
+                 
+                  alt=''
+                  fill
+                  className='object-cover object-center transition-transform duration-700 group-hover:scale-105'
+                  sizes='(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw'
+                />
+              )}
 
               {/* Permanent dark gradient so text is always legible */}
               <div className='absolute inset-0 bg-linear-to-t from-black/92 via-black/58 via-45% to-black/12 group-hover:from-black/84 transition-all duration-500' />

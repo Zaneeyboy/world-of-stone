@@ -323,6 +323,12 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
             {/* CTAs */}
             <div className='pt-4 border-t border-border flex flex-col sm:flex-row gap-4'>
               <WhatsAppButton variant='cta' productId={product.id} productName={product.name} productSlug={product.slug} label='Request Details on WhatsApp' message={whatsappMessage} />
+              <Link
+                href={`/?product=${encodeURIComponent(product.slug || product.id)}&measure=1#quick-quote`}
+                className='inline-flex items-center justify-center gap-2 rounded-lg border border-gold px-6 py-3 text-sm font-semibold text-gold hover:bg-gold hover:text-white transition-colors'
+              >
+                Book a free measure
+              </Link>
             </div>
           </motion.div>
         </div>

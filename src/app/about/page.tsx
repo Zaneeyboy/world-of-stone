@@ -10,6 +10,7 @@ import { FaInstagram } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { HiLocationMarker } from 'react-icons/hi';
 import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
+import { YEARS_IN_BUSINESS } from '@/lib/siteFacts';
 
 const SITE_URL = getSiteUrl();
 
@@ -94,7 +95,7 @@ export default function AboutPage() {
                 {[
                   { value: '200+', label: 'Stone Varieties' },
                   { value: '500+', label: 'Projects Completed' },
-                  { value: '20+', label: 'Years of Excellence' },
+                  ...(YEARS_IN_BUSINESS ? [{ value: YEARS_IN_BUSINESS, label: 'Years of Excellence' }] : []),
                   { value: '100%', label: 'In-House Installation' },
                 ].map((stat) => (
                   <div key={stat.label} className='col-span-1'>

@@ -3,7 +3,7 @@ import { FaWhatsapp, FaInstagram } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { HiLocationMarker } from 'react-icons/hi';
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '18686204109';
+import { WHATSAPP_NUMBER } from '@/lib/contact';
 const CALL_NUMBER = process.env.NEXT_PUBLIC_CALL_NUMBER ?? '+18686204109';
 const INSTAGRAM_URL = process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? '#';
 const TIKTOK_URL = process.env.NEXT_PUBLIC_TIKTOK_URL ?? '#';
@@ -91,6 +91,7 @@ export default function Footer() {
                 { href: '/projects', label: 'Projects' },
                 { href: '/about', label: 'About' },
                 { href: '/contact', label: 'Contact' },
+                { href: '/support', label: 'Help' },
               ].map((link) => (
                 <li key={link.href}>
                   <Link href={link.href} className='text-sm text-foreground-muted hover:text-foreground transition-colors'>

@@ -1,6 +1,6 @@
 import { auth } from './firebase';
 
-export type SiteContent = 'products' | 'projects' | 'promotions' | 'blog' | 'testimonials';
+export type SiteContent = 'products' | 'projects' | 'promotions' | 'blog' | 'testimonials' | 'settings';
 
 /** Tells the public site to reload one kind of content after an admin saves it. */
 export async function refreshSite(content: SiteContent): Promise<void> {

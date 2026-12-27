@@ -9,7 +9,7 @@ import { HiPhone, HiMail, HiLocationMarker } from 'react-icons/hi';
 import { motion } from 'framer-motion';
 import { CONTACT_EMAIL } from '@/lib/seo/config';
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '18686204109';
+import { WHATSAPP_NUMBER } from '@/lib/contact';
 const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
 const MAPS_URL = process.env.NEXT_PUBLIC_MAPS_URL ?? 'https://maps.app.goo.gl/8q9uzZbqeAodc49x9';
 const MAPS_EMBED_URL = process.env.NEXT_PUBLIC_MAPS_EMBED_URL ?? 'https://maps.google.com/maps?q=10.5712466,-61.4061419&z=17&output=embed';

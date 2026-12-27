@@ -4,7 +4,7 @@ import { FaWhatsapp } from 'react-icons/fa';
 import { trackEvent } from '@/lib/track';
 import { getSiteUrl } from '@/lib/seo/config';
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '18686204109';
+import { WHATSAPP_NUMBER } from '@/lib/contact';
 
 interface WhatsAppButtonProps {
   productId?: string;
