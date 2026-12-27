@@ -103,9 +103,9 @@ Until all three `RESEND_API_KEY`, `LEAD_ALERT_FROM` and `LEAD_ALERT_TO` are set,
 The site's job is to get people into the Cunupia showroom, not to sell online.
 - **Home page order:** hero (main button is now "Visit the Showroom") > stats > featured stones > categories > kitchen gallery > **Visit the showroom** (address, hours, directions, "Plan my visit" WhatsApp, call) > **Craftsmanship** (close-up photos from finished jobs) > reviews > ballpark price > about > projects > process > blog > closing banner, which now points to a visit.
 - **New `/visit` page:** the same visit block plus "what to bring". In the top menu, the mobile bottom bar (replaces Blog) and the sitemap. Good link for the Google Business profile and Instagram bio.
+- **Opening hours:** Monday to Saturday, 9am to 4pm (confirmed by Zane, Dec 27).
 - **One place for address and hours:** `src/lib/siteFacts.ts` (`SHOWROOM_ADDRESS`, `SHOWROOM_HOURS`, `SHOWROOM_MAPS_URL`). Contact, About, Services, the footer and the Google data all read from it.
 - **Still needs Zane's dad (all in `src/lib/siteFacts.ts`):**
-  - Confirm the opening hours. The site had two versions (Mon–Fri 8–5 + Sat 9–1, and Mon–Sat 8–4). The first is in use.
   - `CRAFT_PROOF`: real proof points (notable jobs, machinery, team experience, awards). The craftsmanship section shows none until he adds some.
   - `YEARS_IN_BUSINESS` (still empty).
   - Confirm the existing claims already on the site that I did not write: "200+ stone varieties", "500+ projects completed", "100% in-house installation" (StatsBanner), and "quarries in Brazil, Italy, Spain and India", "certified installation teams", "master craftsmen with decades of combined experience" (AboutSection).

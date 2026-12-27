@@ -21,17 +21,11 @@ export const SHOWROOM_MAPS_URL = process.env.NEXT_PUBLIC_MAPS_URL ?? 'https://ma
 
 /**
  * Opening hours, used on every page and in the Google data.
- *
- * TO CONFIRM with Zane's dad: the site showed two different sets of hours.
- * Contact, About and the Google data said Mon–Fri 8–5 and Sat 9–1; the Services
- * page said Mon–Sat 8–4. The first set is used here for now. Change these lines
- * and every page follows.
+ * Confirmed by Zane on Dec 27 2026: Monday to Saturday, 9am to 4pm.
+ * Change these lines and every page follows.
  */
-export const SHOWROOM_HOURS: Array<{ days: string; hours: string; schema: string }> = [
-  { days: 'Monday to Friday', hours: '8am to 5pm', schema: 'Mo-Fr 08:00-17:00' },
-  { days: 'Saturday', hours: '9am to 1pm', schema: 'Sa 09:00-13:00' },
-];
-export const SHOWROOM_HOURS_SHORT = 'Mon–Fri 8am–5pm · Sat 9am–1pm';
+export const SHOWROOM_HOURS: Array<{ days: string; hours: string; schema: string }> = [{ days: 'Monday to Saturday', hours: '9am to 4pm', schema: 'Mo-Sa 09:00-16:00' }];
+export const SHOWROOM_HOURS_SHORT = 'Mon–Sat 9am–4pm';
 
 /**
  * PLACEHOLDER for Zane's dad: proof that the workmanship is among the best in the
