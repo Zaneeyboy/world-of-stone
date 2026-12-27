@@ -14,6 +14,7 @@ import { DEFAULT_QUOTE_PAYMENT_TERM } from '@/lib/quoteTerms';
 import type { Job, JobStatus, JobLineItem, ServiceType, Client, Lead, Product, Invoice, Promotion } from '@/types';
 import { HiPencil, HiTrash, HiPlus, HiX, HiDownload, HiChevronDown, HiSearch, HiChevronUp, HiLink, HiMail, HiDotsVertical } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
+import { quoteShareMessage, sharePdf } from '@/lib/sharePdf';
 import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
 import { getCache, setCache, CACHE_KEYS } from '@/lib/adminCache';
 
@@ -493,6 +494,28 @@ function JobsContent() {
     }
   };
 
+  /** Sends the quote PDF from the phone: share sheet with the file, or WhatsApp with a link. */
+  const handleSendQuote = async (job: Job) => {
+    if (downloadingJobId === job.id) return;
+    setDownloadingJobId(job.id);
+    try {
+      const path = `/quote/${job.id}?token=${encodeURIComponent(job.accessToken)}`;
+      const res = await fetch(`/api/quote/${job.id}/pdf?token=${encodeURIComponent(job.accessToken)}`);
+      if (!res.ok) throw new Error(`Quote PDF failed (${res.status})`);
+      const outcome = await sharePdf(await res.blob(), buildQuotePdfFilename(job), {
+        phone: job.clientPhone || '',
+        message: quoteShareMessage(job.clientName, job.jobNumber || '', `${window.location.origin}${path}`),
+        title: `Quote ${job.jobNumber || ''}`.trim(),
+      });
+      if (outcome === 'whatsapp') toast.success('PDF downloaded. Attach it in the WhatsApp chat that opened.');
+    } catch (err) {
+      console.error(err);
+      toast.error('Could not prepare the quote PDF');
+    } finally {
+      setDownloadingJobId(null);
+    }
+  };
+
   const handleCopyInvoiceLink = async (job: Job) => {
     const linked = invoices.some((invoice) => invoice.linkedJobId === job.id && invoice.status !== 'cancelled');
     if (!job.invoiceNumber && !linked && job.status !== 'invoiced' && job.status !== 'paid') {
@@ -822,6 +845,18 @@ function JobsContent() {
                   >
                     <HiDownload size={15} />
                     {downloadingJobId === activeJob.id ? 'Generating PDF...' : 'Download PDF'}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setActiveActionsMenuId(null);
+                      setActiveActionsMenuPos(null);
+                      void handleSendQuote(activeJob);
+                    }}
+                    disabled={downloadingJobId === activeJob.id}
+                    className='w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-admin-text-secondary hover:text-admin-text-primary hover:bg-admin-surface-2 transition-colors text-left disabled:cursor-not-allowed disabled:text-admin-text-muted'
+                  >
+                    <FaWhatsapp size={14} />
+                    Send quote PDF
                   </button>
                   <button
                     onClick={() => {

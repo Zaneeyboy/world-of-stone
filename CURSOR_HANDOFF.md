@@ -89,3 +89,11 @@ Zane chose Resend (his Resend Pro plan) for lead alerts.
 4. Redeploy so the new settings take effect.
 
 Until all three `RESEND_API_KEY`, `LEAD_ALERT_FROM` and `LEAD_ALERT_TO` are set, alerts are simply off and the forms work as before.
+
+## Phone app, WhatsApp PDFs and showroom (PR 6, Dec 27 2026)
+
+- **Install on the phone:** open the site in Chrome (Android) and tap "Add to Home screen" / "Install app"; on iPhone, Safari > Share > Add to Home Screen. Long-pressing the icon on Android shows shortcuts to Showroom, Quotes, Invoices and Leads. `src/app/manifest.ts`, icons in `public/icon-192.png` and `public/icon-maskable-512.png`.
+- **Service worker:** `public/sw.js`, registered in production only by `src/components/ServiceWorkerRegister.tsx`. It never touches `/api`, `/admin`, `/quote/` or `/invoice/` and never caches anything but plain GETs, so quotes, invoices and sign-in always hit the server. Bump `VERSION` in `sw.js` to clear old saved copies.
+- **Send on WhatsApp:** Admin > Jobs > menu > "Send quote PDF", and the WhatsApp icon on each invoice row. On phones that support it, the share sheet opens with the PDF attached (pick WhatsApp and the contact). Elsewhere, the PDF downloads and WhatsApp opens to the customer's number with the message, so the PDF has to be attached by hand. Logic in `src/lib/sharePdf.ts`. Trinidad numbers: 7 digits get 1-868 added.
+- **Showroom:** `/showroom` (not indexed by search engines). Every visible product with photos, grouped by material, search, full-screen photos, specs and care notes, and no prices. "Save for no signal" stores the page and every photo on that device; do it on Wi-Fi before showing customers in the workshop. Data in `src/lib/showroom.ts`.
+- **Invoice numbers and VAT:** unchanged. Invoice numbers stay INV-YYYY-NNN and the VAT percent is still set per invoice in the admin.

@@ -4,6 +4,7 @@ import './globals.css';
 import PromotionPopup from '@/components/PromotionPopup';
 import { ToastProvider } from '@/components/ToastProvider';
 import WebVitalsTracker from '@/components/WebVitalsTracker';
+import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import { getPublicPromotions } from '@/lib/publicData';
 import { AuthProvider } from '@/lib/auth-context';
 import PublicMobileBottomNav from '@/components/PublicMobileBottomNav';
@@ -81,6 +82,7 @@ export default async function RootLayout({
         <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }} />
         <AuthProvider>
           <WebVitalsTracker />
+        <ServiceWorkerRegister />
           <ToastProvider />
           {children}
           <PublicMobileBottomNav />

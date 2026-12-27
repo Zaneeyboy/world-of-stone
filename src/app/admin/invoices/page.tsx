@@ -8,6 +8,8 @@ import { AdminDataTable } from '@/components/admin/AdminDataTable';
 import { cancelInvoice, createInvoiceFromJob, deleteInvoice, getInvoiceSourceJobs, getInvoices, getInvoiceStats, recordInvoicePayment, updateInvoice } from '@/lib/firestore';
 import { nothingLeftToInvoiceMessage, remainingPaymentToMarkPaid } from '@/lib/jobBilling';
 import { getFirebaseAuthHeaders } from '@/lib/clientAuthHeaders';
+import { invoiceShareMessage, sharePdf } from '@/lib/sharePdf';
+import { FaWhatsapp } from 'react-icons/fa';
 import type { Invoice, InvoiceStatus, PaymentMethod } from '@/types';
 import { HiPencil, HiTrash, HiPlus, HiX, HiChevronDown, HiEye, HiDownload, HiSearch } from 'react-icons/hi';
 import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
@@ -282,6 +284,18 @@ function InvoicesContent() {
             <button
               onClick={(e) => {
                 e.stopPropagation();
+                void handleSendInvoice(row.original);
+              }}
+              disabled={downloadingInvoiceId === row.original.id}
+              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-60'
+              title='Send PDF on WhatsApp'
+              aria-label='Send invoice PDF on WhatsApp'
+            >
+              <FaWhatsapp size={16} className='text-admin-text-muted hover:text-[#25D366]' />
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
                 handleDelete(row.original.id);
               }}
               className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
@@ -459,6 +473,28 @@ function InvoicesContent() {
     } catch (err) {
       console.error(err);
       toast.error(err instanceof Error ? err.message : 'Failed to record payment');
+    }
+  };
+
+  /** Sends the invoice PDF from the phone: share sheet with the file, or WhatsApp after a download. */
+  const handleSendInvoice = async (invoice: Invoice) => {
+    if (downloadingInvoiceId === invoice.id) return;
+    setDownloadingInvoiceId(invoice.id);
+    try {
+      const headers = await getFirebaseAuthHeaders();
+      const response = await fetch(`/api/admin/invoices/${invoice.id}/pdf`, { headers });
+      if (!response.ok) throw new Error(`Invoice PDF failed (${response.status})`);
+      const outcome = await sharePdf(await response.blob(), buildInvoicePdfFilename(invoice), {
+        phone: invoice.clientPhone || '',
+        message: invoiceShareMessage(invoice.clientName, invoice.invoiceNumber),
+        title: `Invoice ${invoice.invoiceNumber}`,
+      });
+      if (outcome === 'whatsapp') toast.success('PDF downloaded. Attach it in the WhatsApp chat that opened.');
+    } catch (err) {
+      console.error('Invoice share failed:', err);
+      toast.error('Could not prepare the invoice PDF');
+    } finally {
+      setDownloadingInvoiceId(null);
     }
   };
 
