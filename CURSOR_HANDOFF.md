@@ -131,3 +131,8 @@ The site's job is to get people into the Cunupia showroom, not to sell online.
 - Phone menu: bigger icons and labels (11px, was 9px), marks the current page, and the floating WhatsApp button and page padding allow for the iPhone home bar.
 - Admin sidebar badge counts poll every 60s instead of 30s, pause when the app is in the background, and stop if the account can't read leads.
 - Not done: the remaining `react-hooks/set-state-in-effect` lint errors (catalog, projects, admin jobs and invoices, auth). They were already there; fixing them changes filter and auth behaviour, so they need testing in a browser first.
+
+## Page weight (PR 10)
+
+- `AuthProvider` moved from the root layout to `src/app/admin/layout.tsx`. Every public page was loading Firebase Auth and Firestore (about 660 KB of JavaScript) only to learn nobody was signed in. Public pages now ship about 780 to 840 KB of script (about 245 to 265 KB gzipped), down from about 1.45 to 1.5 MB (about 440 to 460 KB gzipped). Admin sign-in is unchanged: login, AdminGuard and AdminShell all sit under /admin.
+- Next candidate if a page still scores under 90: framer-motion (about 130 KB) loads on every page through Navbar, PromotionPopup and MotionProvider. The Visit, Privacy, Support and Contact pages could drop it.
