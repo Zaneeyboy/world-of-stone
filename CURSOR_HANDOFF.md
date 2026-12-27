@@ -29,8 +29,33 @@ Branch `claude/polish-landing`, stacked on `cursor/money-fixes` (PR #1), which i
 
 ### Still open (not done in this PR)
 
-- "Turn into a quote" from a lead (prefill a new job from the lead).
-- Dashboard card for follow-ups due today.
+- ~~"Turn into a quote" from a lead~~ and ~~dashboard follow-ups card~~: done in `claude/lead-to-quote` (see below).
 - Tests for quote payment terms and 6-digit numbering (from README).
 - Image uploader warning when a photo is too small.
 - `npm run lint` has about 50 existing errors (mostly the React "setState in effect" rule), not new to this PR; worth a cleanup pass.
+
+## 2026-12-27 (Claude): lead to quote, follow-ups card, launch fixes
+Branch `claude/lead-to-quote`, stacked on `claude/polish-landing` (PR #2). Merge order: `revamp` → PR #1 → PR #2 → this PR.
+
+### What changed
+
+- **Make a quote from a lead.** Leads has a "Make quote" button on each row and in the lead's detail window. It opens Jobs & Quotes with a new quote filled in: name, phone, email, address, notes, and one line per stone the lead asked about. The price per sq ft comes only from the product record (left empty when no rate is set); the area from the quick quote form goes on the first line. Saving the quote links it to the lead (`linkedJobIds`) and moves the lead to "quoted" (a won or lost lead keeps its status). Logic in `src/lib/leadToQuote.ts`, with tests.
+- **"Save as new client record" now works.** The checkbox on the quote form never saved anything. It now creates the client and links the quote to it. A lead whose phone matches an existing client is linked to that client instead.
+- **Follow-ups due today** card at the top of the dashboard (`FollowUpsTodayCard.tsx`): open leads due today or overdue, oldest first, with Call and WhatsApp buttons and a "See all" link to Leads filtered to due (`/admin/leads?followup=due`). Trinidad day boundaries live in `src/lib/followUps.ts`, with tests.
+- **Branded 404 and error pages** (`src/app/not-found.tsx`, `src/app/error.tsx`) with links to the catalog and WhatsApp, in place of the plain Next.js pages.
+- **Spam trap on public forms.** Contact, Help and quick quote forms have a hidden field; the server drops a submission that fills it in (`isTrapped` in `publicInput.ts`). The existing per-visitor rate limit is in memory, so it resets on each server instance.
+
+### Launch review: still to do
+
+Ranked. Items marked (Zane/dad) need them; the rest can be built.
+
+1. (Zane/dad) Re-upload product and project photos (deleted from Cloudflare). Biggest visual gap.
+2. (Zane/dad) Set price per sq ft on each product so the quick quote shows numbers.
+3. Build: a new-lead alert to his dad (email or WhatsApp). Today a lead only shows in the admin. Needs an email service and its key in Vercel, so Zane decides which and adds the key.
+4. (Zane/dad) Confirm business facts: address (106 Bejucal Road, Cunupia), opening hours (Mon to Fri 8 to 5, Sat 9 to 1), "founded 2004", years in business.
+5. (Zane/dad) Write the Help page answers; set up the Google Business Profile and add real reviews.
+6. (Zane) A privacy page: the forms collect names, phones and emails. Needs wording he is happy to publish.
+7. (Zane) Check Vercel production settings: `NEXT_PUBLIC_SITE_URL` set to the real domain (share links and quote links use it), Firebase keys, domain pointed.
+8. Build: tests for quote payment terms and 6-digit numbering; image uploader warning for small photos; lint cleanup (about 50 existing errors).
+9. Build: remove the leftover `images.unsplash.com` image source from `next.config` once no product uses it.
+

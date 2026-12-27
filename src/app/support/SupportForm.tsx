@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import HoneypotField, { honeypotValue } from '@/components/HoneypotField';
 
 const inputClass = 'w-full rounded-lg border border-border bg-white px-4 py-3 text-foreground placeholder:text-foreground-muted/60 focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/20';
 
@@ -15,7 +16,7 @@ export default function SupportForm() {
     setError('');
     setState('sending');
     try {
-      const res = await fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, subject: 'Help request' }) });
+      const res = await fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, subject: 'Help request', company_website: honeypotValue(e.currentTarget as HTMLFormElement) }) });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error || 'That didn’t send. Please call us instead.');
       setState('sent');
@@ -33,7 +34,8 @@ export default function SupportForm() {
     );
 
   return (
-    <form onSubmit={submit} className='space-y-3'>
+    <form onSubmit={submit} className='relative space-y-3'>
+      <HoneypotField />
       <div className='grid gap-3 sm:grid-cols-2'>
         <input required aria-label='Your name' placeholder='Your name' autoComplete='name' value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputClass} />
         <input required aria-label='Phone number' placeholder='Phone number' autoComplete='tel' inputMode='tel' value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputClass} />

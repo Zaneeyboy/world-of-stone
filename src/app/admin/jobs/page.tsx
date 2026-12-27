@@ -5,7 +5,8 @@ import { toast } from 'sonner';
 import { ColumnDef } from '@tanstack/react-table';
 import AdminShell from '@/components/admin/AdminShell';
 import { AdminDataTable } from '@/components/admin/AdminDataTable';
-import { applyLineItemPromotions, createJob, deleteJob, getActivePromotions, getAllProductsAdmin, getClients, getInvoices, getJobs, getLeads, getNextJobNumber, updateJob } from '@/lib/firestore';
+import { applyLineItemPromotions, createClient, createJob, deleteJob, getActivePromotions, getAllProductsAdmin, getClients, getInvoices, getJobs, getLeads, getNextJobNumber, updateJob, updateLead } from '@/lib/firestore';
+import { leadAfterQuote, leadToQuoteDraft } from '@/lib/leadToQuote';
 import { calculateJobTotals, calculateTotalsFromParts } from '@/lib/money';
 import { discountForJobSave, jobCanBeMarkedPaid, jobIsAcceptedOrLater, jobLineItemsChanged, jobUsesManualTotal, manualTotalForJobEdit } from '@/lib/jobBilling';
 import { invoicedUnpaidTTD, sumReceivedRevenue } from '@/lib/revenue';
@@ -172,6 +173,9 @@ function JobsContent() {
   const [activeActionsMenuId, setActiveActionsMenuId] = useState<string | null>(null);
   const [activeActionsMenuPos, setActiveActionsMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [downloadingJobId, setDownloadingJobId] = useState<string | null>(null);
+  // The lead this new quote was started from, if any (Leads → "Make quote").
+  const [fromLead, setFromLead] = useState<Lead | null>(null);
+  const leadDraftOpenedRef = useRef(false);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
   const tableAreaRef = useRef<HTMLDivElement>(null);
 
@@ -356,8 +360,49 @@ function JobsContent() {
     setForm({ ...EMPTY_FORM, lineItems: [newLineItem()] });
     setEditingId(null);
     setEditingJob(null);
+    setFromLead(null);
     setFormOpen(true);
   };
+
+  // Leads page links here with ?fromLead=<id>. Once the lead and products have loaded,
+  // open a new quote filled in from that lead. Prices come only from each product's own rate.
+  useEffect(() => {
+    if (leadDraftOpenedRef.current || loading) return;
+    const leadId = new URLSearchParams(window.location.search).get('fromLead');
+    if (!leadId) return;
+    const lead = leads.find((l) => l.id === leadId);
+    if (!lead) return;
+    leadDraftOpenedRef.current = true;
+    const draft = leadToQuoteDraft(lead, products);
+    const lines: LineItemForm[] = draft.lines.map((line) => ({
+      ...newLineItem(),
+      materialId: line.materialId,
+      materialName: line.materialName,
+      description: line.materialName,
+      serviceType: lead.categories?.includes('kitchen-tops') ? 'kitchen_top' : 'other',
+      sqft: line.sqft ? String(line.sqft) : '',
+      pricePerSqFt: line.pricePerSqFt ? String(line.pricePerSqFt) : '',
+    }));
+    const matchingClient = clients.find((c) => c.phone && c.phone.replace(/\D/g, '') === draft.clientPhone.replace(/\D/g, ''));
+    setForm({
+      ...EMPTY_FORM,
+      clientSearchQuery: draft.clientName,
+      clientId: matchingClient?.id ?? '',
+      clientName: draft.clientName,
+      clientPhone: draft.clientPhone,
+      clientEmail: draft.clientEmail,
+      clientAddress: draft.clientAddress,
+      saveAsClient: !matchingClient,
+      title: draft.title,
+      notes: draft.notes,
+      lineItems: lines.length > 0 ? lines : [newLineItem()],
+    });
+    setEditingId(null);
+    setEditingJob(null);
+    setFromLead(lead);
+    setFormOpen(true);
+    window.history.replaceState(null, '', window.location.pathname);
+  }, [loading, leads, products, clients]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openEdit = (job: Job) => {
     const lineItemForms: LineItemForm[] = job.lineItems.map((li) => {
@@ -625,13 +670,38 @@ function JobsContent() {
       jobData.accessToken = crypto.randomUUID();
     }
 
+    // "Save as new client record" was shown on the form but never saved anything.
+    if (!editingId && !jobForm.clientId && jobForm.saveAsClient && jobForm.clientName.trim() && jobForm.clientPhone.trim()) {
+      try {
+        const clientId = await createClient({
+          name: jobForm.clientName.trim(),
+          phone: jobForm.clientPhone.trim(),
+          ...(jobForm.clientEmail.trim() ? { email: jobForm.clientEmail.trim() } : {}),
+          ...(jobForm.clientAddress.trim() ? { address: jobForm.clientAddress.trim() } : {}),
+        });
+        jobData.clientId = clientId;
+      } catch (clientErr) {
+        console.error(clientErr);
+        toast.error('Could not save the client record. The quote will still be saved.');
+      }
+    }
+
     try {
       if (editingId) {
         await updateJob(editingId, jobData);
         toast.success('Job updated successfully');
       } else {
-        await createJob(jobData as Parameters<typeof createJob>[0]);
+        const newJobId = await createJob(jobData as Parameters<typeof createJob>[0]);
         toast.success('Job created successfully');
+        if (fromLead) {
+          try {
+            await updateLead(fromLead.id, leadAfterQuote(fromLead, newJobId));
+          } catch (leadErr) {
+            console.error(leadErr);
+            toast.error('Quote saved, but the lead could not be marked as quoted.');
+          }
+          setFromLead(null);
+        }
       }
       setFormOpen(false);
       await loadData(true);

@@ -7,7 +7,9 @@ import AdminShell from '@/components/admin/AdminShell';
 import { AdminDataTable } from '@/components/admin/AdminDataTable';
 import { createLead, getLeads, updateLead, deleteLead, getLeadConversionStats } from '@/lib/firestore';
 import type { Lead, LeadStatus, LeadSource } from '@/types';
-import { HiPencil, HiTrash, HiPlus, HiX, HiChevronDown, HiEye, HiPhone } from 'react-icons/hi';
+import { HiPencil, HiTrash, HiPlus, HiX, HiChevronDown, HiEye, HiPhone, HiDocumentText } from 'react-icons/hi';
+import Link from 'next/link';
+import { followUpIsDue, followUpIsOverdue } from '@/lib/followUps';
 import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
 import { getCache, setCache, invalidateCache, CACHE_KEYS } from '@/lib/adminCache';
 import { FaWhatsapp } from 'react-icons/fa';
@@ -47,11 +49,6 @@ function toDateInput(ms: unknown): string {
   return new Date(ms - 4 * 3_600_000).toISOString().slice(0, 10);
 }
 
-/** End of today in Trinidad time. */
-const endOfToday = () => {
-  const d = new Date(Date.now() - 4 * 3_600_000);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59) + 4 * 3_600_000;
-};
 
 type FollowUpFilter = '' | 'due' | 'measure';
 
@@ -151,6 +148,9 @@ function LeadsContent() {
 
   useEffect(() => {
     loadLeads();
+    // The dashboard's follow-ups card links here with ?followup=due.
+    const followup = new URLSearchParams(window.location.search).get('followup');
+    if (followup === 'due' || followup === 'measure') setFilterFollowUp(followup);
   }, []);
 
   // Filter leads based on status and source
@@ -158,7 +158,7 @@ function LeadsContent() {
     return leads.filter((l) => {
       if (filterStatus && l.status !== filterStatus) return false;
       if (filterSource && l.source !== filterSource) return false;
-      if (filterFollowUp === 'due' && !(l.nextActionDate && l.nextActionDate <= endOfToday() && l.status !== 'won' && l.status !== 'lost')) return false;
+      if (filterFollowUp === 'due' && !followUpIsDue(l)) return false;
       if (filterFollowUp === 'measure' && !l.tags?.includes('free-measure')) return false;
       return true;
     });
@@ -211,9 +211,8 @@ function LeadsContent() {
         cell: ({ row }) => {
           const l = row.original;
           const due = l.nextActionDate;
-          const closed = l.status === 'won' || l.status === 'lost';
-          const late = due && !closed && due < endOfToday() - 86_399_000;
-          const today = due && !closed && !late && due <= endOfToday();
+          const late = followUpIsOverdue(l);
+          const today = !late && followUpIsDue(l);
           return (
             <div className='space-y-1'>
               {due ? (
@@ -281,6 +280,15 @@ function LeadsContent() {
             >
               <HiEye size={16} className='text-admin-text-muted hover:text-admin-accent-primary' />
             </button>
+            <Link
+              href={`/admin/jobs?fromLead=${encodeURIComponent(row.original.id)}`}
+              onClick={(e) => e.stopPropagation()}
+              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors'
+              title={row.original.linkedJobIds?.length ? 'Make another quote from this lead' : 'Make a quote from this lead'}
+              aria-label='Make a quote from this lead'
+            >
+              <HiDocumentText size={16} className='text-admin-text-muted hover:text-admin-accent-primary' />
+            </Link>
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -599,6 +607,13 @@ function DetailModal({ lead, onClose, onStatusChange }: { lead: Lead; onClose: (
           <button onClick={onClose} className='px-4 py-2 text-sm font-medium text-admin-text-secondary hover:text-admin-text-primary transition-colors'>
             Close
           </button>
+          <Link
+            href={`/admin/jobs?fromLead=${encodeURIComponent(lead.id)}`}
+            className='flex items-center gap-2 px-4 py-2 bg-admin-accent-primary text-white text-xs font-semibold uppercase tracking-wider hover:bg-admin-accent-primary-hover transition-colors rounded-lg'
+          >
+            <HiDocumentText size={14} />
+            Make quote
+          </Link>
         </div>
       </div>
     </div>

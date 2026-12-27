@@ -7,6 +7,7 @@ import { TrendChart, FunnelVisualization } from '@/components/admin/TrendChart';
 import { SkeletonGrid, SkeletonChart } from '@/components/admin/SkeletonCard';
 import { getDashboardMetrics, getProductTrendData, getLeadFunnelData, getRecentActivity, type DashboardMetrics } from '@/lib/dashboardMetrics';
 import Link from 'next/link';
+import { FollowUpsTodayCard } from '@/components/admin/FollowUpsTodayCard';
 import { HiArrowRight, HiCurrencyDollar, HiUserGroup, HiClipboardList, HiTrendingUp, HiChartBar, HiPlus } from 'react-icons/hi';
 
 const trendOf = (value?: number | null) => (value == null ? undefined : { value, direction: value >= 0 ? ('up' as const) : ('down' as const) });
@@ -61,6 +62,8 @@ function DashboardContent() {
           <p className='text-sm text-admin-text-primary'>{accessError}</p>
         </section>
       )}
+
+      {!accessError && <FollowUpsTodayCard />}
 
       {/* KPI Cards */}
       <section>

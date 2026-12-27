@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import HoneypotField, { honeypotValue } from '@/components/HoneypotField';
 import { FaWhatsapp } from 'react-icons/fa';
 import { whatsappLink } from '@/lib/contact';
 import { estimateRange, formatTTD, sqFtFromInches, type QuoteStone } from '@/lib/quickQuote';
@@ -44,13 +45,14 @@ export default function QuickQuote({ stones }: { stones: QuoteStone[] }) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trap = honeypotValue(e.currentTarget as HTMLFormElement);
     setError('');
     setSending(true);
     try {
       const res = await fetch('/api/quick-quote', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, product: slug, sqft: sqft || undefined, measure }),
+        body: JSON.stringify({ ...form, product: slug, sqft: sqft || undefined, measure, company_website: trap }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try WhatsApp instead.');
@@ -91,7 +93,8 @@ export default function QuickQuote({ stones }: { stones: QuoteStone[] }) {
               </a>
             </div>
           ) : (
-            <form onSubmit={submit} className='space-y-5'>
+            <form onSubmit={submit} className='relative space-y-5'>
+              <HoneypotField />
               <div>
                 <label htmlFor='qq-stone' className={labelClass}>Stone</label>
                 <select id='qq-stone' value={slug} onChange={(e) => setSlug(e.target.value)} className={inputClass}>

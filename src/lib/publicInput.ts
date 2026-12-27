@@ -17,3 +17,9 @@ export function tooMany(request: NextRequest, name: string, max: number, windowM
 
 export const text = (value: unknown, max: number): string => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 export const isEmail = (value: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
+/** True when the hidden spam-trap field came back filled in. Such submissions are dropped quietly. */
+export function isTrapped(body: Record<string, unknown> | null | undefined): boolean {
+  const v = body?.company_website;
+  return typeof v === 'string' && v.trim().length > 0;
+}

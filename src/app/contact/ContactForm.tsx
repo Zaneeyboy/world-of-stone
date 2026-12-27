@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import HoneypotField, { honeypotValue } from '@/components/HoneypotField';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
@@ -54,7 +55,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
     setStatus('sending');
 
     // Saved in the background; keepalive lets it finish while WhatsApp opens.
-    fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form), keepalive: true }).catch(() => {});
+    fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, company_website: honeypotValue(e.currentTarget as HTMLFormElement) }), keepalive: true }).catch(() => {});
 
     // Build pre-filled WhatsApp message and open it directly
     const waText = encodeURIComponent(
@@ -180,7 +181,8 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
             <motion.div className='lg:col-span-3' initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5, delay: 0.15, ease: 'easeOut' }}>
               <h2 className='font-display text-2xl font-semibold mb-6'>Send a Message</h2>
 
-              <form onSubmit={handleSubmit} className='space-y-5'>
+              <form onSubmit={handleSubmit} className='relative space-y-5'>
+                <HoneypotField />
                 <div className='grid grid-cols-1 sm:grid-cols-2 gap-5'>
                   <div>
                     <label className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Your Name *</label>
