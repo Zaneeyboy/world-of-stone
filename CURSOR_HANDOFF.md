@@ -119,3 +119,15 @@ The site's job is to get people into the Cunupia showroom, not to sell online.
 - **Behaviour:** a request BotID calls a bot gets a 403 with "please message us on WhatsApp". If BotID errors, the request goes through and the error is logged, so a fault on Vercel's side never loses an enquiry. Off Vercel (local `next start`) the check is skipped.
 - **Needs nothing in Vercel settings** for the basic level. It relies on the project's OIDC token, which Vercel turns on by default. Deep Analysis is a paid extra and is not used.
 - **Testing:** only works on a Vercel deployment, submitted from the site itself. curl or Postman will be counted as bots. Watch Vercel > Firewall > traffic, filtered to BotID.
+
+## Accessibility, phone layout and load speed (PR 9)
+
+- Pages no longer start invisible. Several pages (services, about, projects, blog, contact, catalog, product) wrapped everything in a framer-motion `<main>` that began at opacity 0, so nothing showed until JavaScript loaded. They now use a CSS entrance (`.page-enter` in globals.css) that starts at 0.001 opacity, so the first paint counts. The product page's main photo no longer fades in on first load (`AnimatePresence initial={false}`).
+- `PageWrapper` is now a server component. Every page's `<main>` has `id="main-content"`, and the root layout has a "Skip to main content" link.
+- `MotionProvider` (framer-motion `MotionConfig reducedMotion="user"`) makes all animations follow the device's reduce-motion setting. `SectionReveal` and the reviews carousel follow it too (`src/lib/useReducedMotion.ts`).
+- Keyboard focus ring on links and buttons (`:focus-visible` in globals.css; admin keeps its own `.admin-focus-ring`).
+- Contact form labels are linked to their boxes, with autofill hints. Search boxes on Materials, Projects and Showroom have labels.
+- Reviews carousel pauses on hover or focus, doesn't auto-advance with reduce-motion on, has bigger arrow buttons and reads the star rating aloud.
+- Phone menu: bigger icons and labels (11px, was 9px), marks the current page, and the floating WhatsApp button and page padding allow for the iPhone home bar.
+- Admin sidebar badge counts poll every 60s instead of 30s, pause when the app is in the background, and stop if the account can't read leads.
+- Not done: the remaining `react-hooks/set-state-in-effect` lint errors (catalog, projects, admin jobs and invoices, auth). They were already there; fixing them changes filter and auth behaviour, so they need testing in a browser first.

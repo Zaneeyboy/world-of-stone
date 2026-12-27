@@ -104,6 +104,8 @@ export default function ShowroomClient({ stones }: { stones: ShowroomStone[] }) 
           <label className='flex items-center gap-2 rounded-xl bg-white/5 px-3 py-2.5'>
             <HiSearch className='text-white/50' />
             <input
+              enterKeyHint='search'
+              aria-label='Search materials'
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder='Search by name, colour or finish'
@@ -125,7 +127,7 @@ export default function ShowroomClient({ stones }: { stones: ShowroomStone[] }) 
         </div>
       </header>
 
-      <main className='max-w-6xl mx-auto px-4 py-5'>
+      <main id='main-content' className='max-w-6xl mx-auto px-4 py-5'>
         {stones.length === 0 ? (
           <p className='py-20 text-center text-white/60'>No materials yet. Add stones with photos in the admin and they will show here.</p>
         ) : shown.length === 0 ? (

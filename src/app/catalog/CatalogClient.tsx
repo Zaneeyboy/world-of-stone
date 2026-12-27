@@ -410,7 +410,7 @@ export default function CatalogClient({ allProducts, promotions, material, initi
         ]}
       />
       <Navbar />
-      <motion.main className='min-h-screen pt-24' initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: 'easeOut' }}>
+      <main id='main-content' tabIndex={-1} className='page-enter focus:outline-none min-h-screen pt-24'>
         <section className='relative overflow-hidden border-b border-border'>
           <div className='absolute inset-0 bg-[radial-gradient(circle_at_80%_10%,rgba(212,175,55,0.18),transparent_40%),radial-gradient(circle_at_15%_85%,rgba(255,255,255,0.08),transparent_35%)]' />
           <div className='relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-14 lg:py-16'>
@@ -426,6 +426,8 @@ export default function CatalogClient({ allProducts, promotions, material, initi
                   <HiSearch size={16} className='absolute left-4 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none' />
                   <input
                     type='text'
+                    enterKeyHint='search'
+                    aria-label='Search materials'
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
                     placeholder='Search by name, material, color, country, or use...'
@@ -788,7 +790,7 @@ export default function CatalogClient({ allProducts, promotions, material, initi
             </div>
           )}
         </div>
-      </motion.main>
+      </main>
       <Footer />
       <WhatsAppButton variant='floating' />
     </>

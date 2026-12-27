@@ -41,7 +41,7 @@ export default function WhatsAppButton({ productId, productName, productSlug, la
       <button
         onClick={handleClick}
         aria-label='Contact us on WhatsApp'
-        className='fixed right-5 sm:right-6 bottom-24 sm:bottom-24 md:bottom-6 z-90 w-14 h-14 rounded-full bg-[#25D366] inline-flex items-center justify-center shadow-2xl ring-2 ring-[#25D366]/30 hover:scale-110 hover:ring-[#25D366]/50 transition-all duration-200 group'
+        className='fixed right-5 sm:right-6 bottom-[calc(6rem+env(safe-area-inset-bottom))] md:bottom-6 z-90 w-14 h-14 rounded-full bg-[#25D366] inline-flex items-center justify-center shadow-2xl ring-2 ring-[#25D366]/30 hover:scale-110 hover:ring-[#25D366]/50 transition-all duration-200 group'
       >
         <FaWhatsapp size={28} className='text-white' />
         <span className='absolute right-16 bg-surface border border-border text-foreground text-sm px-3 py-1.5 rounded whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none shadow-lg'>

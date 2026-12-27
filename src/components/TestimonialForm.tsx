@@ -198,7 +198,7 @@ export default function TestimonialForm() {
       {/* Header */}
       <div className='mb-8'>
         <h2 className='text-3xl font-bold text-foreground mb-2'>Share Your Experience</h2>
-        <p className='text-foreground-muted'>We'd love to hear about your experience with World of Stone</p>
+        <p className='text-foreground-muted'>We&apos;d love to hear about your experience with World of Stone</p>
       </div>
 
       {(linkedProjectId || linkedJobId) && (

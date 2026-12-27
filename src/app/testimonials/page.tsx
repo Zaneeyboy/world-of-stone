@@ -36,7 +36,7 @@ export default function TestimonialsPage() {
         ]}
       />
       <Navbar />
-      <main className='min-h-screen pt-24 pb-16'>
+      <main id='main-content' className='min-h-screen pt-24 pb-16'>
         <div className='max-w-2xl mx-auto px-6 lg:px-8'>
           <Suspense fallback={<div className='text-sm text-foreground-muted py-10'>Loading testimonial form...</div>}>
             <TestimonialForm />

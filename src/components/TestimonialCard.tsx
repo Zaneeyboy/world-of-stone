@@ -14,7 +14,7 @@ export default function TestimonialCard({ testimonial }: TestimonialCardProps) {
       <div className='flex gap-1'>{stars}</div>
 
       {/* Quote */}
-      <p className='text-foreground italic text-lg leading-relaxed'>"{testimonial.testimonialText}"</p>
+      <p className='text-foreground italic text-lg leading-relaxed'>&ldquo;{testimonial.testimonialText}&rdquo;</p>
 
       {/* Author */}
       <div className='pt-2'>

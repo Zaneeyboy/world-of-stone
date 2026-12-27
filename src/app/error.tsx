@@ -11,7 +11,7 @@ export default function GlobalRouteError({ error, reset }: { error: Error & { di
   }, [error]);
 
   return (
-    <main className='flex min-h-[70vh] items-center justify-center bg-background px-6 py-24'>
+    <main id='main-content' className='flex min-h-[70vh] items-center justify-center bg-background px-6 py-24'>
       <div className='max-w-lg text-center'>
         <p className='text-xs font-semibold uppercase tracking-[0.3em] text-gold'>Something went wrong</p>
         <h1 className='mt-4 font-display text-4xl text-foreground md:text-5xl'>We couldn&rsquo;t load this page</h1>

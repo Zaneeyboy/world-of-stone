@@ -54,7 +54,7 @@ export default async function HomePage() {
   return (
     <>
       <Navbar />
-      <main>
+      <main id='main-content'>
         <HeroSection />
         <StatsBanner />
         <FeaturedMaterials products={featuredProducts} />

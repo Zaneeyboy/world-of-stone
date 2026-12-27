@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { HiViewGrid, HiCollection, HiPhotograph, HiSpeakerphone, HiClipboardList, HiUserGroup, HiChartBar, HiX, HiExternalLink, HiCog } from 'react-icons/hi';
 import { getPendingTestimonials, getLeads } from '@/lib/firestore';
@@ -30,52 +30,58 @@ export default function AdminSidebar({ open, onClose }: Props) {
   const pathname = usePathname();
   const [badgeCounts, setBadgeCounts] = useState<Record<string, number>>({});
   const [loadingBadges, setLoadingBadges] = useState(true);
-  const [canReadBadges, setCanReadBadges] = useState(true);
-
+  // Badge counts refresh every minute while the admin is on screen. They pause when the
+  // app is in the background (saves data and battery on the phone) and stop for good
+  // if this account isn't allowed to read leads or testimonials.
   useEffect(() => {
-    const fetchBadgeCounts = async () => {
-      if (!canReadBadges) {
-        setLoadingBadges(false);
-        return;
-      }
+    let stopped = false;
 
+    const isDenied = (reason: unknown) => (reason as { code?: string } | undefined)?.code === 'permission-denied';
+
+    const stop = () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+
+    const fetchBadgeCounts = async () => {
+      if (stopped || document.visibilityState === 'hidden') return;
       try {
         const [pendingTestimonialsResult, leadsResult] = await Promise.allSettled([getPendingTestimonials(), getLeads()]);
+        if (stopped) return;
 
-        if (pendingTestimonialsResult.status === 'rejected' && (pendingTestimonialsResult.reason as { code?: string })?.code === 'permission-denied') {
-          setCanReadBadges(false);
+        if ((pendingTestimonialsResult.status === 'rejected' && isDenied(pendingTestimonialsResult.reason)) || (leadsResult.status === 'rejected' && isDenied(leadsResult.reason))) {
           setBadgeCounts({});
-          return;
-        }
-
-        if (leadsResult.status === 'rejected' && (leadsResult.reason as { code?: string })?.code === 'permission-denied') {
-          setCanReadBadges(false);
-          setBadgeCounts({});
+          stop();
           return;
         }
 
         const pendingTestimonials = pendingTestimonialsResult.status === 'fulfilled' ? pendingTestimonialsResult.value : [];
         const allLeads = leadsResult.status === 'fulfilled' ? leadsResult.value : [];
-        const newLeads = allLeads.filter((l) => l.status === 'new').length;
         setBadgeCounts({
           pending: pendingTestimonials.length,
-          new: newLeads,
+          new: allLeads.filter((l) => l.status === 'new').length,
         });
       } catch (error) {
-        if ((error as { code?: string })?.code !== 'permission-denied') {
-          console.error('Failed to fetch badge counts:', error);
-        } else {
-          setCanReadBadges(false);
+        if (isDenied(error)) {
           setBadgeCounts({});
+          stop();
+        } else {
+          console.error('Failed to fetch badge counts:', error);
         }
       } finally {
-        setLoadingBadges(false);
+        if (!stopped) setLoadingBadges(false);
       }
     };
 
-    fetchBadgeCounts();
-    const interval = setInterval(fetchBadgeCounts, 30000); // Refresh every 30 seconds
-    return () => clearInterval(interval);
+    function onVisibility() {
+      if (document.visibilityState === 'visible') void fetchBadgeCounts();
+    }
+
+    const timer = setInterval(fetchBadgeCounts, 60000);
+    void fetchBadgeCounts();
+    document.addEventListener('visibilitychange', onVisibility);
+    return stop;
   }, []);
 
   return (

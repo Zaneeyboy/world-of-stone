@@ -347,6 +347,8 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
             <HiSearch size={16} className='absolute left-4 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none' />
             <input
               type='text'
+                    enterKeyHint='search'
+                    aria-label='Search projects'
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder='Search by project name, location, material, or use...'

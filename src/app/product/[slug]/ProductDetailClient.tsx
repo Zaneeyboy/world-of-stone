@@ -91,7 +91,7 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
   ].join('\n');
 
   return (
-    <motion.main className='min-h-screen pt-24 pb-16 lg:pb-20' initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: 'easeOut' }}>
+    <main id='main-content' tabIndex={-1} className='page-enter focus:outline-none min-h-screen pt-24 pb-16 lg:pb-20'>
       {/* Breadcrumb */}
       <div className='max-w-7xl mx-auto px-6 lg:px-8 py-3'>
         <nav className='flex items-center gap-2 text-xs text-foreground-muted'>
@@ -115,7 +115,7 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
             <div className='relative aspect-3/4 md:aspect-[5/6] lg:aspect-3/4 overflow-hidden rounded-2xl bg-surface border border-border mb-3 md:max-h-[32rem] lg:max-h-none'>
               {productImages.length > 0 ? (
                 <>
-                  <AnimatePresence mode='wait'>
+                  <AnimatePresence mode='wait' initial={false}>
                     <motion.div
                       key={`${product.id}-${activeImage}`}
                       initial={{ opacity: 0, scale: 1.01 }}
@@ -182,7 +182,7 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
           </div>
 
           {/* Product Info */}
-          <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }} className='flex flex-col gap-5 lg:gap-6'>
+          <div className='page-enter-late flex flex-col gap-5 lg:gap-6'>
             {/* Type + availability */}
             <div className='flex items-center gap-3'>
               <span className='text-xs font-semibold uppercase tracking-widest border border-border px-2 py-1 text-foreground-muted'>{materialLabel[product.materialType]}</span>
@@ -330,11 +330,11 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
                 Book a free measure
               </Link>
             </div>
-          </motion.div>
+          </div>
         </div>
 
         <ProductConnectSection productName={product.name} materialTypeLabel={materialTypeText} />
       </div>
-    </motion.main>
+    </main>
   );
 }

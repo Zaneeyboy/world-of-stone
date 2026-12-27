@@ -8,6 +8,7 @@ import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import { getPublicPromotions } from '@/lib/publicData';
 import { AuthProvider } from '@/lib/auth-context';
 import PublicMobileBottomNav from '@/components/PublicMobileBottomNav';
+import MotionProvider from '@/components/MotionProvider';
 import { absoluteUrl, getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 import { buildLocalBusinessJsonLd, buildOrganizationJsonLd, buildWebsiteJsonLd } from '@/lib/seo/knowledgeGraph';
 import type { Promotion } from '@/types';
@@ -76,17 +77,22 @@ export default async function RootLayout({
 
   return (
     <html lang='en' className={`${inter.variable} ${cormorant.variable} h-full`}>
-      <body className='min-h-full flex flex-col bg-background text-foreground antialiased pb-24 md:pb-0'>
+      <body className='min-h-full flex flex-col bg-background text-foreground antialiased pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0'>
+        <a href='#main-content' className='skip-link'>
+          Skip to main content
+        </a>
         <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }} />
         <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessJsonLd) }} />
         <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }} />
         <AuthProvider>
-          <WebVitalsTracker />
-        <ServiceWorkerRegister />
-          <ToastProvider />
-          {children}
-          <PublicMobileBottomNav />
-          <PromotionPopup promotions={promotions} />
+          <MotionProvider>
+            <WebVitalsTracker />
+            <ServiceWorkerRegister />
+            <ToastProvider />
+            {children}
+            <PublicMobileBottomNav />
+            <PromotionPopup promotions={promotions} />
+          </MotionProvider>
         </AuthProvider>
       </body>
     </html>

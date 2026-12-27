@@ -107,7 +107,7 @@ export default async function QuotePage({ params, searchParams }: PageProps) {
   return (
     <>
       <Navbar />
-      <main className='min-h-screen bg-background pt-24 pb-20'>
+      <main id='main-content' className='min-h-screen bg-background pt-24 pb-20'>
         <div className='max-w-3xl mx-auto px-6'>
           {/* Header */}
           <div className='border border-border p-8 mb-6'>

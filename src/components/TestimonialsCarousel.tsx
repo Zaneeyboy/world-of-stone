@@ -5,6 +5,7 @@ import Image from 'next/image';
 import type { Testimonial } from '@/types';
 import { HiChevronLeft, HiChevronRight, HiStar } from 'react-icons/hi';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useReducedMotion } from '@/lib/useReducedMotion';
 
 interface TestimonialsCarouselProps {
   testimonials: Testimonial[];
@@ -14,30 +15,29 @@ interface TestimonialsCarouselProps {
 const AUTOPLAY_MS = 7000;
 
 export default function TestimonialsCarousel({ testimonials, projectImagesById = {} }: TestimonialsCarouselProps) {
-  const [index, setIndex] = useState(0);
+  const [rawIndex, setIndex] = useState(0);
+  // Paused while someone hovers, taps into it or reads with the keyboard, and never
+  // moves by itself for people who've asked their device to reduce motion.
+  const [paused, setPaused] = useState(false);
+  const reducedMotion = useReducedMotion();
 
   const slides = useMemo(() => testimonials, [testimonials]);
+  const index = slides.length > 0 ? rawIndex % slides.length : 0;
 
   useEffect(() => {
-    if (slides.length <= 1) return;
+    if (slides.length <= 1 || paused || reducedMotion) return;
 
     const timer = window.setInterval(() => {
       setIndex((prev) => (prev + 1) % slides.length);
     }, AUTOPLAY_MS);
 
     return () => window.clearInterval(timer);
-  }, [slides.length]);
-
-  useEffect(() => {
-    if (index > slides.length - 1) {
-      setIndex(0);
-    }
-  }, [index, slides.length]);
+  }, [slides.length, paused, reducedMotion]);
 
   if (slides.length === 0) return null;
 
-  const goNext = () => setIndex((prev) => (prev + 1) % slides.length);
-  const goPrev = () => setIndex((prev) => (prev - 1 + slides.length) % slides.length);
+  const goNext = () => setIndex((prev) => (prev % slides.length + 1) % slides.length);
+  const goPrev = () => setIndex((prev) => (prev % slides.length - 1 + slides.length) % slides.length);
 
   const active = slides[index];
   const stars = Math.max(1, Math.min(5, active.rating ?? 5));
@@ -53,23 +53,33 @@ export default function TestimonialsCarousel({ testimonials, projectImagesById =
     .join('');
 
   return (
-    <div className='max-w-5xl mx-auto rounded-2xl border border-border bg-white p-5 md:p-7 shadow-[0_14px_36px_rgba(0,0,0,0.09)]'>
+    <section
+      aria-roledescription='carousel'
+      aria-label='What our clients say'
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPaused(false);
+      }}
+      className='max-w-5xl mx-auto rounded-2xl border border-border bg-white p-5 md:p-7 shadow-[0_14px_36px_rgba(0,0,0,0.09)]'
+    >
       <div className='flex items-center justify-between gap-4 mb-5'>
         <p className='text-xs uppercase tracking-[0.16em] text-foreground-muted'>Trusted by Clients</p>
         <div className='flex items-center gap-2'>
           <button
             type='button'
             onClick={goPrev}
-            className='inline-flex h-8 w-8 items-center justify-center rounded-full border border-border text-foreground-muted hover:text-foreground hover:border-gold transition-colors'
-            aria-label='Previous testimonials'
+            className='inline-flex h-10 w-10 items-center justify-center rounded-full border border-border text-foreground-muted hover:text-foreground hover:border-gold transition-colors'
+            aria-label='Previous review'
           >
             <HiChevronLeft size={16} />
           </button>
           <button
             type='button'
             onClick={goNext}
-            className='inline-flex h-8 w-8 items-center justify-center rounded-full border border-border text-foreground-muted hover:text-foreground hover:border-gold transition-colors'
-            aria-label='Next testimonials'
+            className='inline-flex h-10 w-10 items-center justify-center rounded-full border border-border text-foreground-muted hover:text-foreground hover:border-gold transition-colors'
+            aria-label='Next review'
           >
             <HiChevronRight size={16} />
           </button>
@@ -84,6 +94,7 @@ export default function TestimonialsCarousel({ testimonials, projectImagesById =
           exit={{ opacity: 0, x: -24 }}
           transition={{ duration: 0.4, ease: 'easeOut' }}
           className='rounded-2xl border border-border bg-surface p-5 md:p-6'
+          aria-live={paused || reducedMotion ? 'polite' : 'off'}
         >
           <article className={`grid gap-6 min-h-[320px] ${hasVisuals ? 'grid-cols-1 lg:grid-cols-2 items-start' : 'grid-cols-1 items-center'}`}>
             <div className={`space-y-4 ${hasVisuals ? '' : 'max-w-3xl mx-auto text-center py-6 md:py-8'}`}>
@@ -109,14 +120,14 @@ export default function TestimonialsCarousel({ testimonials, projectImagesById =
                 </div>
               </div>
 
-              <div className={`flex items-center gap-0.5 text-gold ${hasVisuals ? '' : 'justify-center'}`}>
+              <div role='img' aria-label={`${stars} out of 5 stars`} className={`flex items-center gap-0.5 text-gold ${hasVisuals ? '' : 'justify-center'}`}>
                 {Array.from({ length: stars }).map((_, i) => (
                   <HiStar key={i} size={14} />
                 ))}
               </div>
 
               <p className={`text-foreground font-medium ${hasVisuals ? 'text-lg md:text-xl leading-8' : 'text-xl md:text-2xl leading-9 md:leading-10 max-w-2xl mx-auto'}`}>
-                "{active.testimonialText}"
+                &ldquo;{active.testimonialText}&rdquo;
               </p>
 
               {!hasVisuals && <div className='h-px w-16 mx-auto bg-gold/35' />}
@@ -149,6 +160,6 @@ export default function TestimonialsCarousel({ testimonials, projectImagesById =
           />
         ))}
       </div>
-    </div>
+    </section>
   );
 }
