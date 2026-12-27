@@ -1,7 +1,8 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { getPublicProducts } from '@/lib/publicData';
+import { sendNewLeadAlert } from '@/lib/leadAlertServer';
 import { isEmail, isTrapped, text, tooMany } from '@/lib/publicInput';
 import { cleanSqFt, estimateRange, formatTTD } from '@/lib/quickQuote';
 
@@ -41,7 +42,7 @@ export async function POST(request: NextRequest) {
     message ? `\n${message}` : null,
   ].filter(Boolean);
 
-  await adminDb.collection('leads').add({
+  const lead = {
     clientName,
     clientPhone,
     ...(isEmail(email) ? { clientEmail: email } : {}),
@@ -54,7 +55,10 @@ export async function POST(request: NextRequest) {
     tags: wantsMeasure ? ['free-measure'] : ['ballpark'],
     ...(wantsMeasure && visitDate ? { nextActionDate: visitDate.getTime() } : {}),
     createdAt: FieldValue.serverTimestamp(),
-  });
+  };
+  const ref = await adminDb.collection('leads').add(lead);
+  // The lead is saved; the email goes out after the reply and can never undo the save.
+  after(() => sendNewLeadAlert({ ...lead, id: ref.id, createdAt: Date.now() }));
 
   return NextResponse.json({ ok: true, range });
 }

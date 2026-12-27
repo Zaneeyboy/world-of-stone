@@ -3,6 +3,7 @@ import { revalidateTag } from 'next/cache';
 import { Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { logServerEvent } from '@/lib/serverObservability';
+import { isAuthorizedCronRequest } from '@/lib/cronAuth';
 
 export const runtime = 'nodejs';
 
@@ -22,21 +23,6 @@ async function publishDueScheduledPosts(nowMs: number): Promise<number> {
   });
   await batch.commit();
   return snap.size;
-}
-
-function isAuthorizedCronRequest(request: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) {
-    return false;
-  }
-
-  const headerSecret = request.headers.get('x-cron-secret');
-  if (headerSecret === secret) return true;
-
-  const authHeader = request.headers.get('authorization') ?? request.headers.get('Authorization');
-  if (!authHeader) return false;
-  const [scheme, token] = authHeader.split(' ');
-  return scheme?.toLowerCase() === 'bearer' && token === secret;
 }
 
 export async function GET(request: NextRequest) {

@@ -1,6 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebaseAdmin';
+import { sendNewLeadAlert } from '@/lib/leadAlertServer';
 import { isEmail, isTrapped, text, tooMany } from '@/lib/publicInput';
 
 export async function POST(request: NextRequest) {
@@ -14,7 +15,7 @@ export async function POST(request: NextRequest) {
   const message = text(body?.message, 4000);
   if (!clientName || !clientPhone || !message) return NextResponse.json({ error: 'Please add your name, phone number and message.' }, { status: 400 });
 
-  await adminDb.collection('leads').add({
+  const lead = {
     clientName,
     clientPhone,
     ...(isEmail(email) ? { clientEmail: email } : {}),
@@ -26,6 +27,9 @@ export async function POST(request: NextRequest) {
     notes: `Subject: ${text(body?.subject, 120) || 'General Inquiry'}\n\n${message}`,
     tags: [],
     createdAt: FieldValue.serverTimestamp(),
-  });
+  };
+  const ref = await adminDb.collection('leads').add(lead);
+  // The lead is saved; the email goes out after the reply and can never undo the save.
+  after(() => sendNewLeadAlert({ ...lead, id: ref.id, createdAt: Date.now() }));
   return NextResponse.json({ ok: true });
 }

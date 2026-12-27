@@ -68,3 +68,24 @@ Ranked. Items marked (Zane/dad) need them; the rest can be built.
 - Admin photo uploads (products, projects) now warn when a photo is under 1600 px on its long side, and more strongly under 1000 px. The upload still goes ahead. Helper and tests: `src/lib/photoSize.ts`.
 - Left as is: `images.unsplash.com` in next.config, because `seed-firestore.js` seeded products with Unsplash photos and the live database may still use them. Remove it once every product has its own photos.
 - Payment terms and quote numbering already have tests (`quote-terms.test.ts`, `quote-numbering.test.ts`), so the earlier "needs tests" item is done.
+
+## 2026-12-27 (Claude): new-lead emails with Resend
+
+Zane chose Resend (his Resend Pro plan) for lead alerts.
+
+- **Each new lead, right away:** when the contact, help, quick quote or free measure form saves a lead, an email goes to the team with the name, phone, email, the request details, and buttons to WhatsApp, call, or open Leads. Reply-to is the customer's email when they gave one. The email is sent with `after()` once the lead is saved, so a slow or failed email never blocks or loses the lead. Submissions caught by the spam trap send nothing.
+- **End-of-day summary:** `/api/cron/lead-digest` lists the day's leads (Trinidad time). It runs from `vercel.json` at 22:00 UTC, which is 6 PM in Trinidad, and sends nothing on a day with no leads. It also counts leads added by hand in the admin. It is protected by the existing `CRON_SECRET`, the same as the blog cron.
+- Code: `src/lib/leadAlert.ts` (settings, email content, sending through Resend's REST API with no new package), `src/lib/leadAlertServer.ts`, `src/lib/cronAuth.ts` (shared by both crons). Tests: `src/lib/leadAlert.test.ts`.
+
+### What Zane needs to do in Resend and Vercel
+
+1. In Resend, add and verify the domain the emails will come from (Domains > Add domain), then add the DNS records it shows wherever the domain's DNS is managed. Until the domain is verified, Resend only sends to the Resend account's own email address.
+2. In Resend, create an API key with "Sending access".
+3. In Vercel (world-of-stone > Settings > Environment Variables, Production), add:
+   - `RESEND_API_KEY`: the key from step 2.
+   - `LEAD_ALERT_FROM`: the sender on the verified domain, for example `World of Stone <leads@your-domain>`.
+   - `LEAD_ALERT_TO`: who gets the alerts. Separate several addresses with commas.
+   - `CRON_SECRET`: only if it isn't set already. Any long random string. Without it, neither scheduled job runs.
+4. Redeploy so the new settings take effect.
+
+Until all three `RESEND_API_KEY`, `LEAD_ALERT_FROM` and `LEAD_ALERT_TO` are set, alerts are simply off and the forms work as before.
