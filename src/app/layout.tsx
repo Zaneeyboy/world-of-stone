@@ -6,7 +6,6 @@ import { ToastProvider } from '@/components/ToastProvider';
 import WebVitalsTracker from '@/components/WebVitalsTracker';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import { getPublicPromotions } from '@/lib/publicData';
-import { AuthProvider } from '@/lib/auth-context';
 import PublicMobileBottomNav from '@/components/PublicMobileBottomNav';
 import MotionProvider from '@/components/MotionProvider';
 import { absoluteUrl, getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
@@ -84,16 +83,14 @@ export default async function RootLayout({
         <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }} />
         <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessJsonLd) }} />
         <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }} />
-        <AuthProvider>
-          <MotionProvider>
-            <WebVitalsTracker />
-            <ServiceWorkerRegister />
-            <ToastProvider />
-            {children}
-            <PublicMobileBottomNav />
-            <PromotionPopup promotions={promotions} />
-          </MotionProvider>
-        </AuthProvider>
+        <MotionProvider>
+          <WebVitalsTracker />
+          <ServiceWorkerRegister />
+          <ToastProvider />
+          {children}
+          <PublicMobileBottomNav />
+          <PromotionPopup promotions={promotions} />
+        </MotionProvider>
       </body>
     </html>
   );
