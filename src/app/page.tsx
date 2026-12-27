@@ -13,6 +13,8 @@ import WhatsAppButton from '@/components/WhatsAppButton';
 import FeaturedBlogPost from '@/components/FeaturedBlogPost';
 import QuickQuote from '@/components/QuickQuote';
 import KitchenGallery from '@/components/KitchenGallery';
+import VisitShowroom from '@/components/VisitShowroom';
+import CraftsmanshipSection from '@/components/CraftsmanshipSection';
 import { MATERIAL_LABELS } from '@/lib/materials';
 import type { QuoteStone } from '@/lib/quickQuote';
 import { getFeaturedPosts, getPublicProducts, getPublicProjects } from '@/lib/publicData';
@@ -58,12 +60,14 @@ export default async function HomePage() {
         <FeaturedMaterials products={featuredProducts} />
         <MaterialCategories categories={primaryCategories} />
         <KitchenGallery projects={projects} />
+        <VisitShowroom />
+        <CraftsmanshipSection projects={projects.filter((p) => p.featured).concat(projects.filter((p) => !p.featured))} />
+        <TestimonialSection />
         <QuickQuote stones={quoteStones} />
         <AboutSection />
         <RecentProjects projects={recentProjects} />
         <ProcessSection />
         <FeaturedBlogPost posts={featuredBlogPosts} />
-        <TestimonialSection />
         <ContactBanner />
       </main>
       <Footer />

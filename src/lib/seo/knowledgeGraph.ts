@@ -1,5 +1,6 @@
 import { absoluteUrl, getSiteUrl } from './config';
 import type { BlogPost, Product, Project } from '@/types';
+import { SHOWROOM_HOURS, SHOWROOM_MAPS_URL } from '@/lib/siteFacts';
 
 export interface BreadcrumbInput {
   name: string;
@@ -36,7 +37,8 @@ export function buildLocalBusinessJsonLd() {
       addressCountry: 'TT',
     },
     areaServed: 'Trinidad and Tobago',
-    openingHours: ['Mo-Fr 08:00-17:00', 'Sa 09:00-13:00'],
+    openingHours: SHOWROOM_HOURS.map((h) => h.schema),
+    hasMap: SHOWROOM_MAPS_URL,
   };
 }
 

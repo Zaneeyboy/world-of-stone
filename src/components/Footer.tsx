@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { SHOWROOM_MAPS_URL } from '@/lib/siteFacts';
 import { FaWhatsapp, FaInstagram } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { HiLocationMarker } from 'react-icons/hi';
@@ -7,7 +8,7 @@ import { WHATSAPP_NUMBER } from '@/lib/contact';
 const CALL_NUMBER = process.env.NEXT_PUBLIC_CALL_NUMBER ?? '+18686204109';
 const INSTAGRAM_URL = process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? '#';
 const TIKTOK_URL = process.env.NEXT_PUBLIC_TIKTOK_URL ?? '#';
-const MAPS_URL = process.env.NEXT_PUBLIC_MAPS_URL ?? 'https://maps.app.goo.gl/8q9uzZbqeAodc49x9';
+const MAPS_URL = SHOWROOM_MAPS_URL;
 const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
 const XENOVIA_LINK_URL = process.env.NEXT_PUBLIC_XENOVIA_LINK_URL ?? 'https://xenoviatech.com';
 

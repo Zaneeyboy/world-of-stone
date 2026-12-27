@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SHOWROOM_HOURS, SHOWROOM_HOURS_SHORT } from '@/lib/siteFacts';
 import Link from 'next/link';
 import Image from 'next/image';
 import Navbar from '@/components/Navbar';
@@ -111,7 +112,7 @@ const serviceFaqs = [
   },
   {
     q: 'What are your opening hours?',
-    a: 'We are open Monday to Saturday from 8:00 AM to 4:00 PM.',
+    a: `Our workshop and showroom in Cunupia are open ${SHOWROOM_HOURS.map((h) => `${h.days}, ${h.hours}`).join('; ')}. Come in to see the slabs in person.`,
   },
   {
     q: 'How long does work usually take?',
@@ -219,7 +220,7 @@ export default function ServicesPage() {
               <span className='px-3 py-1.5 rounded-full border border-border bg-white/70 backdrop-blur-sm'>Supply</span>
               <span className='px-3 py-1.5 rounded-full border border-border bg-white/70 backdrop-blur-sm'>Fabrication</span>
               <span className='px-3 py-1.5 rounded-full border border-border bg-white/70 backdrop-blur-sm'>Installation</span>
-              <span className='px-3 py-1.5 rounded-full border border-border bg-white/70 backdrop-blur-sm'>Mon-Sat: 8AM-4PM</span>
+              <span className='px-3 py-1.5 rounded-full border border-border bg-white/70 backdrop-blur-sm'>{SHOWROOM_HOURS_SHORT}</span>
             </div>
           </div>
         </section>

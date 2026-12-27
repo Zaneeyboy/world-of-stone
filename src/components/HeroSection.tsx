@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { HiArrowRight, HiPhone, HiCalculator } from 'react-icons/hi';
+import { HiArrowRight, HiPhone, HiCalculator, HiLocationMarker } from 'react-icons/hi';
 import { FaInstagram, FaWhatsapp } from 'react-icons/fa';
 import StoneSurface, { type StoneKind } from './StoneSurface';
 import PhotoOverStone from './PhotoOverStone';
@@ -44,34 +44,38 @@ export default function HeroSection() {
             Stone that makes the <span className='italic text-gold'>room</span>.
           </h1>
           <p className='hero-rise text-lg md:text-xl text-foreground/80 max-w-xl mb-10 leading-relaxed' style={{ animationDelay: '180ms' }}>
-            Imported slabs and countertops for kitchens, bathrooms and commercial spaces across Trinidad &amp; Tobago, chosen with you, cut and installed by our team.
+            Imported slabs and countertops for kitchens, bathrooms and commercial spaces across Trinidad &amp; Tobago, chosen with you in our Cunupia showroom, then cut and installed by our own team.
           </p>
 
           <div className='hero-rise flex flex-col sm:flex-row gap-3' style={{ animationDelay: '240ms' }}>
             <Link
-              href='/catalog'
+              href='#visit'
               className='inline-flex items-center justify-center gap-2 px-7 py-4 bg-gold hover:bg-[#b95f1d] text-white font-semibold rounded-lg transition-colors duration-300 shadow-lg shadow-gold/20'
+            >
+              <HiLocationMarker size={18} />
+              Visit the Showroom
+            </Link>
+            <Link
+              href='/catalog'
+              className='inline-flex items-center justify-center gap-2 px-7 py-4 bg-foreground hover:bg-black text-white font-semibold rounded-lg transition-colors duration-300'
             >
               Browse Materials
               <HiArrowRight size={18} />
             </Link>
             <Link
               href='#quick-quote'
-              className='inline-flex items-center justify-center gap-2 px-7 py-4 bg-foreground hover:bg-black text-white font-semibold rounded-lg transition-colors duration-300'
-            >
-              <HiCalculator size={18} />
-              Get a Ballpark Price
-            </Link>
-            <a
-              href={`tel:+${DIRECT_PHONE_NUMBER.replace(/\D/g, '')}`}
               className='inline-flex items-center justify-center gap-2 px-7 py-4 border-2 border-foreground/20 text-foreground hover:border-foreground/40 hover:bg-white/70 font-semibold rounded-lg transition-colors duration-300'
             >
-              <HiPhone size={18} />
-              Call
-            </a>
+              <HiCalculator size={18} />
+              Ballpark Price
+            </Link>
           </div>
 
           <div className='hero-rise mt-5 flex flex-wrap items-center gap-2' style={{ animationDelay: '300ms' }}>
+            <a href={`tel:+${DIRECT_PHONE_NUMBER.replace(/\D/g, '')}`} className={chip} aria-label='Call World of Stone'>
+              <HiPhone size={14} className='text-gold' />
+              Call
+            </a>
             <a href={whatsappLink()} target='_blank' rel='noopener noreferrer' className={chip} aria-label='Chat on WhatsApp' data-wa={WHATSAPP_NUMBER}>
               <FaWhatsapp size={14} color='#25D366' />
               WhatsApp

@@ -1,5 +1,6 @@
 'use client';
 
+import { SHOWROOM_HOURS_SHORT, SHOWROOM_MAPS_URL } from '@/lib/siteFacts';
 import { useState } from 'react';
 import HoneypotField, { honeypotValue } from '@/components/HoneypotField';
 import Navbar from '@/components/Navbar';
@@ -12,7 +13,7 @@ import { CONTACT_EMAIL } from '@/lib/seo/config';
 
 import { WHATSAPP_NUMBER } from '@/lib/contact';
 const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
-const MAPS_URL = process.env.NEXT_PUBLIC_MAPS_URL ?? 'https://maps.app.goo.gl/8q9uzZbqeAodc49x9';
+const MAPS_URL = SHOWROOM_MAPS_URL;
 const MAPS_EMBED_URL = process.env.NEXT_PUBLIC_MAPS_EMBED_URL ?? 'https://maps.google.com/maps?q=10.5712466,-61.4061419&z=17&output=embed';
 
 interface FormState {
@@ -146,7 +147,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                       <a href={MAPS_URL} target='_blank' rel='noopener noreferrer' className='text-sm hover:text-gold transition-colors'>
                         106 Bejucal Road, Cunupia, Trinidad
                       </a>
-                      <p className='text-xs text-foreground-muted mt-0.5'>Mon–Fri 8am–5pm · Sat 9am–1pm</p>
+                      <p className='text-xs text-foreground-muted mt-0.5'>{SHOWROOM_HOURS_SHORT}</p>
                     </div>
                   </div>
 
