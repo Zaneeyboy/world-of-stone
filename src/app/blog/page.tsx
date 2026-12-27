@@ -7,7 +7,7 @@ import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import BlogListSection from '@/components/blog/BlogListSection';
 import { getPublicPosts } from '@/lib/publicData';
 import { absoluteUrl, getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
-import type { BlogPost } from '@/types';
+import { parsePage, rankPosts, searchBlog } from '@/lib/blogSearch';
 
 const SITE_URL = getSiteUrl();
 const SEARCH_SUGGESTIONS = ['granite care', 'quartz countertops', 'stone installation', 'material guide'];
@@ -15,70 +15,18 @@ const SEARCH_SUGGESTIONS = ['granite care', 'quartz countertops', 'stone install
 export const revalidate = 86400;
 
 type BlogPageProps = {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; page?: string }>;
 };
-
-function tokenize(value: string): string[] {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, ' ')
-    .split(/\s+/)
-    .map((part) => part.trim())
-    .filter((part) => part.length > 1);
-}
-
-function scoreMatch(post: BlogPost, query: string): number {
-  const q = query.trim().toLowerCase();
-  if (!q) return 1;
-
-  const tokens = tokenize(q);
-  if (tokens.length === 0) return 1;
-
-  const title = post.title.toLowerCase();
-  const excerpt = post.excerpt.toLowerCase();
-  const category = post.category.toLowerCase();
-  const tags = (post.tags ?? []).join(' ').toLowerCase();
-  const keywords = (post.keywords ?? []).join(' ').toLowerCase();
-  const body = post.body.toLowerCase();
-
-  let score = 0;
-
-  if (title.includes(q)) score += 20;
-  if (tags.includes(q) || keywords.includes(q)) score += 16;
-  if (excerpt.includes(q)) score += 12;
-  if (body.includes(q)) score += 6;
-
-  for (const token of tokens) {
-    if (title.includes(token)) score += 7;
-    if (tags.includes(token)) score += 6;
-    if (keywords.includes(token)) score += 5;
-    if (category.includes(token)) score += 4;
-    if (excerpt.includes(token)) score += 3;
-    if (body.includes(token)) score += 1;
-  }
-
-  return score;
-}
-
-function rankPosts(posts: BlogPost[], query: string): BlogPost[] {
-  const q = query.trim();
-  if (!q) return posts;
-
-  return posts
-    .map((post) => ({ post, score: scoreMatch(post, q) }))
-    .filter((item) => item.score > 0)
-    .sort((a, b) => b.score - a.score || (b.post.publishedAt ?? b.post.createdAt) - (a.post.publishedAt ?? a.post.createdAt))
-    .map((item) => item.post);
-}
 
 export async function generateMetadata({ searchParams }: BlogPageProps): Promise<Metadata> {
   const params = await searchParams;
   const queryText = (params.q ?? '').trim();
+  const page = parsePage(params.page);
   const siteUrl = getSiteUrl();
   const ogImage = process.env.NEXT_PUBLIC_OG_IMAGE || SHARE_IMAGE.url;
   const title = queryText ? `Search results for "${queryText}"` : 'Blog';
   const description = queryText ? `Search results in World of Stone Journal for ${queryText}.` : 'Professional stone insights, guides, and project intelligence from World of Stone.';
-  const canonical = queryText ? `${siteUrl}/blog?q=${encodeURIComponent(queryText)}` : `${siteUrl}/blog`;
+  const canonical = queryText ? `${siteUrl}/blog?q=${encodeURIComponent(queryText)}` : page > 1 ? `${siteUrl}/blog?page=${page}` : `${siteUrl}/blog`;
 
   return {
     title,
@@ -111,6 +59,7 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
   const queryText = (params.q ?? '').trim();
   const posts = await getPublicPosts();
   const visiblePosts = rankPosts(posts, queryText);
+  const firstPage = searchBlog(posts, queryText, parsePage(params.page));
   const collectionJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
@@ -174,7 +123,7 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
           </div>
         </section>
 
-        <BlogListSection initialQuery={queryText} searchSuggestions={SEARCH_SUGGESTIONS} />
+        <BlogListSection key={`${firstPage.query}:${firstPage.page}`} initialResult={firstPage} searchSuggestions={SEARCH_SUGGESTIONS} />
       </PageWrapper>
       <Footer />
       <WhatsAppButton variant='floating' />

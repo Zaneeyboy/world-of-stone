@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import AdminShell from '@/components/admin/AdminShell';
-import { getClient, getInvoices, getJobsByClientId } from '@/lib/firestore';
+import { getClient, getInvoicesForJobs, getJobsByClientId } from '@/lib/firestore';
 import { invoicedUnpaidTTD, sumReceivedRevenue } from '@/lib/revenue';
 import type { Client, Invoice, Job } from '@/types';
 import { HiArrowLeft, HiPhone, HiMail, HiLocationMarker, HiAnnotation } from 'react-icons/hi';
@@ -40,11 +40,12 @@ export default function ClientDetailPage() {
 
   useEffect(() => {
     if (!id) return;
-    Promise.all([getClient(id), getJobsByClientId(id), getInvoices()])
-      .then(([c, j, inv]) => {
+    // Only this client's invoices are read, not every invoice in the business.
+    Promise.all([getClient(id), getJobsByClientId(id)])
+      .then(async ([c, j]) => {
         setClient(c);
         setJobs(j);
-        setInvoices(inv.filter((invoice) => j.some((job) => job.id === invoice.linkedJobId)));
+        setInvoices(await getInvoicesForJobs(j.map((job) => job.id)));
       })
       .catch(console.error)
       .finally(() => setLoading(false));

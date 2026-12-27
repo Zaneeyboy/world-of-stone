@@ -108,8 +108,9 @@ function ReportsContent() {
         getRevenueByMonth(6),
         getJobStats(),
         getAllBlogPostsAdmin(),
-        getBlogViewStats(),
-        getWebVitalsSummary(7),
+        // Extras: if one can't load, the rest of the report still shows.
+        getBlogViewStats().catch(() => ({ totalViews: 0, byPostId: {} as Record<string, number> })),
+        getWebVitalsSummary(7).catch(() => ({ totalEvents: 0, byMetric: {}, byPage: {} })),
       ]);
       setProducts(p);
       setJobs(j);
@@ -184,7 +185,7 @@ function ReportsContent() {
               { label: 'Products', value: products.length },
               { label: 'Hidden Products', value: products.filter((p) => p.hidden).length },
               { label: 'Clients', value: clients.length },
-              { label: 'Blog Views', value: blogStats.totalViews.toLocaleString() },
+              { label: 'Blog Views (past year)', value: blogStats.totalViews.toLocaleString() },
               { label: 'Total Views', value: products.reduce((s, p) => s + p.viewCount, 0).toLocaleString() },
             ].map((k) => (
               <div key={k.label} className='bg-admin-surface border border-admin-border-subtle rounded-lg p-4'>

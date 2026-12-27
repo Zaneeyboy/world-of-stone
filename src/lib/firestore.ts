@@ -961,13 +961,28 @@ export interface WebVitalsSummary {
   byPage: Record<string, { total: number; poor: number }>;
 }
 
-export async function getBlogViewStats(): Promise<BlogViewStats> {
-  const q = query(collection(db, ANALYTICS), where('type', '==', 'blog_view'));
-  const snap = await getDocs(q);
+/**
+ * Analytics events since a day (YYYY-MM-DD). Filtering on the date alone uses
+ * Firestore's built-in index, so no extra index is needed, and older events
+ * are never downloaded. Each event type is picked out afterwards.
+ */
+async function analyticsSince(sinceStr: string): Promise<Array<Record<string, unknown>>> {
+  const snap = await getDocs(query(collection(db, ANALYTICS), where('date', '>=', sinceStr)));
+  return snap.docs.map((d) => d.data());
+}
+
+const dayStr = (daysAgo: number) => {
+  const since = new Date();
+  since.setDate(since.getDate() - daysAgo);
+  return since.toISOString().slice(0, 10);
+};
+
+/** Blog views over the last `days` days (one year by default), by post. */
+export async function getBlogViewStats(days = 365): Promise<BlogViewStats> {
+  const events = (await analyticsSince(dayStr(days - 1))).filter((e) => e.type === 'blog_view');
 
   const byPostId: Record<string, number> = {};
-  for (const d of snap.docs) {
-    const data = d.data() as { entityId?: string };
+  for (const data of events as Array<{ entityId?: string }>) {
     const entityId = (data.entityId ?? '').trim();
     if (!entityId) continue;
     byPostId[entityId] = (byPostId[entityId] ?? 0) + 1;
@@ -978,21 +993,12 @@ export async function getBlogViewStats(): Promise<BlogViewStats> {
 }
 
 export async function getWebVitalsSummary(days = 7): Promise<WebVitalsSummary> {
-  const since = new Date();
-  since.setDate(since.getDate() - (days - 1));
-  const sinceStr = since.toISOString().slice(0, 10);
-
-  const q = query(collection(db, ANALYTICS), where('type', '==', 'web_vital'), where('date', '>=', sinceStr));
-  const snap = await getDocs(q);
+  const events = (await analyticsSince(dayStr(days - 1))).filter((e) => e.type === 'web_vital');
 
   const byMetric: Record<string, { good: number; needsImprovement: number; poor: number; sum: number; count: number }> = {};
   const byPage: Record<string, { total: number; poor: number }> = {};
 
-  for (const d of snap.docs) {
-    const data = d.data() as {
-      entityId?: string;
-      metadata?: { rating?: string; page?: string; value?: number | string };
-    };
+  for (const data of events as Array<{ entityId?: string; metadata?: { rating?: string; page?: string; value?: number | string } }>) {
 
     const metricName = (data.entityId ?? 'unknown').trim() || 'unknown';
     const rating = `${data.metadata?.rating ?? 'needs-improvement'}`;
@@ -1032,7 +1038,7 @@ export async function getWebVitalsSummary(days = 7): Promise<WebVitalsSummary> {
   }
 
   return {
-    totalEvents: snap.size,
+    totalEvents: events.length,
     byMetric: normalizedByMetric,
     byPage,
   };
@@ -1063,30 +1069,16 @@ export async function getProductAnalytics(productId: string, days = 30): Promise
 }
 
 export async function getProductEventTrend(days = 7): Promise<{ date: string; views: number; inquiries: number }[]> {
-  const since = new Date();
-  since.setDate(since.getDate() - (days - 1));
-  const sinceStr = since.toISOString().slice(0, 10);
-
-  const [viewSnap, inquirySnap] = await Promise.all([
-    getDocs(query(collection(db, ANALYTICS), where('type', '==', 'product_view'))),
-    getDocs(query(collection(db, ANALYTICS), where('type', '==', 'product_inquiry'))),
-  ]);
+  // Only this week's events are read, not every product view ever recorded.
+  const events = (await analyticsSince(dayStr(days - 1))) as Array<{ type?: string; date?: string }>;
 
   const viewsByDate: Record<string, number> = {};
   const inquiriesByDate: Record<string, number> = {};
 
-  for (const d of viewSnap.docs) {
-    const data = d.data() as { date?: string };
-    const date = data.date ?? '';
-    if (!date || date < sinceStr) continue;
-    viewsByDate[date] = (viewsByDate[date] ?? 0) + 1;
-  }
-
-  for (const d of inquirySnap.docs) {
-    const data = d.data() as { date?: string };
-    const date = data.date ?? '';
-    if (!date || date < sinceStr) continue;
-    inquiriesByDate[date] = (inquiriesByDate[date] ?? 0) + 1;
+  for (const { type, date } of events) {
+    if (!date) continue;
+    if (type === 'product_view') viewsByDate[date] = (viewsByDate[date] ?? 0) + 1;
+    else if (type === 'product_inquiry') inquiriesByDate[date] = (inquiriesByDate[date] ?? 0) + 1;
   }
 
   const rows: { date: string; views: number; inquiries: number }[] = [];
@@ -1634,6 +1626,15 @@ export async function getInvoices(filters?: { status?: InvoiceStatus }): Promise
   const q = query(collection(db, INVOICES), ...constraints);
   const snap = await getDocs(q);
   return snap.docs.map((d) => mapInvoice(d.id, d.data()));
+}
+
+/** Invoices linked to any of these jobs, read in groups of 30 (Firestore's limit for "in"). */
+export async function getInvoicesForJobs(jobIds: string[]): Promise<Invoice[]> {
+  const ids = [...new Set(jobIds.filter(Boolean))];
+  const groups: string[][] = [];
+  for (let i = 0; i < ids.length; i += 30) groups.push(ids.slice(i, i + 30));
+  const snaps = await Promise.all(groups.map((group) => getDocs(query(collection(db, INVOICES), where('linkedJobId', 'in', group)))));
+  return snaps.flatMap((snap) => snap.docs.map((d) => mapInvoice(d.id, d.data()))).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export async function getInvoiceById(id: string): Promise<Invoice | null> {

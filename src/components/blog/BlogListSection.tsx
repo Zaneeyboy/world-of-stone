@@ -3,20 +3,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import type { BlogPost } from '@/types';
-import { motion } from 'framer-motion';
+import type { BlogPage } from '@/lib/blogSearch';
 
 interface BlogListSectionProps {
-  initialQuery: string;
+  /** The first page, rendered on the server so posts show without waiting for a fetch. */
+  initialResult: BlogPage;
   searchSuggestions: string[];
-}
-
-interface BlogResponse {
-  items: BlogPost[];
-  page: number;
-  pageSize: number;
-  hasMore: boolean;
-  total?: number;
 }
 
 function BlogCardSkeleton() {
@@ -33,57 +25,63 @@ function BlogCardSkeleton() {
   );
 }
 
-export default function BlogListSection({ initialQuery, searchSuggestions }: BlogListSectionProps) {
-  const [query, setQuery] = useState(initialQuery);
-  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<BlogResponse>({ items: [], page: 1, pageSize: 5, hasMore: false });
+const keyOf = (query: string, page: number) => `${page}:${query}`;
 
-  useEffect(() => {
-    setQuery(initialQuery);
-    setDebouncedQuery(initialQuery);
-  }, [initialQuery]);
+export default function BlogListSection({ initialResult, searchSuggestions }: BlogListSectionProps) {
+  const [query, setQuery] = useState(initialResult.query);
+  const [debouncedQuery, setDebouncedQuery] = useState(initialResult.query);
+  const [page, setPage] = useState(initialResult.page);
+  const [result, setResult] = useState<BlogPage>(initialResult);
+  const [failedKey, setFailedKey] = useState('');
 
+  const wantedKey = keyOf(debouncedQuery, page);
+  const loading = wantedKey !== keyOf(result.query, result.page) && failedKey !== wantedKey;
+
+  // Wait for typing to pause before searching, and start a new search on page 1.
   useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed === debouncedQuery) return;
     const timer = setTimeout(() => {
-      setDebouncedQuery(query.trim());
+      setDebouncedQuery(trimmed);
       setPage(1);
     }, 320);
-
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, debouncedQuery]);
 
+  // Fetch only when the reader asks for another page or search. The first page came with the HTML.
   useEffect(() => {
+    if (!loading) return;
     let cancelled = false;
-
-    const load = async () => {
-      setLoading(true);
-      try {
-        const qs = new URLSearchParams();
-        qs.set('page', String(page));
-        if (debouncedQuery) qs.set('q', debouncedQuery);
-
-        const res = await fetch(`/api/blog/search?${qs.toString()}`, { cache: 'no-store' });
+    const qs = new URLSearchParams();
+    if (page > 1) qs.set('page', String(page));
+    if (debouncedQuery) qs.set('q', debouncedQuery);
+    fetch(`/api/blog/search?${qs.toString()}`)
+      .then((res) => {
         if (!res.ok) throw new Error('Failed to fetch blog data');
-
-        const data = (await res.json()) as BlogResponse;
-        if (!cancelled) setResult(data);
-      } catch {
-        if (!cancelled) {
-          setResult({ items: [], page, pageSize: 5, hasMore: false });
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    load();
-
+        return res.json() as Promise<BlogPage>;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setResult(data);
+        // Keep the address in step so a refresh or a shared link opens the same page.
+        const shown = new URLSearchParams();
+        if (data.page > 1) shown.set('page', String(data.page));
+        if (data.query) shown.set('q', data.query);
+        const search = shown.toString();
+        window.history.replaceState(window.history.state, '', search ? `/blog?${search}` : '/blog');
+      })
+      .catch(() => {
+        if (!cancelled) setFailedKey(wantedKey);
+      });
     return () => {
       cancelled = true;
     };
-  }, [page, debouncedQuery]);
+  }, [loading, page, debouncedQuery, wantedKey]);
+
+  const goTo = (next: number) => {
+    setPage(next);
+    document.getElementById('blog-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const featured = result.items[0] ?? null;
   const featuredRail = useMemo(() => {
@@ -95,13 +93,7 @@ export default function BlogListSection({ initialQuery, searchSuggestions }: Blo
 
   return (
     <section className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 lg:py-4'>
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 0.35, ease: 'easeOut' }}
-        className='rounded-2xl border border-border/80 bg-white/85 backdrop-blur-md shadow-lg p-3.5 sm:p-4 md:p-5'
-      >
+      <div className='page-enter-late rounded-2xl border border-border/80 bg-white/85 backdrop-blur-md shadow-lg p-3.5 sm:p-4 md:p-5'>
         <div className='mb-2.5 flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between'>
           <p className='text-[11px] uppercase tracking-[0.16em] text-gold'>Search Articles</p>
           <p className='text-[11px] text-foreground-muted'>Type or tap a topic</p>
@@ -135,9 +127,18 @@ export default function BlogListSection({ initialQuery, searchSuggestions }: Blo
             ))}
           </div>
         </div>
-      </motion.div>
+      </div>
 
-      <div className='mt-4 lg:mt-6'>
+      <div id='blog-results' className='mt-4 lg:mt-6 scroll-mt-24' aria-busy={loading}>
+        {failedKey === wantedKey && (
+          <p role='alert' className='mb-4 rounded-xl border border-border bg-surface/60 px-4 py-3 text-sm text-foreground-muted'>
+            That page didn&apos;t load. Check your connection, then{' '}
+            <button type='button' onClick={() => setFailedKey('')} className='font-semibold text-[#8b5b10] underline underline-offset-2'>
+              try again
+            </button>
+            .
+          </p>
+        )}
         {loading ? (
           <div className='space-y-6'>
             <BlogCardSkeleton />
@@ -170,16 +171,10 @@ export default function BlogListSection({ initialQuery, searchSuggestions }: Blo
             )}
           </div>
         ) : (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }} className='space-y-10'>
+          <div className='space-y-10'>
             {featured && (
               <div className='grid lg:grid-cols-12 gap-6 lg:gap-8'>
-                <motion.article
-                  initial={{ opacity: 0, y: 14 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.32, ease: 'easeOut' }}
-                  className='lg:col-span-8 rounded-2xl border border-border overflow-hidden bg-background group'
-                >
+                <article className='lg:col-span-8 rounded-2xl border border-border overflow-hidden bg-background group'>
                   <Link href={`/blog/${featured.slug}`} className='block h-full cursor-pointer'>
                     <div className='relative aspect-video bg-surface'>
                       {featured.featuredImage ? (
@@ -203,15 +198,9 @@ export default function BlogListSection({ initialQuery, searchSuggestions }: Blo
                       <p className='mt-3 text-sm md:text-base text-foreground-muted max-w-2xl'>{featured.excerpt}</p>
                     </div>
                   </Link>
-                </motion.article>
+                </article>
 
-                <motion.div
-                  initial={{ opacity: 0, y: 14 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.32, ease: 'easeOut', delay: 0.05 }}
-                  className='lg:col-span-4 rounded-2xl border border-border bg-surface/60 p-5 md:p-6'
-                >
+                <div className='lg:col-span-4 rounded-2xl border border-border bg-surface/60 p-5 md:p-6'>
                   <div className='flex items-center justify-between mb-5'>
                     <h3 className='font-display text-2xl text-foreground'>Featured Articles</h3>
                     <span className='text-[11px] uppercase tracking-[0.16em] text-gold'>Curated</span>
@@ -229,21 +218,14 @@ export default function BlogListSection({ initialQuery, searchSuggestions }: Blo
                       </article>
                     ))}
                   </div>
-                </motion.div>
+                </div>
               </div>
             )}
 
             {cards.length > 0 && (
               <div className='grid grid-cols-1 md:grid-cols-2 gap-6'>
                 {cards.map((post, index) => (
-                  <motion.article
-                    key={post.id}
-                    initial={{ opacity: 0, y: 16 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.2 }}
-                    transition={{ duration: 0.3, ease: 'easeOut', delay: Math.min(index, 5) * 0.05 }}
-                    className='rounded-xl border border-border overflow-hidden bg-background flex flex-col group'
-                  >
+                  <article key={post.id} className='rounded-xl border border-border overflow-hidden bg-background flex flex-col group'>
                     <Link href={`/blog/${post.slug}`} className='flex h-full flex-col cursor-pointer'>
                       <div className='relative aspect-16/10 bg-surface'>
                         {post.featuredImage ? (
@@ -267,31 +249,35 @@ export default function BlogListSection({ initialQuery, searchSuggestions }: Blo
                         <span className='text-sm font-semibold text-[#8b5b10] group-hover:text-[#734a0d] transition-colors'>Read Article</span>
                       </div>
                     </Link>
-                  </motion.article>
+                  </article>
                 ))}
               </div>
             )}
 
-            <div className='flex items-center justify-between rounded-xl border border-border bg-surface/40 px-4 py-3'>
+            {result.pageCount > 1 && (
+            <nav aria-label='Blog pages' className='flex items-center justify-between rounded-xl border border-border bg-surface/40 px-4 py-3'>
               <button
                 type='button'
-                onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                onClick={() => goTo(Math.max(1, page - 1))}
                 disabled={page <= 1 || loading}
-                className='px-3 py-2 rounded-lg border border-border text-sm text-foreground-muted disabled:opacity-50 disabled:cursor-not-allowed hover:text-foreground'
+                className='min-h-11 px-4 py-2 rounded-lg border border-border text-sm text-foreground-muted disabled:opacity-50 disabled:cursor-not-allowed hover:text-foreground'
               >
                 Previous
               </button>
-              <p className='text-sm text-foreground-muted'>Page {page}</p>
+              <p className='text-sm text-foreground-muted' aria-live='polite'>
+                Page {page} of {Math.max(result.pageCount, page)}
+              </p>
               <button
                 type='button'
-                onClick={() => setPage((prev) => prev + 1)}
-                disabled={!result.hasMore || loading}
-                className='px-3 py-2 rounded-lg border border-border text-sm text-foreground-muted disabled:opacity-50 disabled:cursor-not-allowed hover:text-foreground'
+                onClick={() => goTo(page + 1)}
+                disabled={loading || page >= result.pageCount}
+                className='min-h-11 px-4 py-2 rounded-lg border border-border text-sm text-foreground-muted disabled:opacity-50 disabled:cursor-not-allowed hover:text-foreground'
               >
                 Next
               </button>
-            </div>
-          </motion.div>
+            </nav>
+            )}
+          </div>
         )}
       </div>
     </section>

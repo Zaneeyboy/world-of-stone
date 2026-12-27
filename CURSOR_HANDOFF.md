@@ -136,3 +136,11 @@ The site's job is to get people into the Cunupia showroom, not to sell online.
 
 - `AuthProvider` moved from the root layout to `src/app/admin/layout.tsx`. Every public page was loading Firebase Auth and Firestore (about 660 KB of JavaScript) only to learn nobody was signed in. Public pages now ship about 780 to 840 KB of script (about 245 to 265 KB gzipped), down from about 1.45 to 1.5 MB (about 440 to 460 KB gzipped). Admin sign-in is unchanged: login, AdminGuard and AdminShell all sit under /admin.
 - Next candidate if a page still scores under 90: framer-motion (about 130 KB) loads on every page through Navbar, PromotionPopup and MotionProvider. The Visit, Privacy, Support and Contact pages could drop it.
+
+## Pagination and caching (PR 11)
+
+- **Blog list:** the first page of posts is now in the page's HTML (`searchBlog` in `src/lib/blogSearch.ts`, shared with `/api/blog/search`). Before, the list showed skeletons until a browser fetch finished. Later pages and searches still fetch, and the address updates to `/blog?page=2&q=...`. List results no longer carry each article's full body. The search API answers with `s-maxage=300`, so a new post can take up to 5 minutes to show in a search on the CDN; the page itself refreshes on admin save as before.
+- **Admin reads:** the dashboard's product trend and the reports' blog views and speed panel used to download every analytics event ever recorded of that type. They now read by date only (Firestore's built-in single-field index, no new index), so cost stays flat as traffic grows. Blog views on Reports now cover the past year. The speed panel's old query (type plus date) needed a composite index that isn't in `firestore.indexes.json`, so it could fail and blank the whole Reports page; one failing extra panel no longer does that.
+- **Client page:** reads only that client's invoices (`getInvoicesForJobs`, groups of 30 for Firestore's `in`), not every invoice.
+- **Caching:** `/feed.xml` is built once a day and on blog saves. Resized images are kept 30 days (uploaded photos get new addresses when they change). Icons and the share picture are cached a week in browsers; `sw.js` is always rechecked so phones pick up new versions.
+- Not changed: `/contact` still renders per visit because it reads `?intent=quote` to prefill the form. It reads no database, so it is cheap.

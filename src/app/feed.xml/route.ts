@@ -1,6 +1,9 @@
 import { getPublicPosts } from '@/lib/publicData';
 import { absoluteUrl, getSiteUrl } from '@/lib/seo/config';
 
+/** Built once and kept, like the blog pages; an admin save clears it through the blog tag. */
+export const revalidate = 86400;
+
 function xmlEscape(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
