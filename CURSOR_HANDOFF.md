@@ -84,7 +84,7 @@ Zane chose Resend (his Resend Pro plan) for lead alerts.
 3. In Vercel (world-of-stone > Settings > Environment Variables, Production), add:
    - `RESEND_API_KEY`: the key from step 2.
    - `LEAD_ALERT_FROM`: the sender on the verified domain, for example `World of Stone <leads@your-domain>`.
-   - `LEAD_ALERT_TO`: who gets the alerts. Separate several addresses with commas.
+   - `LEAD_ALERT_TO`: who gets the alerts. Separate several addresses with commas. Zane said (Dec 27) to use his company email for now. It is set only here, never in the code, so it can change without a code change.
    - `CRON_SECRET`: only if it isn't set already. Any long random string. Without it, neither scheduled job runs.
 4. Redeploy so the new settings take effect.
 
