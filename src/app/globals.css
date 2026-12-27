@@ -1224,3 +1224,28 @@ body {
     transform: none !important;
   }
 }
+
+/* Landing hero: text rises in, slabs fan out. Content is visible from the
+   first paint (opacity starts at 0.001, not hidden), so it never delays LCP. */
+@keyframes hero-rise {
+  from { opacity: 0.001; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hero-fan {
+  from { transform: translateX(0) rotate(0deg); }
+  to { transform: translateX(var(--slab-x, 0)) rotate(var(--slab-r, 0deg)); }
+}
+.hero-rise { animation: hero-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hero-slab {
+  transform: translateX(var(--slab-x, 0)) rotate(var(--slab-r, 0deg));
+  animation: hero-fan 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s;
+}
+.hero-slab:hover, .hero-slab:focus-visible {
+  transform: translateX(var(--slab-x, 0)) translateY(-18px) rotate(var(--slab-r, 0deg)) scale(1.03);
+  z-index: 30 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-rise, .hero-slab { animation: none; }
+  .hero-slab { transition: none; }
+}

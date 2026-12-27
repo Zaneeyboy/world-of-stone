@@ -8,6 +8,7 @@ import ProductDetailClient from './ProductDetailClient';
 import { getPublicProduct, getPublicProducts } from '@/lib/publicData';
 import { getSiteUrl } from '@/lib/seo/config';
 import { buildProductJsonLd } from '@/lib/seo/knowledgeGraph';
+import { MATERIAL_LABELS } from '@/lib/materials';
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -30,9 +31,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const materialType = product.materialType.charAt(0).toUpperCase() + product.materialType.slice(1);
   const siteUrl = getSiteUrl();
   const resolvedProductPath = typeof product.slug === 'string' && product.slug.trim().length > 0 ? product.slug : product.id;
-  const title = product.name;
+  const title = `${product.name} · ${MATERIAL_LABELS[product.materialType] ?? 'Stone'}`;
   const description = `${materialType} by World of Stone. ${product.description}`.slice(0, 170);
   const image = product.images[0] ?? undefined;
+  const material = MATERIAL_LABELS[product.materialType] ?? 'Stone';
+  const share = await shareImage(image, `${product.name}, ${material}`, `/og/product/${encodeURIComponent(resolvedProductPath)}`);
 
   return {
     title,
@@ -43,13 +46,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       type: 'website',
       siteName: 'World of Stone',
       url: `${siteUrl}/product/${resolvedProductPath}`,
-      images: [await shareImage(image, product.name)],
+      images: [share],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
-      images: [await shareImage(image, product.name)],
+      images: [share],
     },
     alternates: {
       canonical: `${siteUrl}/product/${resolvedProductPath}`,

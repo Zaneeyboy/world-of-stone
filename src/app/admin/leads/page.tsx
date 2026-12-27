@@ -7,9 +7,11 @@ import AdminShell from '@/components/admin/AdminShell';
 import { AdminDataTable } from '@/components/admin/AdminDataTable';
 import { createLead, getLeads, updateLead, deleteLead, getLeadConversionStats } from '@/lib/firestore';
 import type { Lead, LeadStatus, LeadSource } from '@/types';
-import { HiPencil, HiTrash, HiPlus, HiX, HiChevronDown, HiEye } from 'react-icons/hi';
+import { HiPencil, HiTrash, HiPlus, HiX, HiChevronDown, HiEye, HiPhone } from 'react-icons/hi';
 import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
 import { getCache, setCache, invalidateCache, CACHE_KEYS } from '@/lib/adminCache';
+import { FaWhatsapp } from 'react-icons/fa';
+import { phoneDigits, whatsappLink } from '@/lib/contact';
 
 type FormData = Omit<Lead, 'id' | 'createdAt'>;
 
@@ -32,8 +34,26 @@ const SOURCE_LABELS: Record<LeadSource, string> = {
 };
 
 function cleanLeadPayload(data: FormData): FormData {
-  return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) as FormData;
+  const raw = data.nextActionDate as unknown;
+  // The date box gives "YYYY-MM-DD"; store it as a time like the rest of the app. Empty clears it.
+  const nextActionDate = typeof raw === 'string' ? (raw ? new Date(`${raw}T09:00:00-04:00`).getTime() : null) : raw;
+  return Object.fromEntries(Object.entries({ ...data, nextActionDate }).filter(([, value]) => value !== undefined)) as FormData;
 }
+
+/** "YYYY-MM-DD" in Trinidad time, for a date box. */
+function toDateInput(ms: unknown): string {
+  if (typeof ms === 'string') return ms;
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return '';
+  return new Date(ms - 4 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** End of today in Trinidad time. */
+const endOfToday = () => {
+  const d = new Date(Date.now() - 4 * 3_600_000);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59) + 4 * 3_600_000;
+};
+
+type FollowUpFilter = '' | 'due' | 'measure';
 
 export default function AdminLeadsPage() {
   return (
@@ -51,6 +71,7 @@ function LeadsContent() {
   const [detailOpen, setDetailOpen] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<LeadStatus | ''>('');
   const [filterSource, setFilterSource] = useState<LeadSource | ''>('');
+  const [filterFollowUp, setFilterFollowUp] = useState<FollowUpFilter>('');
 
   const [form, setForm] = useState<FormData>({
     clientName: '',
@@ -137,9 +158,11 @@ function LeadsContent() {
     return leads.filter((l) => {
       if (filterStatus && l.status !== filterStatus) return false;
       if (filterSource && l.source !== filterSource) return false;
+      if (filterFollowUp === 'due' && !(l.nextActionDate && l.nextActionDate <= endOfToday() && l.status !== 'won' && l.status !== 'lost')) return false;
+      if (filterFollowUp === 'measure' && !l.tags?.includes('free-measure')) return false;
       return true;
     });
-  }, [leads, filterStatus, filterSource]);
+  }, [leads, filterStatus, filterSource, filterFollowUp]);
 
   // Define table columns
   const columns = useMemo<ColumnDef<Lead>[]>(
@@ -162,8 +185,49 @@ function LeadsContent() {
           <div>
             <p className='text-sm text-admin-text-secondary'>{row.original.clientPhone}</p>
             {row.original.clientEmail && <p className='text-xs text-admin-text-muted truncate max-w-50'>{row.original.clientEmail}</p>}
+            {phoneDigits(row.original.clientPhone) && (
+              <div className='mt-1 flex gap-1.5' onClick={(e) => e.stopPropagation()}>
+                <a href={`tel:+${phoneDigits(row.original.clientPhone)}`} className='inline-flex items-center gap-1 rounded-md border border-admin-border px-2 py-0.5 text-xs text-admin-text-secondary hover:text-admin-text-primary' title='Call'>
+                  <HiPhone size={12} /> Call
+                </a>
+                <a
+                  href={whatsappLink(`Hi ${row.original.clientName.split(' ')[0]}, this is World of Stone following up on your enquiry.`, phoneDigits(row.original.clientPhone))}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  className='inline-flex items-center gap-1 rounded-md border border-admin-border px-2 py-0.5 text-xs text-[#128C7E] hover:bg-green-50'
+                  title='WhatsApp'
+                >
+                  <FaWhatsapp size={12} /> WhatsApp
+                </a>
+              </div>
+            )}
           </div>
         ),
+      },
+      {
+        id: 'nextActionDate',
+        accessorFn: (l) => l.nextActionDate ?? Number.MAX_SAFE_INTEGER,
+        header: 'Follow up',
+        cell: ({ row }) => {
+          const l = row.original;
+          const due = l.nextActionDate;
+          const closed = l.status === 'won' || l.status === 'lost';
+          const late = due && !closed && due < endOfToday() - 86_399_000;
+          const today = due && !closed && !late && due <= endOfToday();
+          return (
+            <div className='space-y-1'>
+              {due ? (
+                <span className={`text-xs font-medium ${late ? 'text-red-600' : today ? 'text-amber-600' : 'text-admin-text-muted'}`}>
+                  {late ? 'Overdue · ' : today ? 'Today · ' : ''}
+                  {new Date(due).toLocaleDateString('en-TT', { day: 'numeric', month: 'short' })}
+                </span>
+              ) : (
+                <span className='text-xs text-admin-text-muted'>—</span>
+              )}
+              {l.tags?.includes('free-measure') && <span className='block w-max rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800'>Free measure</span>}
+            </div>
+          );
+        },
       },
       {
         id: 'source',
@@ -419,6 +483,16 @@ function LeadsContent() {
               <HiChevronDown size={13} />
             </div>
           </div>
+          <div className='relative'>
+            <select className='admin-input w-full appearance-none pr-8 cursor-pointer' value={filterFollowUp} onChange={(e) => setFilterFollowUp(e.target.value as FollowUpFilter)} aria-label='Follow-ups'>
+              <option value=''>All follow-ups</option>
+              <option value='due'>Due today or overdue</option>
+              <option value='measure'>Free measure requests</option>
+            </select>
+            <div className='pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-admin-text-secondary'>
+              <HiChevronDown size={13} />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -570,6 +644,15 @@ function EditModal({ lead, form, setForm, onSave, onClose }: { lead?: Lead | nul
             <div className='sm:col-span-2'>
               <label className='admin-label'>Address</label>
               <input type='text' name='clientAddress' value={form.clientAddress || ''} onChange={handleChange} className='admin-input' placeholder='Street, area, city' />
+            </div>
+          </div>
+          <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
+            <div>
+              <label className='admin-label' htmlFor='lead-next-action'>
+                Follow up on
+              </label>
+              <input id='lead-next-action' type='date' name='nextActionDate' value={toDateInput(form.nextActionDate)} onChange={handleChange} className='admin-input' />
+              <p className='text-xs text-admin-text-muted mt-1'>Shows as due on the Leads list on that day.</p>
             </div>
           </div>
           <div>

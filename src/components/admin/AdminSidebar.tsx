@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { HiViewGrid, HiCollection, HiPhotograph, HiSpeakerphone, HiClipboardList, HiUserGroup, HiChartBar, HiX, HiExternalLink } from 'react-icons/hi';
+import { HiViewGrid, HiCollection, HiPhotograph, HiSpeakerphone, HiClipboardList, HiUserGroup, HiChartBar, HiX, HiExternalLink, HiCog } from 'react-icons/hi';
 import { getPendingTestimonials, getLeads } from '@/lib/firestore';
 
 const navItems = [
@@ -18,6 +18,7 @@ const navItems = [
   { href: '/admin/jobs', label: 'Jobs & Quotes', icon: HiClipboardList, exact: false, soon: false, badge: undefined },
   { href: '/admin/clients', label: 'Clients', icon: HiUserGroup, exact: false, soon: false, badge: undefined },
   { href: '/admin/reports', label: 'Reports', icon: HiChartBar, exact: false, soon: false, badge: undefined },
+  { href: '/admin/settings', label: 'Site settings', icon: HiCog, exact: false, soon: false, badge: undefined },
 ];
 
 interface Props {

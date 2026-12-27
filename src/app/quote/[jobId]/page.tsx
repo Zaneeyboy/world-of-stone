@@ -7,6 +7,7 @@ import { calculateJobTotals } from '@/lib/money';
 import type { Job, JobLineItem, JobStatus, ServiceType } from '@/types';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import WhatsAppButton from '@/components/WhatsAppButton';
 
 const STATUS_LABELS: Record<JobStatus, string> = {
   quote: 'Quote Pending',
@@ -262,6 +263,9 @@ export default async function QuotePage({ params, searchParams }: PageProps) {
         </div>
       </main>
       <Footer />
+      <div className='print:hidden'>
+        <WhatsAppButton variant='floating' message={`Hi World of Stone, I have a question about quote ${job.jobNumber}.`} />
+      </div>
     </>
   );
 }

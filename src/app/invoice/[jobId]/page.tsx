@@ -3,6 +3,7 @@ import { getCustomerInvoiceByToken, getJobByToken } from '@/lib/publicData';
 import { calculateJobTotals } from '@/lib/money';
 import { customerInvoiceFigures } from '@/lib/jobBilling';
 import { CONTACT_EMAIL } from '@/lib/seo/config';
+import WhatsAppButton from '@/components/WhatsAppButton';
 import { HiDownload, HiCheckCircle, HiClock, HiExclamationCircle } from 'react-icons/hi';
 
 interface PageProps {
@@ -197,6 +198,9 @@ export default async function InvoicePage({ params, searchParams }: PageProps) {
           </div>
         )}
       </main>
+      <div className='print:hidden'>
+        <WhatsAppButton variant='floating' message={job?.jobNumber ? `Hi World of Stone, I have a question about invoice ${job.jobNumber}.` : 'Hi World of Stone, I have a question about my invoice.'} />
+      </div>
     </div>
   );
 }

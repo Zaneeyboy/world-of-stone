@@ -3,7 +3,7 @@ import { SiTiktok } from 'react-icons/si';
 import { HiMail } from 'react-icons/hi';
 import { CONTACT_EMAIL } from '@/lib/seo/config';
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '18686204109';
+import { WHATSAPP_NUMBER } from '@/lib/contact';
 const INSTAGRAM_URL = process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? '#';
 const TIKTOK_URL = process.env.NEXT_PUBLIC_TIKTOK_URL ?? '#';
 const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';

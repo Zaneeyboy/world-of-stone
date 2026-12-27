@@ -3,7 +3,7 @@ import { revalidateTag } from 'next/cache';
 import type { ContentTag } from '@/lib/publicData';
 import { verifyAdminRequest } from '@/lib/serverAdminAuth';
 
-const TAGS: ContentTag[] = ['products', 'projects', 'promotions', 'blog', 'testimonials'];
+const TAGS: ContentTag[] = ['products', 'projects', 'promotions', 'blog', 'testimonials', 'settings'];
 
 export async function POST(request: NextRequest) {
   const auth = await verifyAdminRequest(request);

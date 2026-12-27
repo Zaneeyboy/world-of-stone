@@ -5,6 +5,7 @@ import { cache } from 'react';
 import { adminDb } from './firebaseAdmin';
 import { isBlogPostPubliclyVisible, mapBlogPost, mapInvoice, mapJob, mapProduct, mapProject, mapPromotion, mapTestimonial } from './firestore';
 import { customerInvoiceIsAvailable } from './money';
+import { cleanSettings, EMPTY_SETTINGS, type SiteSettings } from './siteSettings';
 import type { BlogPost, Invoice, Job, Product, Project, Promotion, Testimonial } from '@/types';
 
 /**
@@ -13,7 +14,7 @@ import type { BlogPost, Invoice, Job, Product, Project, Promotion, Testimonial }
  * limit is only a safety net.
  */
 const DAY = 86_400;
-export type ContentTag = 'products' | 'projects' | 'promotions' | 'blog' | 'testimonials';
+export type ContentTag = 'products' | 'projects' | 'promotions' | 'blog' | 'testimonials' | 'settings';
 
 const list = <T>(tag: ContentTag, field: string, value: string | boolean, map: (id: string, data: Record<string, unknown>) => T, collection: string = tag) =>
   cache(
@@ -70,7 +71,10 @@ const testimonials = list('testimonials', 'status', 'approved', (id, data): Test
   const { clientEmail: _email, linkedJobId: _job, invitationToken: _token, ...shown } = mapTestimonial(id, data) as Testimonial & { invitationToken?: string };
   return shown as Testimonial;
 });
-export const getPublicTestimonials = async () => (await testimonials()).sort((a, b) => (b.approvedAt ?? b.createdAt) - (a.approvedAt ?? a.createdAt));
+export const getPublicTestimonials = async () =>
+  (await testimonials())
+    .filter((t) => !t.hidden)
+    .sort((a, b) => (a.displayOrder ?? Infinity) - (b.displayOrder ?? Infinity) || (b.reviewDate ?? b.approvedAt ?? b.createdAt) - (a.reviewDate ?? a.approvedAt ?? a.createdAt));
 
 /** A customer's quote or invoice, only with the secret link they were sent. Never cached. */
 export const getJobByToken = cache(async (id: string, token: string): Promise<Job | null> => {
@@ -111,3 +115,16 @@ export const getCustomerInvoiceByToken = cache(async (id: string, token: string)
     invoice: latest,
   };
 });
+
+/** The owner's site settings (Google review link, support questions). */
+export const getSiteSettings = cache(
+  unstable_cache(
+    async (): Promise<SiteSettings> => {
+      if (!process.env.FIREBASE_PROJECT_ID) return EMPTY_SETTINGS;
+      const snap = await adminDb.collection('site_settings').doc('public').get();
+      return snap.exists ? cleanSettings(snap.data()) : EMPTY_SETTINGS;
+    },
+    ['public-v1', 'settings', process.env.FIREBASE_PROJECT_ID ?? 'none'],
+    { tags: ['settings'], revalidate: DAY },
+  ),
+);

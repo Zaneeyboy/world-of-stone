@@ -93,7 +93,19 @@ export default function TestimonialsCarousel({ testimonials, projectImagesById =
                 <div className='h-11 w-11 rounded-full bg-linear-to-br from-stone to-gold text-white text-sm font-semibold inline-flex items-center justify-center'>{initials || 'WS'}</div>
                 <div>
                   <p className='text-sm font-semibold text-foreground'>{active.clientName}</p>
-                  <p className='text-xs text-foreground-muted'>{active.clientCompany || active.projectTitle || 'World of Stone Client'}</p>
+                  <p className='text-xs text-foreground-muted'>
+                    {active.source === 'google' ? (
+                      active.reviewUrl ? (
+                        <a href={active.reviewUrl} target='_blank' rel='noopener noreferrer' className='underline-offset-2 hover:underline'>
+                          Google review{active.reviewDate ? `, ${new Date(active.reviewDate).toLocaleDateString('en-TT', { month: 'short', year: 'numeric' })}` : ''}
+                        </a>
+                      ) : (
+                        `Google review${active.reviewDate ? `, ${new Date(active.reviewDate).toLocaleDateString('en-TT', { month: 'short', year: 'numeric' })}` : ''}`
+                      )
+                    ) : (
+                      active.clientCompany || active.projectTitle || 'World of Stone Client'
+                    )}
+                  </p>
                 </div>
               </div>
 

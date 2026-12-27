@@ -9,6 +9,7 @@ import { AdminCard } from '@/components/admin/AdminCard';
 import { AdminButton } from '@/components/admin/AdminButton';
 import { AdminInput } from '@/components/admin/AdminInput';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import GoogleReviewsPanel from '@/components/admin/GoogleReviewsPanel';
 import { getTestimonials } from '@/lib/firestore';
 import { getFirebaseAuthHeaders } from '@/lib/clientAuthHeaders';
 import type { Testimonial } from '@/types';
@@ -404,6 +405,14 @@ export default function TestimonialsPage() {
           <h1 className='text-3xl font-bold text-admin-text-primary mb-1'>Testimonials Management</h1>
           <p className='text-admin-text-secondary'>Review, approve, and manage customer testimonials</p>
         </div>
+
+        <GoogleReviewsPanel
+          testimonials={testimonials}
+          onChanged={() => {
+            invalidateCache(CACHE_KEYS.TESTIMONIALS);
+            void fetchTestimonials(true);
+          }}
+        />
 
         <div className='flex justify-end'>
           <AdminButton size='sm' variant='secondary' onClick={() => void refreshTestimonials()} disabled={loading || refreshing || decisionLoading}>

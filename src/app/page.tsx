@@ -11,6 +11,10 @@ import TestimonialSection from '@/components/TestimonialSection';
 import ContactBanner from '@/components/ContactBanner';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import FeaturedBlogPost from '@/components/FeaturedBlogPost';
+import QuickQuote from '@/components/QuickQuote';
+import KitchenGallery from '@/components/KitchenGallery';
+import { MATERIAL_LABELS } from '@/lib/materials';
+import type { QuoteStone } from '@/lib/quickQuote';
 import { getFeaturedPosts, getPublicProducts, getPublicProjects } from '@/lib/publicData';
 import type { MaterialType, Product } from '@/types';
 
@@ -41,6 +45,10 @@ export default async function HomePage() {
     return { slug, name: LABELS[slug], count: matches.length, image: matches.find((p) => p.images.length)?.images[0] };
   });
 
+  const quoteStones: QuoteStone[] = products
+    .map((p) => ({ slug: p.slug || p.id, name: p.name, materialLabel: MATERIAL_LABELS[p.materialType] ?? 'Stone', pricePerSqFt: p.pricePerSqFt && p.pricePerSqFt > 0 ? p.pricePerSqFt : null }))
+    .sort((a, b) => a.materialLabel.localeCompare(b.materialLabel) || a.name.localeCompare(b.name));
+
   return (
     <>
       <Navbar />
@@ -49,6 +57,8 @@ export default async function HomePage() {
         <StatsBanner />
         <FeaturedMaterials products={featuredProducts} />
         <MaterialCategories categories={primaryCategories} />
+        <KitchenGallery projects={projects} />
+        <QuickQuote stones={quoteStones} />
         <AboutSection />
         <RecentProjects projects={recentProjects} />
         <ProcessSection />

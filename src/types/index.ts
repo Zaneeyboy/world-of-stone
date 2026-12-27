@@ -360,7 +360,11 @@ export interface Testimonial {
   linkedJobId?: string;
   projectTitle?: string;
   invitationToken?: string;
-  source: 'website' | 'email' | 'referral' | 'other'; // Where the testimonial came from
+  source: 'website' | 'email' | 'referral' | 'google' | 'other'; // Where the testimonial came from
+  reviewUrl?: string; // link to the original review (Google reviews added by the admin)
+  reviewDate?: number; // when the original review was posted
+  hidden?: boolean; // approved but kept off the site
+  displayOrder?: number; // lower shows first; unset goes after, newest first
   status: TestimonialStatus; // pending = awaiting approval, approved = shows publicly
   createdAt: number;
   approvedAt?: number; // When admin approved
