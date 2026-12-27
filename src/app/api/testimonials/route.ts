@@ -1,11 +1,13 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { NextRequest, NextResponse } from 'next/server';
+import { BOT_BLOCKED_MESSAGE, isLikelyBot } from '@/lib/botCheck';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { isEmail, text, tooMany } from '@/lib/publicInput';
 
 const DAY_MS = 86_400_000;
 
 export async function POST(request: NextRequest) {
+  if (await isLikelyBot('/api/testimonials')) return NextResponse.json({ error: BOT_BLOCKED_MESSAGE }, { status: 403 });
   if (tooMany(request, 'testimonials', 4, DAY_MS)) return NextResponse.json({ error: 'You have reached the limit for today. Please try again tomorrow.' }, { status: 429 });
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;

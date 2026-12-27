@@ -1,5 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { after, NextRequest, NextResponse } from 'next/server';
+import { BOT_BLOCKED_MESSAGE, isLikelyBot } from '@/lib/botCheck';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { getPublicProducts } from '@/lib/publicData';
 import { sendNewLeadAlert } from '@/lib/leadAlertServer';
@@ -10,6 +11,7 @@ const TIMES = ['morning', 'afternoon', 'any time'] as const;
 
 /** A ballpark request or a free measure booking. Both land in Leads; the price is worked out here, never trusted from the page. */
 export async function POST(request: NextRequest) {
+  if (await isLikelyBot('/api/quick-quote')) return NextResponse.json({ error: BOT_BLOCKED_MESSAGE }, { status: 403 });
   if (tooMany(request, 'quick-quote', 6, 600_000)) return NextResponse.json({ error: 'Please wait a few minutes and try again.' }, { status: 429 });
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;

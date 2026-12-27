@@ -1,10 +1,12 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { after, NextRequest, NextResponse } from 'next/server';
+import { BOT_BLOCKED_MESSAGE, isLikelyBot } from '@/lib/botCheck';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { sendNewLeadAlert } from '@/lib/leadAlertServer';
 import { isEmail, isTrapped, text, tooMany } from '@/lib/publicInput';
 
 export async function POST(request: NextRequest) {
+  if (await isLikelyBot('/api/leads')) return NextResponse.json({ error: BOT_BLOCKED_MESSAGE }, { status: 403 });
   if (tooMany(request, 'leads', 6, 600_000)) return NextResponse.json({ error: 'Please wait a few minutes and try again.' }, { status: 429 });
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;

@@ -110,3 +110,12 @@ The site's job is to get people into the Cunupia showroom, not to sell online.
   - `YEARS_IN_BUSINESS` (still empty).
   - Confirm the existing claims already on the site that I did not write: "200+ stone varieties", "500+ projects completed", "100% in-house installation" (StatsBanner), and "quarries in Brazil, Italy, Spain and India", "certified installation teams", "master craftsmen with decades of combined experience" (AboutSection).
   - Photos: close-up shots of edges, seams and sink cut-outs uploaded as the second photo on a project show best in the craftsmanship section. A few photos of the showroom itself would help the visit section.
+
+## Vercel BotID on the public forms (PR 8, Dec 27 2026)
+
+- **What:** Vercel BotID, basic level (free on every plan), an invisible bot check with no puzzle for visitors. The site had no Turnstile or other bot check before, only the hidden spam-trap fields and per-visitor rate limits. Both stay.
+- **Protected:** `POST /api/leads` (contact and help forms), `/api/quick-quote` (ballpark price and free measure), `/api/testimonials` and `/api/testimonial-upload` (reviews). Client list in `src/instrumentation-client.ts`; server check in `src/lib/botCheck.ts`. A new public form needs an entry in both places.
+- **Not protected on purpose:** `/api/track` (page-view counts) and `/api/upload` (admin only, already behind sign-in).
+- **Behaviour:** a request BotID calls a bot gets a 403 with "please message us on WhatsApp". If BotID errors, the request goes through and the error is logged, so a fault on Vercel's side never loses an enquiry. Off Vercel (local `next start`) the check is skipped.
+- **Needs nothing in Vercel settings** for the basic level. It relies on the project's OIDC token, which Vercel turns on by default. Deep Analysis is a paid extra and is not used.
+- **Testing:** only works on a Vercel deployment, submitted from the site itself. curl or Postman will be counted as bots. Watch Vercel > Firewall > traffic, filtered to BotID.
