@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import Image from 'next/image';
 import { HiPhotograph, HiX, HiStar, HiPencil } from 'react-icons/hi';
 import { getFirebaseAuthHeaders } from '@/lib/clientAuthHeaders';
+import { GOOD_PHOTO_WIDTH, readPhotoSize, smallPhotoNote } from '@/lib/photoSize';
 
 const ACCOUNT_HASH = process.env.NEXT_PUBLIC_CLOUDFLARE_ACCOUNT_HASH ?? '';
 
@@ -39,6 +40,16 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
   const [uploading, setUploading] = useState<UploadingItem[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [replacingIdx, setReplacingIdx] = useState<number | null>(null);
+  const [sizeNotes, setSizeNotes] = useState<string[]>([]);
+
+  /** Warns about small photos without stopping the upload. */
+  const checkSizes = async (files: File[]) => {
+    const notes = await Promise.all(files.map(async (f) => {
+      const { width, height } = await readPhotoSize(f);
+      return smallPhotoNote(f.name, width, height);
+    }));
+    setSizeNotes(notes.filter((n): n is string => Boolean(n)));
+  };
 
   const uploadFile = async (file: File): Promise<string> => {
     const headers = await getFirebaseAuthHeaders();
@@ -55,6 +66,7 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
   const processFiles = async (files: File[]) => {
     const allowed = files.slice(0, maxImages - value.length);
     if (!allowed.length) return;
+    void checkSizes(allowed);
     const items: UploadingItem[] = allowed.map((f) => ({
       file: f,
       preview: URL.createObjectURL(f),
@@ -125,6 +137,7 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
     const slotIdx = replacingSlotRef.current;
     if (slotIdx === null || !e.target.files?.[0]) return;
     const file = e.target.files[0];
+    void checkSizes([file]);
     const oldUrl = value[slotIdx];
     const oldId = extractCfId(oldUrl);
     e.target.value = '';
@@ -248,6 +261,17 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
         </div>
       )}
 
+      {sizeNotes.length > 0 && (
+        <div role='status' className='rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200 space-y-1'>
+          {sizeNotes.map((n) => (
+            <p key={n}>{n}</p>
+          ))}
+          <button type='button' onClick={() => setSizeNotes([])} className='underline underline-offset-2 text-amber-100'>
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* ── Drop zone ── */}
       {canAddMore && (
         <div
@@ -278,7 +302,7 @@ export default function ImageUploader({ value, onChange, maxImages = 8, label = 
                 <span className='text-gold font-medium'>Click to upload</span> or drag &amp; drop
               </p>
               <p className='text-[11px] text-foreground-muted mt-1'>
-                PNG · JPG · WEBP &nbsp;·&nbsp; {maxImages - value.length} slot{maxImages - value.length !== 1 ? 's' : ''} remaining
+                PNG · JPG · WEBP &nbsp;·&nbsp; {maxImages - value.length} slot{maxImages - value.length !== 1 ? 's' : ''} remaining &nbsp;·&nbsp; best at {GOOD_PHOTO_WIDTH}px wide or more
               </p>
               {value.length === 0 && maxImages > 1 && <p className='text-[11px] text-gold/60 mt-1'>First image uploaded becomes the main image</p>}
             </div>

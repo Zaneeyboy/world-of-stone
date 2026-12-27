@@ -59,3 +59,12 @@ Ranked. Items marked (Zane/dad) need them; the rest can be built.
 8. Build: tests for quote payment terms and 6-digit numbering; image uploader warning for small photos; lint cleanup (about 50 existing errors).
 9. Build: remove the leftover `images.unsplash.com` image source from `next.config` once no product uses it.
 
+
+## 2026-12-27 (Claude): privacy page draft, small-photo warning
+
+- New `/privacy` page, written only from what the forms and code collect (contact, help, quick quote and measure forms, reviews, anonymous counts, the offer pop-up note in the browser). It names Firebase, Cloudflare and Vercel as the services that store or deliver data. It makes no claims about warranties, prices or timelines.
+- The page is a draft until Zane or his dad approve the wording. Until `PRIVACY_APPROVED_ON` in `src/lib/siteFacts.ts` is set to a date, the page is marked noindex, shows no date, and stays out of the sitemap. A footer link points to it.
+- It promises to delete someone's details on request. Check that this is something the business is happy to do, and consider having someone who knows the Trinidad and Tobago Data Protection Act read it.
+- Admin photo uploads (products, projects) now warn when a photo is under 1600 px on its long side, and more strongly under 1000 px. The upload still goes ahead. Helper and tests: `src/lib/photoSize.ts`.
+- Left as is: `images.unsplash.com` in next.config, because `seed-firestore.js` seeded products with Unsplash photos and the live database may still use them. Remove it once every product has its own photos.
+- Payment terms and quote numbering already have tests (`quote-terms.test.ts`, `quote-numbering.test.ts`), so the earlier "needs tests" item is done.

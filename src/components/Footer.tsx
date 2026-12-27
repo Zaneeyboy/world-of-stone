@@ -130,6 +130,10 @@ export default function Footer() {
               Contact
             </Link>
             <span className='text-border'>|</span>
+            <Link href='/privacy' className='hover:text-foreground transition-colors'>
+              Privacy
+            </Link>
+            <span className='text-border'>|</span>
             <a href={XENOVIA_LINK_URL} target='_blank' rel='noopener noreferrer' className='hover:text-foreground transition-colors'>
               Built by Xenovia Tech
             </a>
