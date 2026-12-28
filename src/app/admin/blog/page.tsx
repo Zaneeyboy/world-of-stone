@@ -1,5 +1,6 @@
 'use client';
 
+import { localDateTimeInput } from '@/lib/ttDates';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
@@ -253,7 +254,7 @@ export default function AdminBlogPage() {
       body: post.body,
       category: post.category,
       status: post.status,
-      scheduledFor: post.scheduledFor ? new Date(post.scheduledFor).toISOString().slice(0, 16) : '',
+      scheduledFor: post.scheduledFor ? localDateTimeInput(post.scheduledFor) : '',
       featured: post.featured,
       featuredImage: post.featuredImage,
       featuredImageAlt: post.featuredImageAlt,

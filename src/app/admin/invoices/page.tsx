@@ -5,8 +5,9 @@ import { toast } from 'sonner';
 import { ColumnDef } from '@tanstack/react-table';
 import AdminShell from '@/components/admin/AdminShell';
 import { AdminDataTable } from '@/components/admin/AdminDataTable';
-import { cancelInvoice, createInvoiceFromJob, deleteInvoice, getInvoiceSourceJobs, getInvoices, getInvoiceStats, recordInvoicePayment, updateInvoice } from '@/lib/firestore';
-import { nothingLeftToInvoiceMessage, remainingPaymentToMarkPaid } from '@/lib/jobBilling';
+import { cancelInvoice, createInvoiceFromJob, deleteInvoice, getInvoiceSourceJobs, getInvoices, getInvoiceStats, recordInvoicePayment, saveInvoiceDetails } from '@/lib/firestore';
+import { cancelInvoiceWarning, nothingLeftToInvoiceMessage, remainingPaymentToMarkPaid } from '@/lib/jobBilling';
+import { ttDateInput, ttDateInputToMs } from '@/lib/ttDates';
 import { getFirebaseAuthHeaders } from '@/lib/clientAuthHeaders';
 import { invoiceShareMessage, sharePdf } from '@/lib/sharePdf';
 import { FaWhatsapp } from 'react-icons/fa';
@@ -93,14 +94,14 @@ function emptyForm(): InvoiceFormState {
     status: 'draft',
     sourceSearchQuery: '',
     linkedJobId: '',
-    issuedAt: new Date().toISOString().split('T')[0],
-    dueAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    issuedAt: ttDateInput(),
+    dueAt: ttDateInput(Date.now() + 30 * 24 * 60 * 60 * 1000),
     paymentTerms: 'Net 30',
     notes: '',
     paymentMethod: 'bank-transfer',
     paymentReference: '',
     paymentNowAmountTTD: '',
-    paymentNowDate: new Date().toISOString().split('T')[0],
+    paymentNowDate: ttDateInput(),
   };
 }
 
@@ -125,7 +126,7 @@ function InvoicesContent() {
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
   const [paidPrompt, setPaidPrompt] = useState<Invoice | null>(null);
   const [paidMethod, setPaidMethod] = useState<PaymentMethod>('bank-transfer');
-  const [paidDate, setPaidDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [paidDate, setPaidDate] = useState(() => ttDateInput());
   const [paidReference, setPaidReference] = useState('');
 
   const [stats, setStats] = useState({
@@ -328,7 +329,7 @@ function InvoicesContent() {
       paymentMethod: invoice.paymentMethod || 'bank-transfer',
       paymentReference: invoice.paymentReference || '',
       paymentNowAmountTTD: '',
-      paymentNowDate: new Date().toISOString().split('T')[0],
+      paymentNowDate: ttDateInput(),
     });
     setEditingId(invoice.id);
     setFormOpen(true);
@@ -341,14 +342,21 @@ function InvoicesContent() {
         const current = invoices.find((invoice) => invoice.id === editingId);
         const remaining = current ? remainingPaymentToMarkPaid(current) : 0;
 
+        const payingNow = Number(form.paymentNowAmountTTD) > 0;
+
         if (form.status === 'cancelled') {
-          await cancelInvoice(editingId);
+          if (payingNow) throw new Error('Clear the payment amount before cancelling this invoice.');
+          if (current && current.status !== 'cancelled') {
+            if (!confirm(cancelInvoiceWarning(current))) return;
+            await cancelInvoice(editingId);
+          }
         } else {
-          await updateInvoice(editingId, {
-            status: form.status === 'paid' ? current?.status : form.status,
-            dueAt: new Date(form.dueAt).getTime(),
-            paymentTerms: form.paymentTerms || undefined,
-            notes: form.notes || undefined,
+          await saveInvoiceDetails(editingId, {
+            // A payment sets the status itself.
+            status: form.status === 'paid' || payingNow ? current?.status : form.status,
+            dueAt: ttDateInputToMs(form.dueAt),
+            paymentTerms: form.paymentTerms,
+            notes: form.notes,
           });
         }
 
@@ -356,15 +364,15 @@ function InvoicesContent() {
           await recordInvoicePayment({
             invoiceId: editingId,
             amountTTD: remaining,
-            paidAt: new Date(form.paymentNowDate).getTime(),
+            paidAt: ttDateInputToMs(form.paymentNowDate),
             paymentMethod: form.paymentMethod,
             paymentReference: form.paymentReference || undefined,
           });
-        } else if (Number(form.paymentNowAmountTTD) > 0) {
+        } else if (payingNow) {
           await recordInvoicePayment({
             invoiceId: editingId,
             amountTTD: Number(form.paymentNowAmountTTD),
-            paidAt: new Date(form.paymentNowDate).getTime(),
+            paidAt: ttDateInputToMs(form.paymentNowDate),
             paymentMethod: form.paymentMethod,
             paymentReference: form.paymentReference || undefined,
           });
@@ -387,12 +395,12 @@ function InvoicesContent() {
         await createInvoiceFromJob({
           linkedJobId: form.linkedJobId,
           status: form.status === 'paid' ? 'issued' : form.status,
-          issuedAt: new Date(form.issuedAt).getTime(),
-          dueAt: new Date(form.dueAt).getTime(),
+          issuedAt: ttDateInputToMs(form.issuedAt),
+          dueAt: ttDateInputToMs(form.dueAt),
           paymentTerms: form.paymentTerms || undefined,
           notes: form.notes || undefined,
           paymentNowAmountTTD,
-          paymentNowDate: new Date(form.paymentNowDate).getTime(),
+          paymentNowDate: ttDateInputToMs(form.paymentNowDate),
           paymentNowMethod: form.paymentMethod,
           paymentNowReference: form.paymentReference || undefined,
         });
@@ -436,7 +444,7 @@ function InvoicesContent() {
         return;
       }
       setPaidMethod(invoice.paymentMethod || 'bank-transfer');
-      setPaidDate(new Date().toISOString().split('T')[0]);
+      setPaidDate(ttDateInput());
       setPaidReference(invoice.paymentReference || '');
       setPaidPrompt(invoice);
       return;
@@ -444,9 +452,10 @@ function InvoicesContent() {
 
     try {
       if (status === 'cancelled') {
+        if (!confirm(cancelInvoiceWarning(invoice))) return;
         await cancelInvoice(invoice.id);
       } else {
-        await updateInvoice(invoice.id, { status });
+        await saveInvoiceDetails(invoice.id, { status });
       }
       toast.success('Invoice status updated');
       await loadInvoices(true);
@@ -463,7 +472,7 @@ function InvoicesContent() {
       await recordInvoicePayment({
         invoiceId: paidPrompt.id,
         amountTTD: remaining,
-        paidAt: new Date(paidDate).getTime(),
+        paidAt: ttDateInputToMs(paidDate),
         paymentMethod: paidMethod,
         paymentReference: paidReference || undefined,
       });

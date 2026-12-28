@@ -5,6 +5,7 @@ import type { DocumentProps } from '@react-pdf/renderer';
 import { verifyAdminRequest } from '@/lib/serverAdminAuth';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { mapInvoice } from '@/lib/firestore';
+import { attachmentHeader } from '@/lib/contentDisposition';
 import { buildPocketCardQrDataUrl } from '@/lib/pdfQr';
 import { InvoiceDocument } from '@/lib/invoicePdf';
 
@@ -52,7 +53,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       status: 200,
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'Content-Disposition': attachmentHeader(fileName),
         'Content-Length': buffer.byteLength.toString(),
         'Cache-Control': 'no-store',
       },

@@ -16,6 +16,7 @@ import {
   QueryConstraint,
   runTransaction,
   arrayUnion,
+  deleteField,
   type Transaction,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -46,7 +47,7 @@ import type {
 } from '@/types';
 import { cleanupBlogPostImages, cleanupOrphanedImages, cleanupProductImages } from './imageCleanup';
 import { allocateInvoiceAmounts, calculateJobTotals, omitUndefined, overpaymentMessage, paymentExceedsBalance, roundCents } from './money';
-import { invoiceCanBeDeleted, jobPaidFromInvoices, nothingLeftToInvoiceMessage, paymentWouldExceedJobTotal, remainingToInvoice } from './jobBilling';
+import { invoiceCanBeDeleted, jobPaidFromInvoices, manualInvoiceStatus, nothingLeftToInvoiceMessage, paymentWouldExceedJobTotal, remainingToInvoice } from './jobBilling';
 import { invoicedUnpaidTTD, revenueByMonth, sumReceivedRevenue } from './revenue';
 
 // ─── Collections ───────────────────────────────────────────────────────────
@@ -859,6 +860,11 @@ export async function updateJob(id: string, data: Partial<Omit<Job, 'id' | 'crea
 }
 
 export async function deleteJob(id: string): Promise<void> {
+  // Its invoices would be left behind, and the customer's invoice link would stop working.
+  const invoices = await getInvoicesForJob(id);
+  if (invoices.some((invoice) => invoice.status !== 'cancelled' || !invoiceCanBeDeleted(invoice))) {
+    throw new Error('This job has invoices, so it can’t be deleted. Set it to cancelled instead.');
+  }
   await deleteDoc(doc(db, JOBS, id));
 }
 
@@ -1352,6 +1358,7 @@ function jobRollupUpdate(job: Job, invoices: Invoice[], paidAt?: number) {
   if (balanceRemainingTTD <= 0 && amountPaidTTD > 0) status = 'paid';
   else if (job.status === 'paid' && balanceRemainingTTD > 0) status = openInvoices.length > 0 ? 'invoiced' : job.completedAt ? 'completed' : 'accepted';
   else if (job.status === 'completed' && openInvoices.length > 0) status = 'invoiced';
+  else if (job.status === 'invoiced' && openInvoices.length === 0) status = 'completed';
 
   return omitUndefined({
     amountPaidTTD,
@@ -1412,7 +1419,7 @@ export async function createInvoiceFromJob(input: CreateInvoiceFromJobInput): Pr
 
     if (remaining <= 0) throw new Error(nothingLeftToInvoiceMessage(remainingInfo.openInvoiceNumbers));
 
-    const paymentNow = Math.max(0, input.paymentNowAmountTTD ?? 0);
+    const paymentNow = roundCents(Math.max(0, input.paymentNowAmountTTD ?? 0));
     if (paymentExceedsBalance(paymentNow, remaining)) throw new Error(overpaymentMessage(paymentNow, remaining));
     if (paymentWouldExceedJobTotal(jobTotals.totalTTD, remainingInfo.paidTTD, paymentNow)) {
       throw new Error(overpaymentMessage(paymentNow, Math.max(0, jobTotals.totalTTD - remainingInfo.paidTTD)));
@@ -1445,7 +1452,7 @@ export async function createInvoiceFromJob(input: CreateInvoiceFromJobInput): Pr
         : [];
 
     const amountPaidTTD = paymentNow;
-    const balanceRemainingTTD = Math.max(0, remaining - paymentNow);
+    const balanceRemainingTTD = roundCents(Math.max(0, remaining - paymentNow));
 
     const payload: Omit<Invoice, 'id' | 'createdAt' | 'updatedAt'> = omitUndefined({
       invoiceNumber,
@@ -1659,6 +1666,17 @@ export async function updateInvoice(id: string, data: Partial<Omit<Invoice, 'id'
   await updateDoc(doc(db, INVOICES, id), omitUndefined({ ...data, updatedAt: serverTimestamp() }));
 }
 
+/** Edits an invoice's details. The status rules are checked against what is saved now, not what the page last loaded. */
+export async function saveInvoiceDetails(id: string, data: { status?: InvoiceStatus; dueAt?: number; paymentTerms?: string; notes?: string }): Promise<void> {
+  const invoiceRef = doc(db, INVOICES, id);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(invoiceRef);
+    if (!snap.exists()) throw new Error('Invoice not found.');
+    const invoice = mapInvoice(snap.id, snap.data());
+    tx.update(invoiceRef, omitUndefined({ ...data, status: manualInvoiceStatus(invoice, data.status ?? invoice.status), updatedAt: serverTimestamp() }));
+  });
+}
+
 export async function deleteInvoice(id: string): Promise<void> {
   const invoiceRef = doc(db, INVOICES, id);
   const existingInvoice = await getInvoiceById(id);
@@ -1690,6 +1708,15 @@ export async function deleteInvoice(id: string): Promise<void> {
         invoiceIds: invoicesAfter.map((item) => item.id),
       }),
     );
+    // The job must not keep showing the number of an invoice that no longer exists.
+    if (job.invoiceNumber === invoice.invoiceNumber) {
+      const next = invoicesAfter.find((item) => item.status !== 'cancelled');
+      tx.update(jobRef, {
+        invoiceNumber: next?.invoiceNumber ?? deleteField(),
+        invoicedAt: next?.issuedAt ?? deleteField(),
+        paymentDueDate: next?.dueAt ?? deleteField(),
+      });
+    }
   });
 }
 

@@ -7,7 +7,7 @@ import AdminShell from '@/components/admin/AdminShell';
 import { AdminDataTable } from '@/components/admin/AdminDataTable';
 import { applyLineItemPromotions, createClient, createJob, deleteJob, getActivePromotions, getAllProductsAdmin, getClients, getInvoices, getJobs, getLeads, getNextJobNumber, updateJob, updateLead } from '@/lib/firestore';
 import { leadAfterQuote, leadToQuoteDraft } from '@/lib/leadToQuote';
-import { calculateJobTotals, calculateTotalsFromParts } from '@/lib/money';
+import { calculateJobTotals, calculateTotalsFromParts, roundCents } from '@/lib/money';
 import { discountForJobSave, jobCanBeMarkedPaid, jobIsAcceptedOrLater, jobLineItemsChanged, jobUsesManualTotal, manualTotalForJobEdit } from '@/lib/jobBilling';
 import { invoicedUnpaidTTD, sumReceivedRevenue } from '@/lib/revenue';
 import { DEFAULT_QUOTE_PAYMENT_TERM } from '@/lib/quoteTerms';
@@ -470,8 +470,8 @@ function JobsContent() {
       await deleteJob(id);
       toast.success('Job deleted');
       await loadData(true);
-    } catch {
-      toast.error('Failed to delete job');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete job');
     }
   };
 
@@ -517,9 +517,11 @@ function JobsContent() {
   };
 
   const handleCopyInvoiceLink = async (job: Job) => {
-    const linked = invoices.some((invoice) => invoice.linkedJobId === job.id && invoice.status !== 'cancelled');
-    if (!job.invoiceNumber && !linked && job.status !== 'invoiced' && job.status !== 'paid') {
-      toast.error('No invoice has been generated for this job yet.');
+    const linked = invoices.some((invoice) => invoice.linkedJobId === job.id && invoice.status !== 'cancelled' && invoice.status !== 'draft');
+    const hasRecords = invoices.some((invoice) => invoice.linkedJobId === job.id);
+    // Older jobs carry the invoice number themselves, with no invoice record.
+    if (!linked && (hasRecords || !job.invoiceNumber)) {
+      toast.error(hasRecords ? 'This invoice is still a draft or was cancelled, so the customer can’t open it. Set it to issued first.' : 'No invoice has been generated for this job yet.');
       return;
     }
 
@@ -687,6 +689,11 @@ function JobsContent() {
     if (jobForm.clientAddress) jobData.clientAddress = jobForm.clientAddress;
     if (jobForm.clientId) jobData.clientId = jobForm.clientId;
     if (jobForm.notes) jobData.notes = jobForm.notes;
+    if (editingId) {
+      // Emptying a box has to clear what was saved, and a new price changes what is still owed.
+      Object.assign(jobData, { clientEmail: jobForm.clientEmail, clientAddress: jobForm.clientAddress, notes: jobForm.notes });
+      if (typeof existingJob?.amountPaidTTD === 'number') jobData.balanceRemainingTTD = Math.max(0, roundCents(totals.totalTTD - existingJob.amountPaidTTD));
+    }
 
     if (!editingId) {
       jobData.jobNumber = await getNextJobNumber();

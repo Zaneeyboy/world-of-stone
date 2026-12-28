@@ -220,3 +220,33 @@ export function quoteTotalRowLabels(totals: { discountAmountTTD: number; vatPerc
   }
   return labels;
 }
+
+/**
+ * The status an invoice may be given by hand. Paid and cancelled have their own
+ * steps (recordInvoicePayment, cancelInvoice) because they also change the job.
+ */
+export function manualInvoiceStatus(invoice: { status: InvoiceStatus; totalTTD: number; amountPaidTTD?: number; balanceRemainingTTD?: number }, wanted: InvoiceStatus): InvoiceStatus {
+  if (wanted === invoice.status) return wanted;
+  if (invoice.status === 'cancelled') throw new Error('A cancelled invoice can’t be reopened. Create a new invoice for the job instead.');
+  if (wanted === 'paid') throw new Error('Record the payment to mark this invoice paid.');
+  if (wanted === 'cancelled') throw new Error('Cancel the invoice instead of changing its status.');
+  const paid = roundCents(invoice.amountPaidTTD ?? 0);
+  if (paid > 0 && remainingPaymentToMarkPaid(invoice) <= 0) throw new Error('This invoice is fully paid, so its status can’t change.');
+  if (wanted === 'partial' && paid <= 0) throw new Error('Record the part payment first.');
+  if (paid > 0 && wanted !== 'overdue') return 'partial';
+  return wanted;
+}
+
+/** The invoice a customer's link opens: never a draft or a cancelled one, and one with money owed first. */
+export function invoiceForCustomer<T extends { status: InvoiceStatus; issuedAt: number; totalTTD: number; amountPaidTTD?: number; balanceRemainingTTD?: number }>(invoices: T[]): T | null {
+  const sent = invoices.filter((invoice) => invoice.status !== 'cancelled' && invoice.status !== 'draft').sort((a, b) => b.issuedAt - a.issuedAt);
+  return sent.find((invoice) => remainingPaymentToMarkPaid(invoice) > 0) ?? sent[0] ?? null;
+}
+
+/** Asked before cancelling, because money already received leaves the revenue figures with it. */
+export function cancelInvoiceWarning(invoice: { invoiceNumber: string; amountPaidTTD?: number }): string {
+  const paid = roundCents(invoice.amountPaidTTD ?? 0);
+  return paid > 0
+    ? `${invoice.invoiceNumber} has TTD ${paid.toFixed(2)} received on it. Cancelling takes that money out of revenue and out of the job, so only do this if it was refunded. Cancel it anyway?`
+    : `Cancel ${invoice.invoiceNumber}? It can’t be reopened.`;
+}

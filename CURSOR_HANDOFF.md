@@ -144,3 +144,15 @@ The site's job is to get people into the Cunupia showroom, not to sell online.
 - **Client page:** reads only that client's invoices (`getInvoicesForJobs`, groups of 30 for Firestore's `in`), not every invoice.
 - **Caching:** `/feed.xml` is built once a day and on blog saves. Resized images are kept 30 days (uploaded photos get new addresses when they change). Icons and the share picture are cached a week in browsers; `sw.js` is always rechecked so phones pick up new versions.
 - Not changed: `/contact` still renders per visit because it reads `?intent=quote` to prefill the form. It reads no database, so it is cheap.
+
+## Review of PRs 1 to 11, and the fixes it led to (PR 12, Dec 28 2026)
+
+PRs 1 to 11 were reviewed as one result. Fixed on top of them, each with a test in `src/lib/__tests__/invoice-review-fixes.test.ts`:
+- **Dates:** a day picked in Admin > Invoices was saved as midnight UTC, 8 PM the evening before in Trinidad, so a payment on the 1st counted in the previous month. Use `ttDateInputToMs` and `ttDateInput` from `src/lib/ttDates.ts` for every date box.
+- **Customer invoice link:** it could open a draft or a cancelled invoice as "Awaiting Payment". It now opens only sent invoices, one with money owed first (`invoiceForCustomer`).
+- **Invoice status:** a cancelled invoice could be set back to Issued without its job knowing. Status changes go through `saveInvoiceDetails` and `manualInvoiceStatus`. Cancelling asks first, and says so when money was received on the invoice.
+- **PDFs:** a name with a curly apostrophe (D’Abreau, as phones type it) made the invoice PDF fail. Use `attachmentHeader` for download names.
+- **Deleting:** a job with invoices can't be deleted, and deleting a job's only invoice clears the number from the job.
+- **Smaller:** cents stay exact on part payments, email, address and notes can be emptied, and editing a scheduled blog post no longer moves its time.
+
+Not changed: `npm audit` lists 4 high warnings, all one package (`@grpc/grpc-js`, through `firebase` 12). Upgrading to `firebase` 13.5 or later clears them.

@@ -3,6 +3,7 @@ import { renderToBuffer } from '@react-pdf/renderer';
 import { createElement, type ReactElement } from 'react';
 import type { DocumentProps } from '@react-pdf/renderer';
 import { getCustomerInvoiceByToken } from '@/lib/publicData';
+import { attachmentHeader } from '@/lib/contentDisposition';
 import { buildPocketCardQrDataUrl } from '@/lib/pdfQr';
 import { InvoiceDocument, InvoicePDF } from '@/lib/invoicePdf';
 
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'Content-Disposition': attachmentHeader(fileName),
         'Cache-Control': 'no-store',
       },
     });
