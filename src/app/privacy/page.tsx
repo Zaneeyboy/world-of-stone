@@ -29,16 +29,19 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     title: 'What you send us',
     body: (
       <>
-        <p>We only get the details you type into a form on this site:</p>
+        <p>When you use a form on this site, we keep what you type:</p>
         <ul>
           <li>
-            <strong>Contact and Help forms:</strong> your name, phone number, email address (if you give one), the subject you pick and your message.
+            <strong>Contact form:</strong> your name, phone number, email address (if you give one), the subject you pick and your message.
           </li>
           <li>
-            <strong>Quick quote and free measure requests:</strong> your name, phone number, email address (if you give one), the area or town of the job, the stone you picked, the rough size of the countertop, the day you’d like us to come, and any note you add.
+            <strong>Help form:</strong> your name, phone number and message.
           </li>
           <li>
-            <strong>Reviews you leave on our site:</strong> your name, email address, company (if you give one), your review and any photos of the finished job you choose to add. Your email address is never shown on the site.
+            <strong>Quick quote and free measure requests:</strong> your name, phone number, email address (if you give one), the area or town of the job, the stone you picked, the rough size of the countertop, the day and time you’d like us to come, and any note you add.
+          </li>
+          <li>
+            <strong>Reviews you leave on our site:</strong> your name, email address, company (if you give one), a star rating, your review and any photos of the finished job you choose to add. Your email address is never shown on the site. If you open a review link we sent you, we also keep the job or project that link belongs to, so we can match the review to the work.
           </li>
         </ul>
         <p>If you message or call us instead, we see what WhatsApp or your phone shows us, such as your number and your messages.</p>
@@ -65,8 +68,12 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           number or email address.
         </p>
         <p>
-          Your browser keeps a small note of which offers you have already closed, so the same pop-up doesn’t keep coming back. That note stays on your device. The site uses no advertising cookies and doesn’t track you on other websites.
+          To slow down spam, the site briefly uses the internet address your visit comes from. That address is not stored with your enquiry.
         </p>
+        <p>
+          Your browser keeps a small note of which offers you have already closed, so the same pop-up doesn’t keep coming back. After you send a review, it also keeps a short note of that, so the same browser cannot send too many in one day. Those notes stay on your device. The site uses no advertising cookies and doesn’t track you on other websites.
+        </p>
+        <p>The Contact page shows a Google Map of the workshop. Google’s own privacy policy applies to that map.</p>
       </>
     ),
   },
@@ -87,11 +94,11 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
   },
   {
     title: 'How long we keep it',
-    body: <p>We keep enquiries and customer records for as long as we need them to look after your job and keep our business records. Ask us any time and we will delete what we hold about you, unless we have to keep it by law.</p>,
+    body: <p>We keep enquiries and customer records for as long as we need them to look after your job and keep our business records. If you want something deleted, ask us and we will tell you what we can remove.</p>,
   },
   {
     title: 'Seeing, changing or deleting your details',
-    body: <p>You can ask us what we hold about you, ask us to correct it, or ask us to delete it. The quickest way is to message us on WhatsApp or call us.</p>,
+    body: <p>You can ask us what we hold about you, ask us to correct it, or ask us to delete it. The quickest way is to message us on WhatsApp or call us. We will reply and tell you what we can do.</p>,
   },
 ];
 
