@@ -1,5 +1,5 @@
 /**
- * Ballpark material estimate for the home page tool.
+ * Ballpark estimate for the home page tool, from the listed per-square-foot rate.
  * Uses only the per-square-foot rate the admin set on each product. No rate means no number.
  */
 export interface QuoteStone {
