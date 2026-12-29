@@ -7,24 +7,19 @@
  * Never touches /api, /admin data calls or anything that isn't a plain GET, so quotes,
  * invoices and sign-in always go to the server.
  */
-const VERSION = 'wos-v1';
+const VERSION = 'wos-v2';
 const PAGES = `${VERSION}-pages`;
 const STATIC = `${VERSION}-static`;
 const PHOTOS = `${VERSION}-photos`;
 const MAX_PHOTOS = 250;
 const PAGE_TIMEOUT_MS = 3500;
 
-const OFFLINE_PAGES = ['/showroom', '/catalog'];
 const PAGE_PATHS = [/^\/showroom(\/|$)/, /^\/catalog(\/|$)/, /^\/product\//, /^\/projects(\/|$)/, /^\/$/];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(PAGES)
-      .then((c) => c.addAll(OFFLINE_PAGES))
-      .catch(() => {})
-      .then(() => self.skipWaiting()),
-  );
+  // Pages are saved as they are opened, or when the showroom's Save button is used.
+  // Precaching the catalogue on every first visit would slow the public site.
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', (event) => {
@@ -38,6 +33,27 @@ self.addEventListener('activate', (event) => {
 
 function isPhoto(url) {
   return url.hostname === 'imagedelivery.net' || url.pathname.startsWith('/_next/image') || /\.(png|jpe?g|webp|avif)$/i.test(url.pathname);
+}
+
+function allowedOfflinePage(path) {
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return false;
+  try {
+    const url = new URL(path, self.location.origin);
+    return url.origin === self.location.origin && PAGE_PATHS.some((re) => re.test(url.pathname));
+  } catch {
+    return false;
+  }
+}
+
+function allowedPhoto(src) {
+  try {
+    const url = new URL(src, self.location.origin);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+    if (url.hostname === 'imagedelivery.net') return true;
+    return url.origin === self.location.origin && isPhoto(url);
+  } catch {
+    return false;
+  }
 }
 
 async function trimPhotos() {
@@ -56,10 +72,10 @@ async function networkFirst(request) {
   try {
     const fast = await Promise.race([network, timeout]);
     if (fast) return fast;
-    const saved = await cache.match(request, { ignoreSearch: true });
+    const saved = await cache.match(request);
     return saved || (await network);
   } catch {
-    const saved = await cache.match(request, { ignoreSearch: true });
+    const saved = await cache.match(request);
     if (saved) return saved;
     const showroom = await cache.match('/showroom');
     if (showroom && new URL(request.url).pathname.startsWith('/showroom')) return showroom;
@@ -108,10 +124,11 @@ self.addEventListener('fetch', (event) => {
 
 /** The showroom's "Save for no signal" button sends the pages and photos to keep. */
 self.addEventListener('message', (event) => {
+  if (event.origin && event.origin !== self.location.origin) return;
   const data = event.data || {};
   if (data.type !== 'SAVE_OFFLINE') return;
-  const pages = (data.pages || []).filter((p) => typeof p === 'string' && p.startsWith('/'));
-  const photos = (data.photos || []).filter((p) => typeof p === 'string').slice(0, MAX_PHOTOS);
+  const pages = (data.pages || []).filter(allowedOfflinePage);
+  const photos = (data.photos || []).filter(allowedPhoto).slice(0, MAX_PHOTOS);
   event.waitUntil(
     (async () => {
       const pageCache = await caches.open(PAGES);
@@ -121,7 +138,7 @@ self.addEventListener('message', (event) => {
       const report = () => event.source && event.source.postMessage({ type: 'SAVE_PROGRESS', done, total });
       for (const p of pages) {
         try {
-          const res = await fetch(p, { credentials: 'same-origin' });
+          const res = await fetch(p, { credentials: 'omit' });
           if (res.ok) await pageCache.put(p, res);
         } catch {}
         done++;
@@ -131,7 +148,7 @@ self.addEventListener('message', (event) => {
         try {
           const url = new URL(src, self.location.origin);
           const sameOrigin = url.origin === self.location.origin;
-          const res = await fetch(url.href, sameOrigin ? {} : { mode: 'no-cors' });
+          const res = await fetch(url.href, sameOrigin ? { credentials: 'omit' } : { mode: 'no-cors' });
           if (res.ok || res.type === 'opaque') await photoCache.put(url.href, res);
         } catch {}
         done++;

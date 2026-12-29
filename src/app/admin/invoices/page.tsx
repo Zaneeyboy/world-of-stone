@@ -282,18 +282,20 @@ function InvoicesContent() {
             >
               <HiDownload size={16} className={`text-admin-text-muted ${downloadingInvoiceId === row.original.id ? '' : 'hover:text-admin-accent-primary'}`} />
             </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleSendInvoice(row.original);
-              }}
-              disabled={downloadingInvoiceId === row.original.id}
-              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-60'
-              title='Send PDF on WhatsApp'
-              aria-label='Send invoice PDF on WhatsApp'
-            >
-              <FaWhatsapp size={16} className='text-admin-text-muted hover:text-[#25D366]' />
-            </button>
+            {row.original.status !== 'draft' && row.original.status !== 'cancelled' && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleSendInvoice(row.original);
+                }}
+                disabled={downloadingInvoiceId === row.original.id}
+                className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-60'
+                title='Send PDF on WhatsApp'
+                aria-label='Send invoice PDF on WhatsApp'
+              >
+                <FaWhatsapp size={16} className='text-admin-text-muted hover:text-[#25D366]' />
+              </button>
+            )}
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -481,6 +483,10 @@ function InvoicesContent() {
 
   /** Sends the invoice PDF from the phone: share sheet with the file, or WhatsApp after a download. */
   const handleSendInvoice = async (invoice: Invoice) => {
+    if (invoice.status === 'draft' || invoice.status === 'cancelled') {
+      toast.error('Only an issued invoice can be sent to a customer.');
+      return;
+    }
     if (downloadingInvoiceId === invoice.id) return;
     setDownloadingInvoiceId(invoice.id);
     try {
