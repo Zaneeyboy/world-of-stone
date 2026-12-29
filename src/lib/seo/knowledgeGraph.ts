@@ -1,6 +1,6 @@
 import { absoluteUrl, getSiteUrl } from './config';
 import type { BlogPost, Product, Project } from '@/types';
-import { SHOWROOM_HOURS, SHOWROOM_MAPS_URL } from '@/lib/siteFacts';
+import { SHOWROOM_HOURS, SHOWROOM_LOCALITY, SHOWROOM_MAPS_URL, SHOWROOM_STREET } from '@/lib/siteFacts';
 
 export interface BreadcrumbInput {
   name: string;
@@ -32,8 +32,8 @@ export function buildLocalBusinessJsonLd() {
     telephone: process.env.NEXT_PUBLIC_CALL_NUMBER || '+18686204109',
     address: {
       '@type': 'PostalAddress',
-      streetAddress: '106 Bejucal Road',
-      addressLocality: 'Cunupia',
+      streetAddress: SHOWROOM_STREET,
+      addressLocality: SHOWROOM_LOCALITY,
       addressCountry: 'TT',
     },
     areaServed: 'Trinidad and Tobago',
