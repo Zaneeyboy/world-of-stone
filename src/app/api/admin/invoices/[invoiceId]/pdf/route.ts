@@ -7,6 +7,7 @@ import { adminDb } from '@/lib/firebaseAdmin';
 import { mapInvoice } from '@/lib/firestore';
 import { buildPocketCardQrDataUrl } from '@/lib/pdfQr';
 import { InvoiceDocument } from '@/lib/invoicePdf';
+import { attachmentHeader } from '@/lib/contentDisposition';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -52,7 +53,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       status: 200,
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'Content-Disposition': attachmentHeader(fileName),
         'Content-Length': buffer.byteLength.toString(),
         'Cache-Control': 'no-store',
       },
