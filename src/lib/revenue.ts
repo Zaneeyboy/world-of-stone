@@ -62,7 +62,7 @@ export function lastTrinidadMonths(months: number, now = Date.now()): Array<{ ye
 }
 
 export function paymentsReceived(invoice: Pick<Invoice, 'id' | 'status' | 'paymentHistory' | 'amountPaidTTD' | 'paidAt' | 'issuedAt' | 'totalTTD'>): ReceivedPayment[] {
-  if (invoice.status === 'cancelled') return [];
+  if (invoice.status === 'cancelled' || invoice.status === 'draft') return [];
 
   const history = invoice.paymentHistory ?? [];
   if (history.length > 0) {
