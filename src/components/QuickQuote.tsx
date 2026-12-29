@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import HoneypotField, { honeypotValue } from '@/components/HoneypotField';
+import HoneypotField, { HONEYPOT_NAME, honeypotValue } from '@/components/HoneypotField';
 import { FaWhatsapp } from 'react-icons/fa';
 import { whatsappLink } from '@/lib/contact';
 import { cleanSqFt, estimateRange, formatTTD, sqFtFromInches, type QuoteStone } from '@/lib/quickQuote';
@@ -54,7 +54,7 @@ export default function QuickQuote({ stones }: { stones: QuoteStone[] }) {
       const res = await fetch('/api/quick-quote', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, product: slug, sqft: sqft || undefined, measure, company_website: trap }),
+        body: JSON.stringify({ ...form, product: slug, sqft: sqft || undefined, measure, [HONEYPOT_NAME]: trap }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try WhatsApp instead.');

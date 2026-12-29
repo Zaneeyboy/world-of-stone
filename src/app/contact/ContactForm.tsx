@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import HoneypotField, { honeypotValue } from '@/components/HoneypotField';
+import HoneypotField, { HONEYPOT_NAME, honeypotValue } from '@/components/HoneypotField';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
@@ -55,7 +55,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
     setStatus('sending');
 
     // Saved in the background; keepalive lets it finish while WhatsApp opens.
-    fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, company_website: honeypotValue(e.currentTarget as HTMLFormElement) }), keepalive: true }).catch(() => {});
+    fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, [HONEYPOT_NAME]: honeypotValue(e.currentTarget as HTMLFormElement) }), keepalive: true }).catch(() => {});
 
     // Build pre-filled WhatsApp message and open it directly
     const waText = encodeURIComponent(
