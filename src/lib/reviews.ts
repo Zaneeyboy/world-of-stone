@@ -19,6 +19,7 @@ export function cleanReviewInput(body: unknown): ReviewInput | string {
   const testimonialText = str(raw.testimonialText, 3000);
   const rating = Number(raw.rating);
   if (!clientName) return 'Add the reviewer’s name as it shows on Google.';
+  if (!testimonialText) return 'Paste the review as it shows on Google.';
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return 'Pick a star rating from 1 to 5.';
   const dateText = str(raw.reviewDate, 10);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(dateText) ? Date.parse(`${dateText}T12:00:00Z`) : NaN;

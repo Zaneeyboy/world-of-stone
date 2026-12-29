@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FaWhatsapp } from 'react-icons/fa';
 import { whatsappLink } from '@/lib/contact';
-import { estimateRange, formatTTD, sqFtFromInches, type QuoteStone } from '@/lib/quickQuote';
+import { cleanSqFt, estimateRange, formatTTD, sqFtFromInches, type QuoteStone } from '@/lib/quickQuote';
+import { ttDateInput } from '@/lib/ttDates';
 
 type Mode = 'sqft' | 'inches';
 
@@ -35,10 +36,11 @@ export default function QuickQuote({ stones }: { stones: QuoteStone[] }) {
   }, [stones]);
 
   const stone = stones.find((s) => s.slug === slug);
-  const sqft = mode === 'sqft' ? Number(sqftInput) || 0 : sqFtFromInches(Number(lengthIn), Number(depthIn));
+  const rawSqft = mode === 'sqft' ? Number(sqftInput) || 0 : sqFtFromInches(Number(lengthIn), Number(depthIn));
+  const sqft = cleanSqFt(rawSqft) ?? 0;
   const range = useMemo(() => (stone ? estimateRange(sqft, stone.pricePerSqFt) : null), [stone, sqft]);
   const pricedCount = stones.filter((s) => s.pricePerSqFt).length;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = ttDateInput();
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
@@ -70,9 +72,9 @@ export default function QuickQuote({ stones }: { stones: QuoteStone[] }) {
         <div>
           <span className='text-xs font-semibold uppercase tracking-[0.2em] text-gold'>Quick quote</span>
           <h2 className='font-display text-4xl md:text-5xl text-foreground mt-3 leading-tight'>A ballpark price in a minute.</h2>
-          <p className='text-foreground-muted mt-5 text-lg leading-relaxed'>Pick a stone, add your counter size, and see a rough material price. When you’re ready, book a free measure and we’ll come to you for an exact quote.</p>
+          <p className='text-foreground-muted mt-5 text-lg leading-relaxed'>Pick a stone, add your counter size, and see a rough price from the listed rate. When you’re ready, book a free measure and we’ll come to you for an exact quote.</p>
           <ul className='mt-8 space-y-3 text-sm text-foreground-muted'>
-            <li className='flex gap-3'><span className='mt-1.5 h-1.5 w-1.5 rounded-full bg-gold shrink-0' />The ballpark covers the stone only. Cutting, edges, sink cut-outs and installation come in the exact quote.</li>
+            <li className='flex gap-3'><span className='mt-1.5 h-1.5 w-1.5 rounded-full bg-gold shrink-0' />The ballpark uses the listed rate on each stone, which includes fabrication and installation. Edges, sink cut-outs and the exact size are confirmed at the measure.</li>
             <li className='flex gap-3'><span className='mt-1.5 h-1.5 w-1.5 rounded-full bg-gold shrink-0' />A standard kitchen counter is about 25½ inches deep.</li>
             <li className='flex gap-3'><span className='mt-1.5 h-1.5 w-1.5 rounded-full bg-gold shrink-0' />Prefer to talk? Message us on WhatsApp and send a photo or sketch.</li>
           </ul>
@@ -123,13 +125,14 @@ export default function QuickQuote({ stones }: { stones: QuoteStone[] }) {
                 ) : (
                   <input aria-label='Area in square feet' inputMode='decimal' placeholder='e.g. 45' value={sqftInput} onChange={(e) => setSqftInput(e.target.value)} className={inputClass} />
                 )}
-                {sqft > 0 && <p className='mt-2 text-xs text-foreground-muted'>About {sqft} sq ft</p>}
+                {rawSqft > 0 && sqft > 0 && <p className='mt-2 text-xs text-foreground-muted'>About {sqft} sq ft</p>}
+                {rawSqft > 2000 && <p className='mt-2 text-xs text-red-700'>Please enter a size up to 2,000 sq ft, or message us for a larger job.</p>}
               </div>
 
               <div className='rounded-xl bg-surface-2 px-5 py-4 min-h-20 flex flex-col justify-center' aria-live='polite'>
                 {range ? (
                   <>
-                    <p className='text-xs uppercase tracking-[0.14em] text-foreground-muted'>Ballpark, stone only</p>
+                    <p className='text-xs uppercase tracking-[0.14em] text-foreground-muted'>Ballpark from the listed rate</p>
                     <p className='font-display text-3xl text-foreground mt-1'>
                       {formatTTD(range.low)} to {formatTTD(range.high)}
                     </p>
