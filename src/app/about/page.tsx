@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { SHOWROOM_HOURS_SHORT, SHOWROOM_MAPS_URL } from '@/lib/siteFacts';
+import { SHOWROOM_ADDRESS, SHOWROOM_HOURS_SHORT, SHOWROOM_LOCALITY, SHOWROOM_MAPS_URL, SHOWROOM_STREET, YEARS_IN_BUSINESS } from '@/lib/siteFacts';
 import Image from 'next/image';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
@@ -11,7 +11,6 @@ import { FaInstagram } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { HiLocationMarker } from 'react-icons/hi';
 import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
-import { YEARS_IN_BUSINESS } from '@/lib/siteFacts';
 
 const SITE_URL = getSiteUrl();
 
@@ -136,7 +135,7 @@ export default function AboutPage() {
                   <p>
                     <span className='text-foreground font-medium'>Location:</span>{' '}
                     <a href={MAPS_URL} target='_blank' rel='noopener noreferrer' className='hover:text-gold transition-colors'>
-                      106 Bejucal Road, Cunupia, Trinidad
+                      {SHOWROOM_ADDRESS}
                     </a>
                   </p>
                   <p>
@@ -194,7 +193,7 @@ export default function AboutPage() {
                 </div>
                 <div>
                   <p className='text-sm font-semibold'>Maps</p>
-                  <p className='text-xs text-foreground-muted'>106 Bejucal Road, Cunupia</p>
+                  <p className='text-xs text-foreground-muted'>{SHOWROOM_STREET}, {SHOWROOM_LOCALITY}</p>
                 </div>
               </a>
 
