@@ -4,7 +4,7 @@ import { unstable_cache } from 'next/cache';
 import { cache } from 'react';
 import { adminDb } from './firebaseAdmin';
 import { isBlogPostPubliclyVisible, mapBlogPost, mapInvoice, mapJob, mapProduct, mapProject, mapPromotion, mapTestimonial } from './firestore';
-import { customerInvoiceIsAvailable } from './money';
+import { invoiceForCustomer } from './jobBilling';
 import { cleanSettings, EMPTY_SETTINGS, type SiteSettings } from './siteSettings';
 import type { BlogPost, Invoice, Job, Product, Project, Promotion, Testimonial } from '@/types';
 
@@ -96,12 +96,11 @@ export const getCustomerInvoiceByToken = cache(async (id: string, token: string)
   const job = await getJobByToken(id, token);
   if (!job) return null;
 
-  const snap = await adminDb.collection('invoices').where('linkedJobId', '==', id).limit(10).get();
-  const invoices = snap.docs.map((d) => mapInvoice(d.id, d.data())).filter((invoice: Invoice) => invoice.status !== 'cancelled');
-  const latest = invoices.sort((a, b) => b.issuedAt - a.issuedAt)[0] ?? null;
+  const snap = await adminDb.collection('invoices').where('linkedJobId', '==', id).get();
+  const latest = invoiceForCustomer(snap.docs.map((d) => mapInvoice(d.id, d.data())) as Invoice[]);
 
-  if (!job.invoiceNumber && (!customerInvoiceIsAvailable(job, invoices.length) || !latest)) return null;
-  if (!job.invoiceNumber && !latest) return null;
+  // Older jobs were invoiced without a separate invoice record. Any other job needs one that was sent.
+  if (!latest && (!job.invoiceNumber || !snap.empty)) return null;
 
   return {
     job: latest

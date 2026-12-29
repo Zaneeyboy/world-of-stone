@@ -5,6 +5,7 @@ import type { DocumentProps } from '@react-pdf/renderer';
 import { getCustomerInvoiceByToken } from '@/lib/publicData';
 import { buildPocketCardQrDataUrl } from '@/lib/pdfQr';
 import { InvoiceDocument, InvoicePDF } from '@/lib/invoicePdf';
+import { attachmentHeader } from '@/lib/contentDisposition';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'Content-Disposition': attachmentHeader(fileName),
         'Cache-Control': 'no-store',
       },
     });
