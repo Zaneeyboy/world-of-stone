@@ -25,6 +25,7 @@ export async function POST(request: NextRequest) {
   const preferredDate = text(body?.preferredDate, 10);
   const preferredTime = TIMES.find((t) => t === body?.preferredTime) ?? 'any time';
   if (!clientName || !clientPhone) return NextResponse.json({ error: 'Please add your name and phone number.' }, { status: 400 });
+  if (email && !isEmail(email)) return NextResponse.json({ error: 'Please check the email address.' }, { status: 400 });
 
   const product = slug ? (await getPublicProducts()).find((p) => (p.slug || p.id) === slug) : undefined;
   const range = product && sqft ? estimateRange(sqft, product.pricePerSqFt) : null;
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
     wantsMeasure ? 'Asked for a free measure visit.' : 'Asked for a ballpark price.',
     product ? `Stone: ${product.name}` : 'Stone: not picked yet',
     sqft ? `Area: about ${sqft} sq ft` : null,
-    range ? `Ballpark shown: ${formatTTD(range.low)} to ${formatTTD(range.high)} (material only)` : product && sqft ? 'No rate set for this stone, so no price was shown.' : null,
+    range ? `Ballpark shown: ${formatTTD(range.low)} to ${formatTTD(range.high)} (listed rate, including fabrication and installation)` : product && sqft ? 'No rate set for this stone, so no price was shown.' : null,
     wantsMeasure ? `Preferred visit: ${visitDate ? preferredDate : 'no day picked'}, ${preferredTime}` : null,
     location ? `Area / location: ${location}` : null,
     message ? `\n${message}` : null,

@@ -21,6 +21,7 @@ function SettingsContent() {
   const [googleReviewUrl, setGoogleReviewUrl] = useState('');
   const [faq, setFaq] = useState<FaqItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -33,6 +34,7 @@ function SettingsContent() {
         setGoogleReviewUrl(data.googleReviewUrl);
         // First time: start from suggested questions with empty answers.
         setFaq(data.faq.length ? data.faq : SUGGESTED_FAQ.map((f) => ({ ...f })));
+        setLoaded(true);
       } catch {
         toast.error('Could not load the settings.');
       } finally {
@@ -42,6 +44,7 @@ function SettingsContent() {
   }, []);
 
   const save = async () => {
+    if (!loaded) return;
     setSaving(true);
     try {
       const headers = await getFirebaseAuthHeaders(true);
@@ -69,6 +72,7 @@ function SettingsContent() {
     });
 
   if (loading) return <p className='text-admin-text-secondary'>Loading…</p>;
+  if (!loaded) return <p className='text-admin-text-secondary'>Could not load the settings. Refresh the page and try again.</p>;
 
   return (
     <div className='space-y-6 max-w-3xl'>

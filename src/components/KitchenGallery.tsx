@@ -41,7 +41,7 @@ export default function KitchenGallery({ projects }: { projects: Project[] }) {
           {shown.map((p, i) => {
             const stone = p.linkedMaterialNames?.[0] ?? (p.materialTypes?.[0] ? MATERIAL_LABELS[p.materialTypes[0]] : undefined);
             return (
-              <Link key={p.id} href={`/projects/${p.id}`} className={`group relative overflow-hidden rounded-xl bg-surface-2 ${i === 0 ? 'col-span-2 row-span-2 aspect-square md:aspect-auto' : 'aspect-4/3'}`}>
+              <Link key={p.id} href={`/projects/${p.id}`} className={`group relative overflow-hidden rounded-xl bg-surface-2 ${i === 0 ? 'col-span-2 row-span-2 aspect-square md:min-h-[28rem]' : 'aspect-4/3'}`}>
                 <StoneSurface kind={stoneKindFor(p.materialTypes?.[0] ?? 'marble')} id={`kg-${p.id}`} className='absolute inset-0 h-full w-full' />
                 <PhotoOverStone src={p.images[0]} alt={stone ? `${p.title}, ${stone}` : p.title} fill sizes={i === 0 ? '(min-width: 768px) 66vw, 100vw' : '(min-width: 768px) 33vw, 50vw'} className='object-cover transition-transform duration-700 group-hover:scale-105' />
                 <div className='absolute inset-x-0 bottom-0 bg-linear-to-t from-black/70 to-transparent p-4'>
