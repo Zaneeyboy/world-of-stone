@@ -12,8 +12,8 @@ export function smallPhotoNote(name: string, width: number, height: number): str
   const longSide = Math.max(width, height);
   if (longSide >= GOOD_PHOTO_WIDTH) return null;
   const size = `${width} × ${height}`;
-  if (longSide < MIN_PHOTO_WIDTH) return `${name} is small (${size}) and will look blurry. A photo at least ${GOOD_PHOTO_WIDTH} pixels wide looks best.`;
-  return `${name} (${size}) is a little small and may look soft on big screens. ${GOOD_PHOTO_WIDTH} pixels wide or more looks best.`;
+  if (longSide < MIN_PHOTO_WIDTH) return `${name} is small (${size}) and will look blurry. A photo at least ${GOOD_PHOTO_WIDTH} pixels on the long side looks best.`;
+  return `${name} (${size}) is a little small and may look soft on big screens. ${GOOD_PHOTO_WIDTH} pixels on the long side or more looks best.`;
 }
 
 /** Reads a picture's size in the browser. Gives 0 × 0 when it can't tell. */
