@@ -14,6 +14,14 @@ export function startOfTodayTT(now = Date.now()): number {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + TT_OFFSET_MS;
 }
 
+/**
+ * Start of the lead-digest window. The summary runs at 6 PM Trinidad time, so a lead
+ * that arrives at 7 PM belongs in the next evening's list, not in no list at all.
+ */
+export function digestWindowStartTT(now = Date.now()): number {
+  return startOfTodayTT(now) - 6 * 3_600_000;
+}
+
 export function leadIsOpen(lead: Pick<Lead, 'status'>): boolean {
   return lead.status !== 'won' && lead.status !== 'lost';
 }
