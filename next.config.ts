@@ -30,6 +30,12 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async headers() {
+    return [
+      // Phones must re-check the offline worker, or they keep an old copy of the app.
+      { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }] },
+    ];
+  },
 };
 
 export default nextConfig;
