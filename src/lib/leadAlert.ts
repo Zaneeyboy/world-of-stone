@@ -72,8 +72,10 @@ export function leadKind(lead: Pick<AlertLead, 'source' | 'tags' | 'notes'>): st
 
 function phoneDigitsTT(phone: string): string {
   const digits = phone.replace(/\D/g, '');
-  // Trinidad numbers are often typed as 7 digits; WhatsApp needs the country code.
-  return digits.length === 7 ? `1868${digits}` : digits;
+  // Trinidad numbers are often typed as 7 digits, or as 868 plus 7 digits. WhatsApp needs the country code.
+  if (digits.length === 7) return `1868${digits}`;
+  if (digits.length === 10 && digits.startsWith('868')) return `1${digits}`;
+  return digits;
 }
 
 /** Time of day in Trinidad, like "3:05 PM". */
