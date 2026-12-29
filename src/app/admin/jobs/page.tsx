@@ -424,8 +424,8 @@ function JobsContent() {
       await deleteJob(id);
       toast.success('Job deleted');
       await loadData(true);
-    } catch {
-      toast.error('Failed to delete job');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete job');
     }
   };
 
@@ -449,8 +449,8 @@ function JobsContent() {
   };
 
   const handleCopyInvoiceLink = async (job: Job) => {
-    const linked = invoices.some((invoice) => invoice.linkedJobId === job.id && invoice.status !== 'cancelled');
-    if (!job.invoiceNumber && !linked && job.status !== 'invoiced' && job.status !== 'paid') {
+    const linked = invoices.some((invoice) => invoice.linkedJobId === job.id && invoice.status !== 'cancelled' && invoice.status !== 'draft');
+    if (!linked && job.status !== 'invoiced' && job.status !== 'paid') {
       toast.error('No invoice has been generated for this job yet.');
       return;
     }
@@ -595,7 +595,7 @@ function JobsContent() {
 
     const finalizedLineItems = keepAcceptedPrice && existingJob ? existingJob.lineItems : jobForm.useManualTotal ? lineItems : promotionResult.adjustedLineItems;
 
-    if (jobForm.status === 'paid' && existingJob && !jobCanBeMarkedPaid({ ...existingJob, totalAmountTTD: totals.totalTTD })) {
+    if (jobForm.status === 'paid' && (!existingJob || !jobCanBeMarkedPaid({ ...existingJob, totalAmountTTD: totals.totalTTD }))) {
       toast.error('This job still has money owed. Record the remaining payment on the invoice first.');
       return;
     }
