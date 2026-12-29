@@ -19,6 +19,7 @@ export async function POST(request: NextRequest) {
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const body = await request.json().catch(() => null);
   const raw = (body ?? {}) as Record<string, unknown>;
+  if (!Array.isArray(raw.faq)) return NextResponse.json({ error: 'The Help questions did not arrive. Reload the page and try again.' }, { status: 400 });
   const settings = cleanSettings(body);
   if (typeof raw.googleReviewUrl === 'string' && raw.googleReviewUrl.trim() && !settings.googleReviewUrl) {
     return NextResponse.json({ error: 'That doesn’t look like a Google review link. Copy the “Ask for reviews” link from Google Business Profile.' }, { status: 400 });
