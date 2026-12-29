@@ -20,6 +20,6 @@ export const isEmail = (value: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.
 
 /** True when the hidden spam-trap field came back filled in. Such submissions are dropped quietly. */
 export function isTrapped(body: Record<string, unknown> | null | undefined): boolean {
-  const v = body?.company_website;
+  const v = body?.wos_leave_blank ?? body?.company_website;
   return typeof v === 'string' && v.trim().length > 0;
 }
