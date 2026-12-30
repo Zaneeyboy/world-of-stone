@@ -138,7 +138,7 @@ export function customerInvoiceFigures(invoice: {
 }
 
 export function jobPaidFromInvoices(invoices: Array<{ status?: string; amountPaidTTD?: number }>): number {
-  return roundCents(invoices.filter((invoice) => invoice.status !== 'cancelled').reduce((sum, invoice) => sum + (invoice.amountPaidTTD ?? 0), 0));
+  return roundCents(invoices.filter((invoice) => invoice.status !== 'cancelled' && invoice.status !== 'draft').reduce((sum, invoice) => sum + (invoice.amountPaidTTD ?? 0), 0));
 }
 
 export function invoiceCanBeDeleted(invoice: { amountPaidTTD?: number; paymentHistory?: Array<{ amountTTD?: number }> }): boolean {

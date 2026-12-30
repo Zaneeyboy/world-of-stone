@@ -45,6 +45,10 @@ describe('buildLeadEmail', () => {
     expect(m.html).toContain(ADMIN);
     expect(m.replyTo).toBe('asha@example.test');
   });
+  it('adds the country code to a 10-digit Trinidad number', () => {
+    const m = buildLeadEmail({ ...quote, clientPhone: '(868) 620 1234' }, ADMIN);
+    expect(m.text).toContain('https://wa.me/18686201234');
+  });
   it('escapes anything a visitor typed', () => {
     const m = buildLeadEmail({ ...quote, clientName: '<script>x</script>', notes: '<img src=x onerror=alert(1)>' }, ADMIN);
     expect(m.html).not.toContain('<script>');

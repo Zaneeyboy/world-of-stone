@@ -16,7 +16,9 @@ export const YEARS_IN_BUSINESS: string = '';
 export const PRIVACY_APPROVED_ON: string = '';
 
 /** The workshop and showroom, where every visitor is meant to end up. */
-export const SHOWROOM_ADDRESS = '106 Bejucal Road, Cunupia, Trinidad';
+export const SHOWROOM_STREET = '106 Bejucal Road';
+export const SHOWROOM_LOCALITY = 'Cunupia';
+export const SHOWROOM_ADDRESS = `${SHOWROOM_STREET}, ${SHOWROOM_LOCALITY}, Trinidad`;
 export const SHOWROOM_MAPS_URL = process.env.NEXT_PUBLIC_MAPS_URL ?? 'https://maps.app.goo.gl/8q9uzZbqeAodc49x9';
 
 /**

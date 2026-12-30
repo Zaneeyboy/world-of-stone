@@ -59,7 +59,7 @@ function sanitizeFilenamePart(value: string) {
 function buildInvoicePdfFilename(invoice: Invoice) {
   const client = sanitizeFilenamePart(invoice.clientName || 'Client');
   const number = sanitizeFilenamePart(invoice.invoiceNumber || 'Invoice');
-  const created = new Date(invoice.createdAt || invoice.issuedAt || Date.now()).toISOString().slice(0, 10);
+  const created = ttDateInput(invoice.createdAt || invoice.issuedAt || Date.now());
   return `${client} - ${number} - ${created}.pdf`;
 }
 
@@ -282,18 +282,20 @@ function InvoicesContent() {
             >
               <HiDownload size={16} className={`text-admin-text-muted ${downloadingInvoiceId === row.original.id ? '' : 'hover:text-admin-accent-primary'}`} />
             </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleSendInvoice(row.original);
-              }}
-              disabled={downloadingInvoiceId === row.original.id}
-              className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-60'
-              title='Send PDF on WhatsApp'
-              aria-label='Send invoice PDF on WhatsApp'
-            >
-              <FaWhatsapp size={16} className='text-admin-text-muted hover:text-[#25D366]' />
-            </button>
+            {row.original.status !== 'draft' && row.original.status !== 'cancelled' && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleSendInvoice(row.original);
+                }}
+                disabled={downloadingInvoiceId === row.original.id}
+                className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-60'
+                title='Send PDF on WhatsApp'
+                aria-label='Send invoice PDF on WhatsApp'
+              >
+                <FaWhatsapp size={16} className='text-admin-text-muted hover:text-[#25D366]' />
+              </button>
+            )}
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -322,8 +324,8 @@ function InvoicesContent() {
       status: invoice.status,
       sourceSearchQuery: invoice.linkedJobId || '',
       linkedJobId: invoice.linkedJobId || '',
-      issuedAt: new Date(invoice.issuedAt).toISOString().split('T')[0],
-      dueAt: new Date(invoice.dueAt).toISOString().split('T')[0],
+      issuedAt: ttDateInput(invoice.issuedAt),
+      dueAt: ttDateInput(invoice.dueAt),
       paymentTerms: invoice.paymentTerms || 'Net 30',
       notes: invoice.notes || '',
       paymentMethod: invoice.paymentMethod || 'bank-transfer',
@@ -487,6 +489,10 @@ function InvoicesContent() {
 
   /** Sends the invoice PDF from the phone: share sheet with the file, or WhatsApp after a download. */
   const handleSendInvoice = async (invoice: Invoice) => {
+    if (invoice.status === 'draft' || invoice.status === 'cancelled') {
+      toast.error('Only an issued invoice can be sent to a customer.');
+      return;
+    }
     if (downloadingInvoiceId === invoice.id) return;
     setDownloadingInvoiceId(invoice.id);
     try {

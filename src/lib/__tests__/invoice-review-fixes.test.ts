@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachmentHeader } from '@/lib/contentDisposition';
-import { cancelInvoiceWarning, invoiceForCustomer, manualInvoiceStatus } from '@/lib/jobBilling';
-import { revenueByMonth } from '@/lib/revenue';
+import { cancelInvoiceWarning, invoiceForCustomer, jobPaidFromInvoices, manualInvoiceStatus } from '@/lib/jobBilling';
+import { paymentsReceived, revenueByMonth } from '@/lib/revenue';
 import { localDateTimeInput, ttDateInput, ttDateInputToMs } from '@/lib/ttDates';
 import type { Invoice, InvoiceStatus } from '@/types';
 
@@ -175,5 +175,12 @@ describe('invoices and their job stay in step', () => {
     await saveInvoiceDetails(id, { notes: 'Call first' });
     await saveInvoiceDetails(id, { notes: '' });
     expect(store.get(`invoices/${id}`)!.notes).toBe('');
+  });
+});
+
+describe('draft invoices stay out of revenue', () => {
+  it('does not count a draft payment as money received', () => {
+    expect(paymentsReceived(invoice({ status: 'draft', amountPaidTTD: 50, paymentHistory: [{ amountTTD: 50, paidAt: 1, paymentMethod: 'cash' }] }))).toEqual([]);
+    expect(jobPaidFromInvoices([{ status: 'draft', amountPaidTTD: 50 }, { status: 'partial', amountPaidTTD: 40 }])).toBe(40);
   });
 });

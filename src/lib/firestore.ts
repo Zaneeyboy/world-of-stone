@@ -1710,7 +1710,7 @@ export async function deleteInvoice(id: string): Promise<void> {
     );
     // The job must not keep showing the number of an invoice that no longer exists.
     if (job.invoiceNumber === invoice.invoiceNumber) {
-      const next = invoicesAfter.find((item) => item.status !== 'cancelled');
+      const next = invoicesAfter.find((item) => item.status !== 'cancelled' && item.status !== 'draft');
       tx.update(jobRef, {
         invoiceNumber: next?.invoiceNumber ?? deleteField(),
         invoicedAt: next?.issuedAt ?? deleteField(),

@@ -143,7 +143,7 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
   // Links like /projects?material=granite (from the home page gallery) open with that stone picked.
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('material');
-    if (wanted) setMaterialTypeFilter(wanted);
+    if (wanted && wanted in MATERIAL_LABELS) setMaterialTypeFilter(wanted);
   }, []);
 
   useEffect(() => {

@@ -1,8 +1,8 @@
 'use client';
 
-import { SHOWROOM_HOURS_SHORT, SHOWROOM_MAPS_URL } from '@/lib/siteFacts';
+import { SHOWROOM_ADDRESS, SHOWROOM_HOURS_SHORT, SHOWROOM_MAPS_URL } from '@/lib/siteFacts';
 import { useState } from 'react';
-import HoneypotField, { honeypotValue } from '@/components/HoneypotField';
+import HoneypotField, { HONEYPOT_NAME, honeypotValue } from '@/components/HoneypotField';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
@@ -55,7 +55,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
     setStatus('sending');
 
     // Saved in the background; keepalive lets it finish while WhatsApp opens.
-    fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, company_website: honeypotValue(e.currentTarget as HTMLFormElement) }), keepalive: true }).catch(() => {});
+    fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, [HONEYPOT_NAME]: honeypotValue(e.currentTarget as HTMLFormElement) }), keepalive: true }).catch(() => {});
 
     // Build pre-filled WhatsApp message and open it directly
     const waText = encodeURIComponent(
@@ -144,7 +144,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                     <div>
                       <p className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-0.5'>Location</p>
                       <a href={MAPS_URL} target='_blank' rel='noopener noreferrer' className='text-sm hover:text-gold transition-colors'>
-                        106 Bejucal Road, Cunupia, Trinidad
+                        {SHOWROOM_ADDRESS}
                       </a>
                       <p className='text-xs text-foreground-muted mt-0.5'>{SHOWROOM_HOURS_SHORT}</p>
                     </div>

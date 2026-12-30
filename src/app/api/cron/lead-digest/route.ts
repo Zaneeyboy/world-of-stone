@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { isAuthorizedCronRequest } from '@/lib/cronAuth';
-import { startOfTodayTT } from '@/lib/followUps';
+import { digestWindowStartTT } from '@/lib/followUps';
 import { buildDigestEmail, leadAlertConfig, sendEmail, type AlertLead } from '@/lib/leadAlert';
 import { absoluteUrl } from '@/lib/seo/config';
 import { logServerEvent } from '@/lib/serverObservability';
@@ -10,9 +10,9 @@ import { logServerEvent } from '@/lib/serverObservability';
 export const runtime = 'nodejs';
 
 /**
- * End-of-day summary of the leads that came in today (Trinidad time).
+ * Summary of the leads that came in since the last 6 PM digest (Trinidad time).
  * Run by Vercel at 22:00 UTC, which is 6 PM in Trinidad (see vercel.json).
- * Sends nothing on a day with no new leads, so the inbox stays quiet.
+ * Sends nothing when that window has no new leads, so the inbox stays quiet.
  */
 export async function GET(request: NextRequest) {
   if (!isAuthorizedCronRequest(request)) return NextResponse.json({ ok: false, error: 'Unauthorized cron request' }, { status: 401 });
@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const now = Date.now();
-    const since = startOfTodayTT(now);
+    const since = digestWindowStartTT(now);
     const snap = await adminDb.collection('leads').where('createdAt', '>=', Timestamp.fromMillis(since)).get();
     const leads: AlertLead[] = snap.docs.map((d) => {
       const data = d.data();

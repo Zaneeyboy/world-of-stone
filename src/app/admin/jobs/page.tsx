@@ -177,6 +177,7 @@ function JobsContent() {
   // The lead this new quote was started from, if any (Leads → "Make quote").
   const [fromLead, setFromLead] = useState<Lead | null>(null);
   const leadDraftOpenedRef = useRef(false);
+  const [dataReady, setDataReady] = useState(false);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
   const tableAreaRef = useRef<HTMLDivElement>(null);
 
@@ -230,6 +231,7 @@ function JobsContent() {
       console.error(err);
     } finally {
       setLoading(false);
+      setDataReady(true);
     }
   };
 
@@ -368,11 +370,12 @@ function JobsContent() {
   // Leads page links here with ?fromLead=<id>. Once the lead and products have loaded,
   // open a new quote filled in from that lead. Prices come only from each product's own rate.
   useEffect(() => {
-    if (leadDraftOpenedRef.current || loading) return;
+    if (leadDraftOpenedRef.current || loading || !dataReady) return;
     const leadId = new URLSearchParams(window.location.search).get('fromLead');
     if (!leadId) return;
     const lead = leads.find((l) => l.id === leadId);
     if (!lead) return;
+    if ((lead.productIds?.length ?? 0) > 0 && products.length === 0) return;
     leadDraftOpenedRef.current = true;
     const draft = leadToQuoteDraft(lead, products);
     const lines: LineItemForm[] = draft.lines.map((line) => ({
@@ -403,7 +406,7 @@ function JobsContent() {
     setFromLead(lead);
     setFormOpen(true);
     window.history.replaceState(null, '', window.location.pathname);
-  }, [loading, leads, products, clients]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loading, dataReady, leads, products, clients]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openEdit = (job: Job) => {
     const lineItemForms: LineItemForm[] = job.lineItems.map((li) => {
@@ -665,7 +668,7 @@ function JobsContent() {
 
     const finalizedLineItems = keepAcceptedPrice && existingJob ? existingJob.lineItems : jobForm.useManualTotal ? lineItems : promotionResult.adjustedLineItems;
 
-    if (jobForm.status === 'paid' && existingJob && !jobCanBeMarkedPaid({ ...existingJob, totalAmountTTD: totals.totalTTD })) {
+    if (jobForm.status === 'paid' && (!existingJob || !jobCanBeMarkedPaid({ ...existingJob, totalAmountTTD: totals.totalTTD }))) {
       toast.error('This job still has money owed. Record the remaining payment on the invoice first.');
       return;
     }
@@ -926,7 +929,7 @@ function JobsContent() {
         </div>
       )}
 
-      {formOpen && <JobFormModal form={form} setForm={setForm} clients={clients} leads={leads} products={products} promotions={promotions} editingId={editingId} editingJob={editingJob} onSave={handleSave} onClose={() => setFormOpen(false)} />}
+      {formOpen && <JobFormModal form={form} setForm={setForm} clients={clients} leads={leads} products={products} promotions={promotions} editingId={editingId} editingJob={editingJob} onSave={handleSave} onClose={() => { setFormOpen(false); setFromLead(null); }} />}
     </div>
   );
 }

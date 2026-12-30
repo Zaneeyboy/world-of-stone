@@ -30,7 +30,14 @@ export function FollowUpsTodayCard() {
     };
   }, []);
 
-  if (failed) return null;
+  if (failed) {
+    return (
+      <section className='rounded-xl border border-admin-border-subtle bg-admin-surface p-5'>
+        <h2 className='text-sm font-semibold text-admin-text-primary'>Follow-ups due today</h2>
+        <p className='mt-1 text-xs text-admin-text-muted'>Could not load follow-ups. Open Leads to check who is due.</p>
+      </section>
+    );
+  }
 
   const overdue = due?.filter((l) => followUpIsOverdue(l)).length ?? 0;
 
