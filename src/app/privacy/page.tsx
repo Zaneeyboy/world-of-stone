@@ -106,7 +106,7 @@ export default function PrivacyPage() {
   return (
     <>
       <Navbar />
-      <main id='main-content' className='bg-background'>
+      <main id='main-content' tabIndex={-1} className='bg-background focus:outline-none'>
         <section className='pt-36 pb-20 px-6'>
           <div className='max-w-2xl mx-auto'>
             <span className='text-xs font-semibold uppercase tracking-[0.2em] text-gold'>Privacy</span>

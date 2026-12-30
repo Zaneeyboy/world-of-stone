@@ -133,7 +133,7 @@ export default function BlogListSection({ initialResult, searchSuggestions }: Bl
         {failedKey === wantedKey && (
           <p role='alert' className='mb-4 rounded-xl border border-border bg-surface/60 px-4 py-3 text-sm text-foreground-muted'>
             That page didn&apos;t load. Check your connection, then{' '}
-            <button type='button' onClick={() => setFailedKey('')} className='font-semibold text-[#8b5b10] underline underline-offset-2'>
+            <button type='button' onClick={() => setFailedKey('')} className='font-semibold text-gold underline underline-offset-2'>
               try again
             </button>
             .
@@ -246,7 +246,7 @@ export default function BlogListSection({ initialResult, searchSuggestions }: Bl
                         <p className='text-[10px] uppercase tracking-[0.16em] text-gold mb-2'>{post.category.replace(/-/g, ' ')}</p>
                         <h4 className='font-display text-2xl text-foreground leading-tight mb-2 group-hover:text-gold transition-colors'>{post.title}</h4>
                         <p className='text-sm text-foreground-muted leading-relaxed mb-5 grow'>{post.excerpt}</p>
-                        <span className='text-sm font-semibold text-[#8b5b10] group-hover:text-[#734a0d] transition-colors'>Read Article</span>
+                        <span className='text-sm font-semibold text-gold group-hover:text-gold-light transition-colors'>Read Article</span>
                       </div>
                     </Link>
                   </article>

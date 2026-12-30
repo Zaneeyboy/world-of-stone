@@ -430,11 +430,11 @@ export default function CatalogClient({ allProducts, promotions, material, initi
                     aria-label='Search materials'
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
-                    placeholder='Search by name, material, color, country, or use...'
-                    className='w-full rounded-2xl bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(246,242,234,0.88))] border border-border text-foreground text-sm pl-10 pr-11 py-3.5 focus:outline-none focus:border-gold placeholder-foreground-muted/55 transition-colors'
+                    placeholder='Search materials'
+                    className='w-full rounded-2xl bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(246,242,234,0.88))] border border-border text-foreground text-base pl-10 pr-11 py-3.5 focus:outline-none focus:border-gold placeholder-foreground-muted/55 transition-colors'
                   />
                   {searchInput && (
-                    <button onClick={() => setSearchInput('')} className='absolute right-4 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground'>
+                    <button type='button' onClick={() => setSearchInput('')} aria-label='Clear search' className='absolute right-3 top-1/2 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center text-foreground-muted hover:text-foreground'>
                       <HiX size={14} />
                     </button>
                   )}

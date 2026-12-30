@@ -23,8 +23,8 @@ export default function VisitPage() {
   return (
     <>
       <Navbar />
-      <main id='main-content' className='pt-16 sm:pt-20'>
-        <VisitShowroom id='visit-details' showPageLink={false} />
+      <main id='main-content' tabIndex={-1} className='pt-16 sm:pt-20 focus:outline-none'>
+        <VisitShowroom id='visit-details' showPageLink={false} headingLevel='h1' />
         <section className='max-w-5xl mx-auto px-6 lg:px-8 py-20'>
           <h2 className='font-display text-3xl md:text-4xl font-light text-foreground mb-3'>What to bring</h2>
           <p className='text-foreground-muted mb-10'>None of this is required. Come as you are and we&rsquo;ll help you work it out.</p>

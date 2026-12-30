@@ -44,7 +44,7 @@ export default function AdminLoginPage() {
   return (
     <>
       <Navbar />
-      <div className='relative min-h-screen overflow-hidden bg-background px-6 pt-24 pb-16'>
+      <main id='main-content' tabIndex={-1} className='relative min-h-screen overflow-hidden bg-background px-6 pt-24 pb-16 focus:outline-none'>
         <div className='pointer-events-none absolute inset-0 opacity-70'>
           <div className='absolute -top-24 -left-12 h-72 w-72 rounded-full bg-gold/10 blur-3xl' />
           <div className='absolute -bottom-24 -right-8 h-72 w-72 rounded-full bg-stone/10 blur-3xl' />
@@ -77,12 +77,19 @@ export default function AdminLoginPage() {
               </div>
               <p className='text-sm text-foreground-muted mb-6'>Secure access for World of Stone administrators.</p>
 
-              {error && <div className='mb-5 px-4 py-3 border border-red-900 bg-red-950/30 text-red-400 text-sm'>{error}</div>}
+              {error && (
+                <div role='alert' className='mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700'>
+                  {error}
+                </div>
+              )}
 
               <form onSubmit={handleSubmit} className='space-y-4'>
                 <div>
-                  <label className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Email</label>
+                  <label htmlFor='admin-email' className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>
+                    Email
+                  </label>
                   <input
+                    id='admin-email'
                     type='email'
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -94,8 +101,11 @@ export default function AdminLoginPage() {
                 </div>
 
                 <div>
-                  <label className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Password</label>
+                  <label htmlFor='admin-password' className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>
+                    Password
+                  </label>
                   <input
+                    id='admin-password'
                     type='password'
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -109,7 +119,7 @@ export default function AdminLoginPage() {
                 <button
                   type='submit'
                   disabled={loading}
-                  className='w-full rounded-lg py-3 bg-gold hover:bg-gold-light text-background font-semibold text-sm tracking-wider uppercase transition-colors mt-2 disabled:opacity-60'
+                  className='w-full rounded-lg py-3 bg-gold hover:bg-gold-light text-white font-semibold text-sm tracking-wider uppercase transition-colors mt-2 disabled:opacity-60'
                 >
                   {loading ? 'Signing in...' : 'Sign In'}
                 </button>
@@ -117,7 +127,7 @@ export default function AdminLoginPage() {
             </div>
           </div>
         </div>
-      </div>
+      </main>
       <Footer />
     </>
   );

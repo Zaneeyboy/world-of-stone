@@ -33,7 +33,7 @@ export default function FeaturedBlogPost({ posts }: Props) {
               <p className='text-[11px] uppercase tracking-[0.16em] text-gold mb-3'>{primary.category.replace(/-/g, ' ')}</p>
               <h3 className='font-display text-3xl text-foreground leading-tight mb-3'>{primary.title}</h3>
               <p className='text-sm text-foreground-muted leading-relaxed mb-5'>{primary.excerpt}</p>
-              <Link href={`/blog/${primary.slug}`} className='text-sm font-semibold text-[#8b5b10] hover:text-[#734a0d] transition-colors'>
+              <Link href={`/blog/${primary.slug}`} className='text-sm font-semibold text-gold hover:text-gold-light transition-colors'>
                 Read Featured Post
               </Link>
             </div>
@@ -45,7 +45,7 @@ export default function FeaturedBlogPost({ posts }: Props) {
                 <p className='text-[11px] uppercase tracking-[0.16em] text-gold mb-2'>{post.category.replace(/-/g, ' ')}</p>
                 <h3 className='font-display text-2xl text-foreground leading-tight mb-2'>{post.title}</h3>
                 <p className='text-sm text-foreground-muted mb-3 leading-relaxed'>{post.excerpt}</p>
-                <Link href={`/blog/${post.slug}`} className='text-sm font-semibold text-[#8b5b10] hover:text-[#734a0d] transition-colors'>
+                <Link href={`/blog/${post.slug}`} className='text-sm font-semibold text-gold hover:text-gold-light transition-colors'>
                   Read More
                 </Link>
               </article>

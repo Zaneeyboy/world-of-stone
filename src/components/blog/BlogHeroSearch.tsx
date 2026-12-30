@@ -38,7 +38,7 @@ export default function BlogHeroSearch({ initialQuery }: BlogHeroSearchProps) {
         value={term}
         onChange={(e) => setTerm(e.target.value)}
         placeholder='Search guides, topics, materials, tags, and keywords'
-        className='w-full rounded-xl border border-border bg-background px-4 py-3.5 text-sm text-foreground placeholder:text-foreground-muted focus:outline-none focus:ring-2 focus:ring-gold/30'
+        className='w-full rounded-xl border border-border bg-background px-4 py-3.5 text-base text-foreground placeholder:text-foreground-muted focus:outline-none focus:ring-2 focus:ring-gold/30'
       />
       <button
         type='button'
@@ -47,7 +47,7 @@ export default function BlogHeroSearch({ initialQuery }: BlogHeroSearchProps) {
           const nextUrl = value ? `${pathname}?q=${encodeURIComponent(value)}` : pathname;
           router.replace(nextUrl, { scroll: false });
         }}
-        className='rounded-xl bg-[#c7691f] px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#b95f1d] transition-colors'
+        className='rounded-lg bg-gold px-6 py-3.5 text-sm font-semibold text-white hover:bg-gold-light transition-colors'
       >
         Search Articles
       </button>

@@ -7,7 +7,7 @@ export default function ProductLoading() {
   return (
     <>
       <Navbar />
-      <main id='main-content' className='min-h-screen pt-24 pb-16 lg:pb-20'>
+      <main id='main-content' tabIndex={-1} className='min-h-screen pt-24 pb-16 lg:pb-20 focus:outline-none'>
         <ProductDetailSkeleton />
       </main>
       <Footer />
