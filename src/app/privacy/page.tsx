@@ -87,6 +87,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
           <li>Google Firebase, which stores form requests and our customer records.</li>
           <li>Cloudflare, which stores and delivers the photos on the site.</li>
           <li>Vercel, which hosts the website.</li>
+          <li>Resend, which emails new enquiries to our team.</li>
         </ul>
         <p>When you tap a WhatsApp button you leave this site, and WhatsApp’s own privacy policy applies to your chat.</p>
       </>
