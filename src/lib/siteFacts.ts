@@ -13,7 +13,7 @@ export const YEARS_IN_BUSINESS: string = '';
  * Leave it empty until Zane or his dad have read /privacy and are happy with it:
  * until then the page tells search engines not to list it and shows no date.
  */
-export const PRIVACY_APPROVED_ON: string = '';
+export const PRIVACY_APPROVED_ON: string = '2026-12-30'; // Approved by Zane on Dec 30 2026, with the Resend line added.
 
 /** The workshop and showroom, where every visitor is meant to end up. */
 export const SHOWROOM_STREET = '106 Bejucal Road';
