@@ -46,6 +46,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
 
   const [form, setForm] = useState<FormState>(getInitialForm);
   const [status, setStatus] = useState<'idle' | 'sending' | 'success'>('idle');
+  const [error, setError] = useState('');
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -53,22 +54,34 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
     setStatus('sending');
 
-    // Saved in the background; keepalive lets it finish while WhatsApp opens.
-    fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, [HONEYPOT_NAME]: honeypotValue(e.currentTarget as HTMLFormElement) }), keepalive: true }).catch(() => {});
-
-    // Build pre-filled WhatsApp message and open it directly
+    // Open WhatsApp in the same click, then wait for the lead save so a blocked
+    // or failed request is not shown as sent.
     const waText = encodeURIComponent(
       `*New Inquiry — World of Stone*\n\nName: ${form.name}\nPhone: ${form.phone}\nEmail: ${form.email || '—'}\nSubject: ${form.subject}\n\n*Message:*\n${form.message}`,
     );
     window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${waText}`, '_blank', 'noopener,noreferrer');
 
-    setStatus('success');
-    setTimeout(() => {
-      setForm(getInitialForm());
+    try {
+      const res = await fetch('/api/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...form, [HONEYPOT_NAME]: honeypotValue(e.currentTarget as HTMLFormElement) }),
+        keepalive: true,
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'The website could not keep a copy of that message. Please send it on WhatsApp.');
+      setStatus('success');
+      setTimeout(() => {
+        setForm(getInitialForm());
+        setStatus('idle');
+      }, 3500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The website could not keep a copy of that message. Please send it on WhatsApp.');
       setStatus('idle');
-    }, 3500);
+    }
   };
 
   return (
@@ -272,6 +285,12 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                     </>
                   )}
                 </button>
+
+                {error && (
+                  <p role='alert' className='text-sm text-red-700 text-center'>
+                    {error}
+                  </p>
+                )}
 
                 <p className='text-[11px] text-foreground-muted text-center'>Your details will open WhatsApp pre-filled — just hit send for instant delivery.</p>
               </form>
