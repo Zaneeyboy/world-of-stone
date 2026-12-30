@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
-import { browserLocalPersistence, getAuth, inMemoryPersistence, initializeAuth } from 'firebase/auth';
+import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import { browserLocalPersistence, connectAuthEmulator, getAuth, inMemoryPersistence, initializeAuth } from 'firebase/auth';
 import { getStorage } from 'firebase/storage';
 
 const firebaseConfig = {
@@ -35,5 +35,11 @@ if (process.env.NEXT_PUBLIC_FIREBASE_API_KEY && typeof window !== 'undefined') {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const auth: ReturnType<typeof getAuth> = (authInstance as any) ?? (null as any);
+
+// Local testing against the Firebase emulators, never the live data.
+if (process.env.NEXT_PUBLIC_USE_EMULATORS === '1' && typeof window !== 'undefined') {
+  connectFirestoreEmulator(db, '127.0.0.1', 8086);
+  if (authInstance) connectAuthEmulator(authInstance, 'http://127.0.0.1:9099', { disableWarnings: true });
+}
 
 export default app;

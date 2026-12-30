@@ -140,6 +140,12 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
   const [colorFilter, setColorFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
 
+  // Links like /projects?material=granite (from the home page gallery) open with that stone picked.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('material');
+    if (wanted && wanted in MATERIAL_LABELS) setMaterialTypeFilter(wanted);
+  }, []);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setSearch(searchInput.trim());
@@ -341,6 +347,8 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
             <HiSearch size={16} className='absolute left-4 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none' />
             <input
               type='text'
+                    enterKeyHint='search'
+                    aria-label='Search projects'
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder='Search by project name, location, material, or use...'

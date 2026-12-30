@@ -1,13 +1,14 @@
 import Link from 'next/link';
+import { SHOWROOM_MAPS_URL } from '@/lib/siteFacts';
 import { FaWhatsapp, FaInstagram } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { HiLocationMarker } from 'react-icons/hi';
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '27000000000';
+import { WHATSAPP_NUMBER } from '@/lib/contact';
 const CALL_NUMBER = process.env.NEXT_PUBLIC_CALL_NUMBER ?? '+18686204109';
 const INSTAGRAM_URL = process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? '#';
 const TIKTOK_URL = process.env.NEXT_PUBLIC_TIKTOK_URL ?? '#';
-const MAPS_URL = process.env.NEXT_PUBLIC_MAPS_URL ?? 'https://maps.app.goo.gl/8q9uzZbqeAodc49x9';
+const MAPS_URL = SHOWROOM_MAPS_URL;
 const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
 const XENOVIA_LINK_URL = process.env.NEXT_PUBLIC_XENOVIA_LINK_URL ?? 'https://xenoviatech.com';
 
@@ -91,6 +92,7 @@ export default function Footer() {
                 { href: '/projects', label: 'Projects' },
                 { href: '/about', label: 'About' },
                 { href: '/contact', label: 'Contact' },
+                { href: '/support', label: 'Help' },
               ].map((link) => (
                 <li key={link.href}>
                   <Link href={link.href} className='text-sm text-foreground-muted hover:text-foreground transition-colors'>
@@ -127,6 +129,10 @@ export default function Footer() {
           <div className='flex items-center gap-4 text-xs text-foreground-muted/70'>
             <Link href='/contact' className='hover:text-foreground transition-colors'>
               Contact
+            </Link>
+            <span className='text-border'>|</span>
+            <Link href='/privacy' className='hover:text-foreground transition-colors'>
+              Privacy
             </Link>
             <span className='text-border'>|</span>
             <a href={XENOVIA_LINK_URL} target='_blank' rel='noopener noreferrer' className='hover:text-foreground transition-colors'>

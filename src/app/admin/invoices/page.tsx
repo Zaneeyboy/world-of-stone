@@ -5,8 +5,12 @@ import { toast } from 'sonner';
 import { ColumnDef } from '@tanstack/react-table';
 import AdminShell from '@/components/admin/AdminShell';
 import { AdminDataTable } from '@/components/admin/AdminDataTable';
-import { createInvoiceFromJob, deleteInvoice, getInvoiceSourceJobs, getInvoices, getInvoiceStats, recordInvoicePayment, updateInvoice } from '@/lib/firestore';
+import { cancelInvoice, createInvoiceFromJob, deleteInvoice, getInvoiceSourceJobs, getInvoices, getInvoiceStats, recordInvoicePayment, saveInvoiceDetails } from '@/lib/firestore';
+import { cancelInvoiceWarning, nothingLeftToInvoiceMessage, remainingPaymentToMarkPaid } from '@/lib/jobBilling';
+import { ttDateInput, ttDateInputToMs } from '@/lib/ttDates';
 import { getFirebaseAuthHeaders } from '@/lib/clientAuthHeaders';
+import { invoiceShareMessage, sharePdf } from '@/lib/sharePdf';
+import { FaWhatsapp } from 'react-icons/fa';
 import type { Invoice, InvoiceStatus, PaymentMethod } from '@/types';
 import { HiPencil, HiTrash, HiPlus, HiX, HiChevronDown, HiEye, HiDownload, HiSearch } from 'react-icons/hi';
 import { AdminTableSkeleton } from '@/components/admin/SkeletonCard';
@@ -55,7 +59,7 @@ function sanitizeFilenamePart(value: string) {
 function buildInvoicePdfFilename(invoice: Invoice) {
   const client = sanitizeFilenamePart(invoice.clientName || 'Client');
   const number = sanitizeFilenamePart(invoice.invoiceNumber || 'Invoice');
-  const created = new Date(invoice.createdAt || invoice.issuedAt || Date.now()).toISOString().slice(0, 10);
+  const created = ttDateInput(invoice.createdAt || invoice.issuedAt || Date.now());
   return `${client} - ${number} - ${created}.pdf`;
 }
 
@@ -68,6 +72,7 @@ interface InvoiceSourceOption {
   totalTTD: number;
   paidTTD: number;
   balanceTTD: number;
+  openInvoiceNumbers: string[];
 }
 
 interface InvoiceFormState {
@@ -89,14 +94,14 @@ function emptyForm(): InvoiceFormState {
     status: 'draft',
     sourceSearchQuery: '',
     linkedJobId: '',
-    issuedAt: new Date().toISOString().split('T')[0],
-    dueAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    issuedAt: ttDateInput(),
+    dueAt: ttDateInput(Date.now() + 30 * 24 * 60 * 60 * 1000),
     paymentTerms: 'Net 30',
     notes: '',
     paymentMethod: 'bank-transfer',
     paymentReference: '',
     paymentNowAmountTTD: '',
-    paymentNowDate: new Date().toISOString().split('T')[0],
+    paymentNowDate: ttDateInput(),
   };
 }
 
@@ -119,6 +124,10 @@ function InvoicesContent() {
   const [sourceOptions, setSourceOptions] = useState<InvoiceSourceOption[]>([]);
   const [form, setForm] = useState<InvoiceFormState>(emptyForm());
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
+  const [paidPrompt, setPaidPrompt] = useState<Invoice | null>(null);
+  const [paidMethod, setPaidMethod] = useState<PaymentMethod>('bank-transfer');
+  const [paidDate, setPaidDate] = useState(() => ttDateInput());
+  const [paidReference, setPaidReference] = useState('');
 
   const [stats, setStats] = useState({
     totalIssued: 0,
@@ -153,6 +162,7 @@ function InvoicesContent() {
           totalTTD: entry.job.totalAmountTTD,
           paidTTD: entry.totalPaidTTD,
           balanceTTD: entry.balanceRemainingTTD,
+          openInvoiceNumbers: entry.openInvoiceNumbers,
         })),
       );
       setCache(CACHE_KEYS.INVOICES, sorted);
@@ -272,6 +282,20 @@ function InvoicesContent() {
             >
               <HiDownload size={16} className={`text-admin-text-muted ${downloadingInvoiceId === row.original.id ? '' : 'hover:text-admin-accent-primary'}`} />
             </button>
+            {row.original.status !== 'draft' && row.original.status !== 'cancelled' && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleSendInvoice(row.original);
+                }}
+                disabled={downloadingInvoiceId === row.original.id}
+                className='p-1.5 hover:bg-admin-surface-2 rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-60'
+                title='Send PDF on WhatsApp'
+                aria-label='Send invoice PDF on WhatsApp'
+              >
+                <FaWhatsapp size={16} className='text-admin-text-muted hover:text-[#25D366]' />
+              </button>
+            )}
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -300,14 +324,14 @@ function InvoicesContent() {
       status: invoice.status,
       sourceSearchQuery: invoice.linkedJobId || '',
       linkedJobId: invoice.linkedJobId || '',
-      issuedAt: new Date(invoice.issuedAt).toISOString().split('T')[0],
-      dueAt: new Date(invoice.dueAt).toISOString().split('T')[0],
+      issuedAt: ttDateInput(invoice.issuedAt),
+      dueAt: ttDateInput(invoice.dueAt),
       paymentTerms: invoice.paymentTerms || 'Net 30',
       notes: invoice.notes || '',
       paymentMethod: invoice.paymentMethod || 'bank-transfer',
       paymentReference: invoice.paymentReference || '',
       paymentNowAmountTTD: '',
-      paymentNowDate: new Date().toISOString().split('T')[0],
+      paymentNowDate: ttDateInput(),
     });
     setEditingId(invoice.id);
     setFormOpen(true);
@@ -317,18 +341,40 @@ function InvoicesContent() {
     e.preventDefault();
     try {
       if (editingId) {
-        await updateInvoice(editingId, {
-          status: form.status,
-          dueAt: new Date(form.dueAt).getTime(),
-          paymentTerms: form.paymentTerms || undefined,
-          notes: form.notes || undefined,
-        });
+        const current = invoices.find((invoice) => invoice.id === editingId);
+        const remaining = current ? remainingPaymentToMarkPaid(current) : 0;
 
-        if (Number(form.paymentNowAmountTTD) > 0) {
+        const payingNow = Number(form.paymentNowAmountTTD) > 0;
+
+        if (form.status === 'cancelled') {
+          if (payingNow) throw new Error('Clear the payment amount before cancelling this invoice.');
+          if (current && current.status !== 'cancelled') {
+            if (!confirm(cancelInvoiceWarning(current))) return;
+            await cancelInvoice(editingId);
+          }
+        } else {
+          await saveInvoiceDetails(editingId, {
+            // A payment sets the status itself.
+            status: form.status === 'paid' || payingNow ? current?.status : form.status,
+            dueAt: ttDateInputToMs(form.dueAt),
+            paymentTerms: form.paymentTerms,
+            notes: form.notes,
+          });
+        }
+
+        if (form.status === 'paid' && remaining > 0) {
+          await recordInvoicePayment({
+            invoiceId: editingId,
+            amountTTD: remaining,
+            paidAt: ttDateInputToMs(form.paymentNowDate),
+            paymentMethod: form.paymentMethod,
+            paymentReference: form.paymentReference || undefined,
+          });
+        } else if (payingNow) {
           await recordInvoicePayment({
             invoiceId: editingId,
             amountTTD: Number(form.paymentNowAmountTTD),
-            paidAt: new Date(form.paymentNowDate).getTime(),
+            paidAt: ttDateInputToMs(form.paymentNowDate),
             paymentMethod: form.paymentMethod,
             paymentReference: form.paymentReference || undefined,
           });
@@ -341,15 +387,22 @@ function InvoicesContent() {
           return;
         }
 
+        const selected = sourceOptions.find((option) => option.id === form.linkedJobId);
+        if (!selected || selected.balanceTTD <= 0) {
+          toast.error(nothingLeftToInvoiceMessage(selected?.openInvoiceNumbers ?? []));
+          return;
+        }
+        const paymentNowAmountTTD = form.status === 'paid' ? selected.balanceTTD : Number(form.paymentNowAmountTTD) || 0;
+
         await createInvoiceFromJob({
           linkedJobId: form.linkedJobId,
-          status: form.status,
-          issuedAt: new Date(form.issuedAt).getTime(),
-          dueAt: new Date(form.dueAt).getTime(),
+          status: form.status === 'paid' ? 'issued' : form.status,
+          issuedAt: ttDateInputToMs(form.issuedAt),
+          dueAt: ttDateInputToMs(form.dueAt),
           paymentTerms: form.paymentTerms || undefined,
           notes: form.notes || undefined,
-          paymentNowAmountTTD: Number(form.paymentNowAmountTTD) || 0,
-          paymentNowDate: new Date(form.paymentNowDate).getTime(),
+          paymentNowAmountTTD,
+          paymentNowDate: ttDateInputToMs(form.paymentNowDate),
           paymentNowMethod: form.paymentMethod,
           paymentNowReference: form.paymentReference || undefined,
         });
@@ -381,22 +434,82 @@ function InvoicesContent() {
       await loadInvoices(true);
     } catch (err) {
       console.error(err);
-      toast.error('Failed to delete invoice');
+      toast.error(err instanceof Error ? err.message : 'Failed to delete invoice');
     }
   };
 
   const handleStatusChange = async (invoice: Invoice, status: InvoiceStatus) => {
-    try {
-      const update: Record<string, unknown> = { status };
-      if (status === 'paid' && !invoice.paidAt) {
-        update.paidAt = Date.now();
+    if (status === 'paid') {
+      const remaining = remainingPaymentToMarkPaid(invoice);
+      if (remaining <= 0) {
+        toast.success('Invoice is already paid');
+        return;
       }
-      await updateInvoice(invoice.id, update as Partial<Invoice>);
+      setPaidMethod(invoice.paymentMethod || 'bank-transfer');
+      setPaidDate(ttDateInput());
+      setPaidReference(invoice.paymentReference || '');
+      setPaidPrompt(invoice);
+      return;
+    }
+
+    try {
+      if (status === 'cancelled') {
+        if (!confirm(cancelInvoiceWarning(invoice))) return;
+        await cancelInvoice(invoice.id);
+      } else {
+        await saveInvoiceDetails(invoice.id, { status });
+      }
       toast.success('Invoice status updated');
       await loadInvoices(true);
     } catch (err) {
       console.error(err);
-      toast.error('Failed to update invoice status');
+      toast.error(err instanceof Error ? err.message : 'Failed to update invoice status');
+    }
+  };
+
+  const confirmMarkPaid = async () => {
+    if (!paidPrompt) return;
+    const remaining = remainingPaymentToMarkPaid(paidPrompt);
+    try {
+      await recordInvoicePayment({
+        invoiceId: paidPrompt.id,
+        amountTTD: remaining,
+        paidAt: ttDateInputToMs(paidDate),
+        paymentMethod: paidMethod,
+        paymentReference: paidReference || undefined,
+      });
+      toast.success('Payment recorded');
+      setPaidPrompt(null);
+      await loadInvoices(true);
+    } catch (err) {
+      console.error(err);
+      toast.error(err instanceof Error ? err.message : 'Failed to record payment');
+    }
+  };
+
+  /** Sends the invoice PDF from the phone: share sheet with the file, or WhatsApp after a download. */
+  const handleSendInvoice = async (invoice: Invoice) => {
+    if (invoice.status === 'draft' || invoice.status === 'cancelled') {
+      toast.error('Only an issued invoice can be sent to a customer.');
+      return;
+    }
+    if (downloadingInvoiceId === invoice.id) return;
+    setDownloadingInvoiceId(invoice.id);
+    try {
+      const headers = await getFirebaseAuthHeaders();
+      const response = await fetch(`/api/admin/invoices/${invoice.id}/pdf`, { headers });
+      if (!response.ok) throw new Error(`Invoice PDF failed (${response.status})`);
+      const outcome = await sharePdf(await response.blob(), buildInvoicePdfFilename(invoice), {
+        phone: invoice.clientPhone || '',
+        message: invoiceShareMessage(invoice.clientName, invoice.invoiceNumber),
+        title: `Invoice ${invoice.invoiceNumber}`,
+      });
+      if (outcome === 'whatsapp') toast.success('PDF downloaded. Attach it in the WhatsApp chat that opened.');
+    } catch (err) {
+      console.error('Invoice share failed:', err);
+      toast.error('Could not prepare the invoice PDF');
+    } finally {
+      setDownloadingInvoiceId(null);
     }
   };
 
@@ -521,6 +634,41 @@ function InvoicesContent() {
       )}
 
       {formOpen && <EditModal form={form} setForm={setForm} onSave={handleSave} onClose={closeModal} isClosing={isClosing} sourceOptions={sourceOptions} editingId={editingId} />}
+
+      {paidPrompt && (
+        <div className='fixed inset-0 z-50 flex items-center justify-center bg-admin-overlay-bg backdrop-blur-md p-4'>
+          <div className='w-full max-w-md bg-admin-surface border border-admin-border-subtle rounded-xl shadow-lg p-6 space-y-4'>
+            <h2 className='font-semibold text-admin-text-primary'>Record payment for {paidPrompt.invoiceNumber}</h2>
+            <p className='text-sm text-admin-text-secondary'>This will record the remaining balance of {fmtTTD(remainingPaymentToMarkPaid(paidPrompt))}.</p>
+            <div>
+              <label className='admin-label'>Payment method</label>
+              <select value={paidMethod} onChange={(e) => setPaidMethod(e.target.value as PaymentMethod)} className='admin-input'>
+                {PAYMENT_METHODS.map((method) => (
+                  <option key={method} value={method}>
+                    {PAYMENT_METHOD_LABELS[method]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className='admin-label'>Payment date</label>
+              <input type='date' value={paidDate} onChange={(e) => setPaidDate(e.target.value)} className='admin-input' />
+            </div>
+            <div>
+              <label className='admin-label'>Payment reference</label>
+              <input type='text' value={paidReference} onChange={(e) => setPaidReference(e.target.value)} className='admin-input' placeholder='Receipt/check/bank ref' />
+            </div>
+            <div className='flex justify-end gap-3 pt-2'>
+              <button type='button' onClick={() => setPaidPrompt(null)} className='px-4 py-2 text-sm font-medium text-admin-text-secondary hover:text-admin-text-primary'>
+                Cancel
+              </button>
+              <button type='button' onClick={confirmMarkPaid} className='px-4 py-2 text-sm font-semibold bg-admin-accent-primary text-white rounded-lg'>
+                Record payment
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -710,6 +858,7 @@ function EditModal({
               <p className='text-xs text-admin-text-muted mt-1'>
                 Previously paid: {fmtTTD(selectedSource.paidTTD)} • Remaining balance: {fmtTTD(selectedSource.balanceTTD)}
               </p>
+              {selectedSource.balanceTTD <= 0 && <p className='text-xs text-admin-accent-danger mt-1'>{nothingLeftToInvoiceMessage(selectedSource.openInvoiceNumbers)}</p>}
             </div>
           )}
 

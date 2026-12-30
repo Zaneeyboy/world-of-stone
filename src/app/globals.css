@@ -1224,3 +1224,72 @@ body {
     transform: none !important;
   }
 }
+
+/* Landing hero: text rises in, slabs fan out. Content is visible from the
+   first paint (opacity starts at 0.001, not hidden), so it never delays LCP. */
+@keyframes hero-rise {
+  from { opacity: 0.001; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hero-fan {
+  from { transform: translateX(0) rotate(0deg); }
+  to { transform: translateX(var(--slab-x, 0)) rotate(var(--slab-r, 0deg)); }
+}
+.hero-rise { animation: hero-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hero-slab {
+  transform: translateX(var(--slab-x, 0)) rotate(var(--slab-r, 0deg));
+  animation: hero-fan 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s;
+}
+.hero-slab:hover, .hero-slab:focus-visible {
+  transform: translateX(var(--slab-x, 0)) translateY(-18px) rotate(var(--slab-r, 0deg)) scale(1.03);
+  z-index: 30 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-rise, .hero-slab { animation: none; }
+  .hero-slab { transition: none; }
+}
+
+/* ── Accessibility and first paint (PR 9) ───────────────────────────── */
+
+/* Keyboard users get a clear ring on links and buttons. Mouse and touch don't see it. */
+:where(a, button, summary, [role='button'], [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* First thing a keyboard or screen reader user reaches: jump past the menu. */
+.skip-link {
+  position: fixed;
+  left: 1rem;
+  top: 0.75rem;
+  z-index: 200;
+  padding: 0.6rem 1rem;
+  border-radius: 0.5rem;
+  background: #0b0b0b;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transform: translateY(-160%);
+  transition: transform 0.15s ease;
+}
+.skip-link:focus {
+  transform: none;
+}
+
+/* Page entrance. Starts at 0.001 opacity, not 0, so the page still counts as painted
+   straight away (this was the main thing holding back load-speed scores). */
+@keyframes page-enter {
+  from { opacity: 0.001; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+.page-enter { animation: page-enter 0.4s ease-out both; }
+.page-enter-late { animation: page-enter 0.5s ease-out 0.1s both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter, .page-enter-late { animation: none; }
+  .skip-link { transition: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+}

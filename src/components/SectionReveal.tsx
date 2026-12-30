@@ -9,6 +9,10 @@ type SectionRevealProps = {
   yOffset?: number;
 };
 
+/**
+ * Fades a section in as it scrolls into view. People whose device is set to reduce
+ * motion see it straight away, handled in CSS so nothing waits on JavaScript.
+ */
 export default function SectionReveal({ children, className = '', delayMs = 0, yOffset = 20 }: SectionRevealProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [isVisible, setIsVisible] = useState(false);
@@ -16,12 +20,6 @@ export default function SectionReveal({ children, className = '', delayMs = 0, y
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReducedMotion) {
-      setIsVisible(true);
-      return;
-    }
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -46,7 +44,7 @@ export default function SectionReveal({ children, className = '', delayMs = 0, y
         transform: isVisible ? 'translateY(0px)' : `translateY(${yOffset}px)`,
         opacity: isVisible ? 1 : 0,
       }}
-      className={`transition-[opacity,transform] duration-700 ease-out will-change-transform ${className}`}
+      className={`section-reveal transition-[opacity,transform] duration-700 ease-out will-change-transform ${className}`}
     >
       {children}
     </div>

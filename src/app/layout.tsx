@@ -1,27 +1,25 @@
 import type { Metadata } from 'next';
-import { Inter, Cormorant_Garamond } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import PromotionPopup from '@/components/PromotionPopup';
 import { ToastProvider } from '@/components/ToastProvider';
 import WebVitalsTracker from '@/components/WebVitalsTracker';
-import { getActivePromotions } from '@/lib/firestore';
-import { AuthProvider } from '@/lib/auth-context';
+import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
+import { getPublicPromotions } from '@/lib/publicData';
 import PublicMobileBottomNav from '@/components/PublicMobileBottomNav';
-import { absoluteUrl, getSiteUrl } from '@/lib/seo/config';
+import MotionProvider from '@/components/MotionProvider';
+import { absoluteUrl, getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 import { buildLocalBusinessJsonLd, buildOrganizationJsonLd, buildWebsiteJsonLd } from '@/lib/seo/knowledgeGraph';
 import type { Promotion } from '@/types';
 
-const inter = Inter({
-  variable: '--font-inter',
-  subsets: ['latin'],
-  display: 'swap',
-});
+const inter = localFont({ src: './fonts/inter-latin-wght-normal.woff2', variable: '--font-inter', weight: '100 900', display: 'swap' });
 
-const cormorant = Cormorant_Garamond({
+const cormorant = localFont({
+  src: [
+    { path: './fonts/cormorant-garamond-latin-wght-normal.woff2', weight: '300 700', style: 'normal' },
+    { path: './fonts/cormorant-garamond-latin-wght-italic.woff2', weight: '300 700', style: 'italic' },
+  ],
   variable: '--font-cormorant',
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600', '700'],
-  style: ['normal', 'italic'],
   display: 'swap',
 });
 
@@ -34,8 +32,8 @@ export const metadata: Metadata = {
     default: 'World of Stone — Premium Stone Materials',
     template: '%s | World of Stone',
   },
-  description: 'Premium granite, marble, and natural stone materials for construction, kitchens, interiors, and commercial projects. Supplier and installer based in South Africa.',
-  keywords: ['granite', 'marble', 'natural stone', 'stone supplier', 'kitchen stone', 'floor tiles', 'stone installer', 'South Africa'],
+  description: 'Premium granite, marble, and natural stone materials for construction, kitchens, interiors, and commercial projects. Supplier and installer in Trinidad and Tobago.',
+  keywords: ['granite', 'marble', 'natural stone', 'stone supplier', 'kitchen stone', 'floor tiles', 'stone installer', 'Trinidad and Tobago', 'Trinidad'],
   icons: {
     icon: [
       { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
@@ -49,7 +47,7 @@ export const metadata: Metadata = {
     siteName: 'World of Stone',
     title: 'World of Stone — Premium Stone Materials',
     description: 'Premium granite, marble, and natural stone materials for construction, kitchens, interiors, and commercial projects.',
-    images: [{ url: absoluteUrl('/android-chrome-512x512.png'), width: 512, height: 512 }],
+    images: [SHARE_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
@@ -67,7 +65,7 @@ export default async function RootLayout({
 }>) {
   let promotions: Promotion[] = [];
   try {
-    promotions = await getActivePromotions();
+    promotions = await getPublicPromotions();
   } catch {
     // Firestore unavailable during build or before setup — degrade gracefully
   }
@@ -78,17 +76,21 @@ export default async function RootLayout({
 
   return (
     <html lang='en' className={`${inter.variable} ${cormorant.variable} h-full`}>
-      <body className='min-h-full flex flex-col bg-background text-foreground antialiased pb-24 md:pb-0'>
+      <body className='min-h-full flex flex-col bg-background text-foreground antialiased pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0'>
+        <a href='#main-content' className='skip-link'>
+          Skip to main content
+        </a>
         <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }} />
         <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessJsonLd) }} />
         <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }} />
-        <AuthProvider>
+        <MotionProvider>
           <WebVitalsTracker />
+          <ServiceWorkerRegister />
           <ToastProvider />
           {children}
           <PublicMobileBottomNav />
           <PromotionPopup promotions={promotions} />
-        </AuthProvider>
+        </MotionProvider>
       </body>
     </html>
   );

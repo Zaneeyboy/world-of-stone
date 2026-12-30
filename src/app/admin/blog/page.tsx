@@ -1,5 +1,6 @@
 'use client';
 
+import { localDateTimeInput } from '@/lib/ttDates';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
@@ -86,18 +87,6 @@ async function uploadSingleFile(file: File): Promise<string> {
   if (!up.ok) throw new Error('Cloudflare upload failed');
 
   return `https://imagedelivery.net/${ACCOUNT_HASH}/${id}/public`;
-}
-
-async function triggerBlogRevalidation(): Promise<void> {
-  try {
-    const headers = await getFirebaseAuthHeaders();
-    await fetch('/api/admin/blog/revalidate', {
-      method: 'POST',
-      headers,
-    });
-  } catch {
-    // Revalidation is best-effort. Publishing should still succeed if this fails.
-  }
 }
 
 function formatStatus(post: BlogPost): string {
@@ -265,7 +254,7 @@ export default function AdminBlogPage() {
       body: post.body,
       category: post.category,
       status: post.status,
-      scheduledFor: post.scheduledFor ? new Date(post.scheduledFor).toISOString().slice(0, 16) : '',
+      scheduledFor: post.scheduledFor ? localDateTimeInput(post.scheduledFor) : '',
       featured: post.featured,
       featuredImage: post.featuredImage,
       featuredImageAlt: post.featuredImageAlt,
@@ -372,7 +361,6 @@ export default function AdminBlogPage() {
           }
 
           if (payload.status === 'published') {
-            await triggerBlogRevalidation();
           }
 
           writeCompleted = true;
@@ -450,7 +438,6 @@ export default function AdminBlogPage() {
 
       if (action === 'publish-now') {
         await updateBlogPost(post.id, { status: 'published', scheduledFor: null as unknown as number });
-        await triggerBlogRevalidation();
         toast.success('Post published now');
       }
 

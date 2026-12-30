@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { HiLink, HiOutlineMail } from 'react-icons/hi';
 import { FaWhatsapp, FaFacebookF, FaLinkedinIn, FaXTwitter } from 'react-icons/fa6';
-import { incrementProductShare, trackEvent } from '@/lib/firestore';
+import { trackEvent } from '@/lib/track';
 
 type Props = {
   productId: string;
@@ -34,7 +34,6 @@ export default function ProductShareActions({ productId, title, description, url
   );
 
   const markShare = (mode: string) => {
-    incrementProductShare(productId).catch(() => {});
     trackEvent('product_share', productId, { mode });
   };
 

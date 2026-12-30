@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { trackEvent } from '@/lib/firestore';
+import { trackEvent } from '@/lib/track';
 
 interface BlogViewTrackerProps {
   postId: string;

@@ -3,7 +3,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { Product, MaterialType, ProductFinish, MaterialCharacteristics } from '@/types';
 import { HiChevronDown, HiX } from 'react-icons/hi';
-import { trackEvent } from '@/lib/firestore';
+import { trackEvent } from '@/lib/track';
 
 const MATERIAL_TYPES: { value: MaterialType; label: string }[] = [
   { value: 'granite', label: 'Granite' },

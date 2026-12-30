@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
+import { getSiteUrl } from '@/lib/seo/config';
 
-const SITE_URL = 'https://worldofstone.co.za';
+const SITE_URL = getSiteUrl();
 
 export const metadata: Metadata = {
   title: 'Stone Material Catalog',

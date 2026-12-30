@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { BOT_BLOCKED_MESSAGE, isLikelyBot } from '@/lib/botCheck';
 
 export const runtime = 'nodejs';
 
@@ -29,6 +30,7 @@ function isRateLimited(ip: string): boolean {
 }
 
 export async function POST(request: NextRequest) {
+  if (await isLikelyBot('/api/testimonial-upload')) return NextResponse.json({ error: BOT_BLOCKED_MESSAGE }, { status: 403 });
   if (!ACCOUNT_ID || !API_TOKEN) {
     return NextResponse.json({ error: 'Upload service is not configured' }, { status: 500 });
   }

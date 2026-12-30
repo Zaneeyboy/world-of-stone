@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SHOWROOM_HOURS, SHOWROOM_HOURS_SHORT } from '@/lib/siteFacts';
 import Link from 'next/link';
 import Image from 'next/image';
 import Navbar from '@/components/Navbar';
@@ -8,8 +9,9 @@ import PageWrapper from '@/components/PageWrapper';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import SectionReveal from '@/components/SectionReveal';
 import { HiArrowRight, HiCheckCircle } from 'react-icons/hi';
+import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 
-const SITE_URL = 'https://worldofstone.co.za';
+const SITE_URL = getSiteUrl();
 const SERVICES_HERO_IMAGE = 'https://imagedelivery.net/ecdEo-DBm7G7aeUYmdFLBA/25b7565c-6988-4d52-dde8-08377f32c900/w=800';
 
 export const metadata: Metadata = {
@@ -23,6 +25,7 @@ export const metadata: Metadata = {
     title: 'Services | World of Stone',
     description: 'Professional stone installation services across Trinidad & Tobago.',
     url: `${SITE_URL}/services`,
+    images: [SHARE_IMAGE],
   },
 };
 
@@ -109,7 +112,7 @@ const serviceFaqs = [
   },
   {
     q: 'What are your opening hours?',
-    a: 'We are open Monday to Saturday from 8:00 AM to 4:00 PM.',
+    a: `Our workshop and showroom in Cunupia are open ${SHOWROOM_HOURS.map((h) => `${h.days}, ${h.hours}`).join('; ')}. Come in to see the slabs in person.`,
   },
   {
     q: 'How long does work usually take?',
@@ -138,7 +141,7 @@ const serviceFaqs = [
 ];
 
 export default function ServicesPage() {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+  const siteUrl = SITE_URL;
   const servicesJsonLd = {
     '@context': 'https://schema.org',
     '@graph': services.map((svc) => ({
@@ -217,7 +220,7 @@ export default function ServicesPage() {
               <span className='px-3 py-1.5 rounded-full border border-border bg-white/70 backdrop-blur-sm'>Supply</span>
               <span className='px-3 py-1.5 rounded-full border border-border bg-white/70 backdrop-blur-sm'>Fabrication</span>
               <span className='px-3 py-1.5 rounded-full border border-border bg-white/70 backdrop-blur-sm'>Installation</span>
-              <span className='px-3 py-1.5 rounded-full border border-border bg-white/70 backdrop-blur-sm'>Mon-Sat: 8AM-4PM</span>
+              <span className='px-3 py-1.5 rounded-full border border-border bg-white/70 backdrop-blur-sm'>{SHOWROOM_HOURS_SHORT}</span>
             </div>
           </div>
         </section>

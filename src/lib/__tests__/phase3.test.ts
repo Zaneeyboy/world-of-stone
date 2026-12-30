@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 /**
  * World of Stone — Phase 3 Core Functionality Tests
  *
@@ -525,7 +526,7 @@ describe('Phase 3 — Core Functionality', () => {
     });
 
     it('should support null/optional fields correctly', () => {
-      const lead = {
+      const lead: Record<string, unknown> = {
         clientEmail: undefined,
         clientCompany: null,
         nextActionDate: undefined,
@@ -591,7 +592,7 @@ describe('Phase 3 — Core Functionality', () => {
 
   describe('Error Handling', () => {
     it('should handle missing optional fields gracefully', () => {
-      const lead = {
+      const lead: Record<string, string> = {
         clientName: 'John Doe',
         clientPhone: '+1-555-0105',
         // missing clientEmail, clientCompany, etc.

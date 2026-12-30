@@ -1,11 +1,13 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { getJobByToken } from '@/lib/firestore';
+import { getJobByToken } from '@/lib/publicData';
 import { getQuotePaymentTermLabel } from '@/lib/quoteTerms';
+import { calculateJobTotals } from '@/lib/money';
 import type { Job, JobLineItem, JobStatus, ServiceType } from '@/types';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import WhatsAppButton from '@/components/WhatsAppButton';
 
 const STATUS_LABELS: Record<JobStatus, string> = {
   quote: 'Quote Pending',
@@ -100,11 +102,12 @@ export default async function QuotePage({ params, searchParams }: PageProps) {
   const TTD_USD = Number(process.env.NEXT_PUBLIC_TTD_USD_RATE) || 6.78;
   const dateStr = new Date(job.createdAt).toLocaleDateString('en-TT', { year: 'numeric', month: 'long', day: 'numeric' });
   const paymentTerms = getQuotePaymentTermLabel(job.paymentTerms);
+  const totals = calculateJobTotals(job);
 
   return (
     <>
       <Navbar />
-      <main className='min-h-screen bg-background pt-24 pb-20'>
+      <main id='main-content' className='min-h-screen bg-background pt-24 pb-20'>
         <div className='max-w-3xl mx-auto px-6'>
           {/* Header */}
           <div className='border border-border p-8 mb-6'>
@@ -185,13 +188,37 @@ export default async function QuotePage({ params, searchParams }: PageProps) {
 
             {/* Totals */}
             <div className='border-t border-border p-5 bg-surface flex flex-col items-end gap-2'>
+              {totals.discountAmountTTD > 0 && (
+                <>
+                  <div className='flex items-center justify-between w-full max-w-xs'>
+                    <span className='text-foreground-muted text-sm'>Subtotal</span>
+                    <span className='text-foreground text-sm'>TTD {fmtTTD(totals.subtotalBeforeDiscountTTD)}</span>
+                  </div>
+                  <div className='flex items-center justify-between w-full max-w-xs'>
+                    <span className='text-foreground-muted text-sm'>Discount</span>
+                    <span className='text-foreground text-sm'>TTD {fmtTTD(totals.discountAmountTTD)}</span>
+                  </div>
+                </>
+              )}
+              {totals.vatPercent > 0 && (
+                <>
+                  <div className='flex items-center justify-between w-full max-w-xs'>
+                    <span className='text-foreground-muted text-sm'>{totals.discountAmountTTD > 0 ? 'Subtotal after discount' : 'Subtotal'}</span>
+                    <span className='text-foreground text-sm'>TTD {fmtTTD(totals.subtotalAfterDiscountTTD)}</span>
+                  </div>
+                  <div className='flex items-center justify-between w-full max-w-xs'>
+                    <span className='text-foreground-muted text-sm'>VAT ({totals.vatPercent}%)</span>
+                    <span className='text-foreground text-sm'>TTD {fmtTTD(totals.vatAmountTTD)}</span>
+                  </div>
+                </>
+              )}
               <div className='flex items-center justify-between w-full max-w-xs'>
                 <span className='text-foreground-muted text-sm'>Total (TTD)</span>
-                <span className='font-display text-2xl font-semibold text-gold'>TTD {fmtTTD(job.totalAmountTTD)}</span>
+                <span className='font-display text-2xl font-semibold text-gold'>TTD {fmtTTD(totals.totalTTD)}</span>
               </div>
               <div className='flex items-center justify-between w-full max-w-xs'>
                 <span className='text-foreground-muted text-xs'>USD equivalent</span>
-                <span className='text-foreground-muted text-sm'>≈ USD {fmtUSD(job.totalAmountTTD, TTD_USD)}</span>
+                <span className='text-foreground-muted text-sm'>≈ USD {fmtUSD(totals.totalTTD, TTD_USD)}</span>
               </div>
             </div>
           </div>
@@ -236,6 +263,9 @@ export default async function QuotePage({ params, searchParams }: PageProps) {
         </div>
       </main>
       <Footer />
+      <div className='print:hidden'>
+        <WhatsAppButton variant='floating' message={`Hi World of Stone, I have a question about quote ${job.jobNumber}.`} />
+      </div>
     </>
   );
 }

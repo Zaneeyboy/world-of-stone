@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { revalidatePath, revalidateTag } from 'next/cache';
+import { revalidateTag } from 'next/cache';
 import { Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { logServerEvent } from '@/lib/serverObservability';
+import { isAuthorizedCronRequest } from '@/lib/cronAuth';
 
 export const runtime = 'nodejs';
 
@@ -24,22 +25,7 @@ async function publishDueScheduledPosts(nowMs: number): Promise<number> {
   return snap.size;
 }
 
-function isAuthorizedCronRequest(request: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) {
-    return false;
-  }
-
-  const headerSecret = request.headers.get('x-cron-secret');
-  if (headerSecret === secret) return true;
-
-  const authHeader = request.headers.get('authorization') ?? request.headers.get('Authorization');
-  if (!authHeader) return false;
-  const [scheme, token] = authHeader.split(' ');
-  return scheme?.toLowerCase() === 'bearer' && token === secret;
-}
-
-export async function POST(request: NextRequest) {
+export async function GET(request: NextRequest) {
   if (!isAuthorizedCronRequest(request)) {
     return NextResponse.json({ ok: false, error: 'Unauthorized cron request' }, { status: 401 });
   }
@@ -48,24 +34,18 @@ export async function POST(request: NextRequest) {
     const nowMs = Date.now();
     const publishedCount = await publishDueScheduledPosts(nowMs);
 
-    revalidatePath('/blog', 'page');
-    revalidateTag('home-testimonials', 'max');
-    revalidateTag('blog', 'max');
+    if (publishedCount) revalidateTag('blog', { expire: 0 });
 
     logServerEvent({
       event: 'cron.revalidate.success',
       details: {
         publishedCount,
-        tags: ['home-testimonials', 'blog'],
-        paths: ['/blog'],
       },
     });
 
     return NextResponse.json({
       ok: true,
       publishedCount,
-      revalidatedTags: ['home-testimonials', 'blog'],
-      revalidatedPaths: ['/blog'],
     });
   } catch (error) {
     logServerEvent({

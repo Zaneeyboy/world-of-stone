@@ -1,9 +1,10 @@
 'use client';
 
 import { FaWhatsapp } from 'react-icons/fa';
-import { incrementProductInquiry, trackEvent } from '@/lib/firestore';
+import { trackEvent } from '@/lib/track';
+import { getSiteUrl } from '@/lib/seo/config';
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '27000000000';
+import { WHATSAPP_NUMBER } from '@/lib/contact';
 
 interface WhatsAppButtonProps {
   productId?: string;
@@ -18,19 +19,14 @@ export default function WhatsAppButton({ productId, productName, productSlug, la
   const buildMessage = () => {
     if (message) return encodeURIComponent(message);
     if (productName) {
-      const url = productSlug ? `https://worldofstone.co.za/product/${productSlug}` : '';
+      const url = productSlug ? `${getSiteUrl()}/product/${productSlug}` : '';
       return encodeURIComponent(`Hi, I'm interested in *${productName}*.\n${url}\n\nCould you please send me more information and pricing?`);
     }
     return encodeURIComponent("Hi, I'm interested in your stone materials. Could you please send me more information?");
   };
 
-  const handleClick = async () => {
+  const handleClick = () => {
     if (productId) {
-      try {
-        await incrementProductInquiry(productId);
-      } catch {
-        // non-critical — don't block the user
-      }
       trackEvent('product_whatsapp_click', productId, {
         hasSlug: Boolean(productSlug),
         hasName: Boolean(productName),
@@ -45,7 +41,7 @@ export default function WhatsAppButton({ productId, productName, productSlug, la
       <button
         onClick={handleClick}
         aria-label='Contact us on WhatsApp'
-        className='fixed right-5 sm:right-6 bottom-24 sm:bottom-24 md:bottom-6 z-90 w-14 h-14 rounded-full bg-[#25D366] inline-flex items-center justify-center shadow-2xl ring-2 ring-[#25D366]/30 hover:scale-110 hover:ring-[#25D366]/50 transition-all duration-200 group'
+        className='fixed right-5 sm:right-6 bottom-[calc(6rem+env(safe-area-inset-bottom))] md:bottom-6 z-90 w-14 h-14 rounded-full bg-[#25D366] inline-flex items-center justify-center shadow-2xl ring-2 ring-[#25D366]/30 hover:scale-110 hover:ring-[#25D366]/50 transition-all duration-200 group'
       >
         <FaWhatsapp size={28} className='text-white' />
         <span className='absolute right-16 bg-surface border border-border text-foreground text-sm px-3 py-1.5 rounded whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none shadow-lg'>

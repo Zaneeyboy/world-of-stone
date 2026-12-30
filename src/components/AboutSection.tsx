@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { HiArrowRight, HiCheckCircle } from 'react-icons/hi';
+import { YEARS_IN_BUSINESS } from '@/lib/siteFacts';
 
 const pillars = [
   {
@@ -22,7 +23,7 @@ const pillars = [
 
 export default function AboutSection() {
   return (
-    <section className='py-32 md:py-40 px-6 lg:px-8 bg-surface'>
+    <section className='py-32 md:py-40 px-6 lg:px-8 bg-surface overflow-hidden'>
       <div className='max-w-7xl mx-auto'>
         <div className='grid grid-cols-1 lg:grid-cols-2 gap-16 lg:gap-32 items-center'>
           {/* Left — Content */}
@@ -35,7 +36,7 @@ export default function AboutSection() {
             <h2 className='text-4xl md:text-5xl lg:text-6xl font-light text-foreground leading-[1.15] mb-8'>Premium Stone, Premium Craftsmanship</h2>
 
             <p className='text-lg text-foreground-muted leading-relaxed mb-8'>
-              World of Stone has been serving discerning clients across Trinidad & Tobago for over 15 years. We specialize in sourcing, fabricating, and installing premium natural and engineered stone
+              World of Stone has been serving discerning clients across Trinidad & Tobago{YEARS_IN_BUSINESS ? ` for ${YEARS_IN_BUSINESS} years` : ''}. We specialize in sourcing, fabricating, and installing premium natural and engineered stone
               for residential and commercial projects.
             </p>
 

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SHOWROOM_ADDRESS, SHOWROOM_HOURS_SHORT, SHOWROOM_LOCALITY, SHOWROOM_MAPS_URL, SHOWROOM_STREET, YEARS_IN_BUSINESS } from '@/lib/siteFacts';
 import Image from 'next/image';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
@@ -9,8 +10,9 @@ import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import { FaInstagram } from 'react-icons/fa';
 import { SiTiktok } from 'react-icons/si';
 import { HiLocationMarker } from 'react-icons/hi';
+import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 
-const SITE_URL = 'https://worldofstone.co.za';
+const SITE_URL = getSiteUrl();
 
 export const metadata: Metadata = {
   title: 'About Us',
@@ -22,6 +24,7 @@ export const metadata: Metadata = {
     title: 'About Us | World of Stone',
     description: 'Learn about World of Stone and our commitment to premium materials and expert installation.',
     url: `${SITE_URL}/about`,
+    images: [SHARE_IMAGE],
   },
 };
 
@@ -35,11 +38,11 @@ const milestones = [
 
 const INSTAGRAM_URL = process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? '#';
 const TIKTOK_URL = process.env.NEXT_PUBLIC_TIKTOK_URL ?? '#';
-const MAPS_URL = process.env.NEXT_PUBLIC_MAPS_URL ?? 'https://maps.app.goo.gl/8q9uzZbqeAodc49x9';
+const MAPS_URL = SHOWROOM_MAPS_URL;
 const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
 
 export default function AboutPage() {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+  const siteUrl = SITE_URL;
 
   return (
     <>
@@ -92,7 +95,7 @@ export default function AboutPage() {
                 {[
                   { value: '200+', label: 'Stone Varieties' },
                   { value: '500+', label: 'Projects Completed' },
-                  { value: '20+', label: 'Years of Excellence' },
+                  ...(YEARS_IN_BUSINESS ? [{ value: YEARS_IN_BUSINESS, label: 'Years of Excellence' }] : []),
                   { value: '100%', label: 'In-House Installation' },
                 ].map((stat) => (
                   <div key={stat.label} className='col-span-1'>
@@ -132,14 +135,14 @@ export default function AboutPage() {
                   <p>
                     <span className='text-foreground font-medium'>Location:</span>{' '}
                     <a href={MAPS_URL} target='_blank' rel='noopener noreferrer' className='hover:text-gold transition-colors'>
-                      106 Bejucal Road, Cunupia, Trinidad
+                      {SHOWROOM_ADDRESS}
                     </a>
                   </p>
                   <p>
                     <span className='text-foreground font-medium'>Service Area:</span> Trinidad & Tobago
                   </p>
                   <p>
-                    <span className='text-foreground font-medium'>Hours:</span> Mon–Fri: 8am–5pm, Sat: 9am–1pm
+                    <span className='text-foreground font-medium'>Hours:</span> {SHOWROOM_HOURS_SHORT}
                   </p>
                   <p>
                     <a href={MAPS_URL} target='_blank' rel='noopener noreferrer' className='inline-flex items-center gap-1.5 text-gold hover:text-gold-light transition-colors'>
@@ -190,7 +193,7 @@ export default function AboutPage() {
                 </div>
                 <div>
                   <p className='text-sm font-semibold'>Maps</p>
-                  <p className='text-xs text-foreground-muted'>106 Bejucal Road, Cunupia</p>
+                  <p className='text-xs text-foreground-muted'>{SHOWROOM_STREET}, {SHOWROOM_LOCALITY}</p>
                 </div>
               </a>
 

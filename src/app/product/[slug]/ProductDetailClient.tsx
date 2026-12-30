@@ -6,11 +6,12 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { HiChevronLeft, HiChevronRight, HiEye } from 'react-icons/hi';
 import type { Product } from '@/types';
-import { incrementProductView, trackEvent } from '@/lib/firestore';
+import { trackEvent } from '@/lib/track';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import cfImageLoader from '@/lib/cfImageLoader';
 import ProductShareActions from '@/components/product/ProductShareActions';
 import ProductConnectSection from '@/components/product/ProductConnectSection';
+import { getSiteUrl } from '@/lib/seo/config';
 
 const materialLabel: Record<Product['materialType'], string> = {
   granite: 'Granite',
@@ -51,23 +52,20 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
   const productColorTags = Array.isArray(product.colorTags) ? product.colorTags : [];
   const productUses = Array.isArray(product.categories) ? product.categories : [];
 
-  const shareUrl = typeof window !== 'undefined' ? window.location.href : `https://worldofstone.co.za/product/${product.slug}`;
+  const shareUrl = typeof window !== 'undefined' ? window.location.href : `${getSiteUrl()}/product/${product.slug}`;
   const shareTitle = `${product.name} | World of Stone`;
   const shareText = `${materialLabel[product.materialType]} - ${product.description.slice(0, 120)}`;
 
   useEffect(() => {
-    incrementProductView(product.id).catch(() => {});
     trackEvent('product_view', product.id);
   }, [product.id]);
 
   const prevImage = () => {
     setActiveImage((i) => (i - 1 + productImages.length) % productImages.length);
-    trackEvent('product_image_prev', product.id);
   };
 
   const nextImage = () => {
     setActiveImage((i) => (i + 1) % productImages.length);
-    trackEvent('product_image_next', product.id);
   };
 
   const effectivePrice = product.pricePerSqFt ?? product.pricePerSheet ?? product.price;
@@ -93,7 +91,7 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
   ].join('\n');
 
   return (
-    <motion.main className='min-h-screen pt-24 pb-16 lg:pb-20' initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: 'easeOut' }}>
+    <main id='main-content' tabIndex={-1} className='page-enter focus:outline-none min-h-screen pt-24 pb-16 lg:pb-20'>
       {/* Breadcrumb */}
       <div className='max-w-7xl mx-auto px-6 lg:px-8 py-3'>
         <nav className='flex items-center gap-2 text-xs text-foreground-muted'>
@@ -117,7 +115,7 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
             <div className='relative aspect-3/4 md:aspect-[5/6] lg:aspect-3/4 overflow-hidden rounded-2xl bg-surface border border-border mb-3 md:max-h-[32rem] lg:max-h-none'>
               {productImages.length > 0 ? (
                 <>
-                  <AnimatePresence mode='wait'>
+                  <AnimatePresence mode='wait' initial={false}>
                     <motion.div
                       key={`${product.id}-${activeImage}`}
                       initial={{ opacity: 0, scale: 1.01 }}
@@ -173,7 +171,6 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
                     key={i}
                     onClick={() => {
                       setActiveImage(i);
-                      trackEvent('product_image_select', product.id, { imageIndex: i + 1 });
                     }}
                     className={`relative shrink-0 w-20 h-24 rounded-xl border-2 overflow-hidden transition-all duration-200 ${activeImage === i ? 'border-gold shadow-[0_0_0_2px_rgba(199,105,31,0.2)]' : 'border-border hover:border-stone'}`}
                   >
@@ -185,7 +182,7 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
           </div>
 
           {/* Product Info */}
-          <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }} className='flex flex-col gap-5 lg:gap-6'>
+          <div className='page-enter-late flex flex-col gap-5 lg:gap-6'>
             {/* Type + availability */}
             <div className='flex items-center gap-3'>
               <span className='text-xs font-semibold uppercase tracking-widest border border-border px-2 py-1 text-foreground-muted'>{materialLabel[product.materialType]}</span>
@@ -326,12 +323,18 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
             {/* CTAs */}
             <div className='pt-4 border-t border-border flex flex-col sm:flex-row gap-4'>
               <WhatsAppButton variant='cta' productId={product.id} productName={product.name} productSlug={product.slug} label='Request Details on WhatsApp' message={whatsappMessage} />
+              <Link
+                href={`/?product=${encodeURIComponent(product.slug || product.id)}&measure=1#quick-quote`}
+                className='inline-flex items-center justify-center gap-2 rounded-lg border border-gold px-6 py-3 text-sm font-semibold text-gold hover:bg-gold hover:text-white transition-colors'
+              >
+                Book a free measure
+              </Link>
             </div>
-          </motion.div>
+          </div>
         </div>
 
         <ProductConnectSection productName={product.name} materialTypeLabel={materialTypeText} />
       </div>
-    </motion.main>
+    </main>
   );
 }

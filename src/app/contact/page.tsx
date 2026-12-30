@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import ContactForm from './ContactForm';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
+import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 
-const SITE_URL = 'https://worldofstone.co.za';
+const SITE_URL = getSiteUrl();
 
 export const metadata: Metadata = {
   title: 'Contact Us',
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
     title: 'Contact World of Stone',
     description: 'Request a quote or ask about our premium stone materials and installation services.',
     url: `${SITE_URL}/contact`,
+    images: [SHARE_IMAGE],
   },
 };
 
@@ -26,7 +28,7 @@ type ContactPageProps = {
 
 export default async function ContactPage({ searchParams }: ContactPageProps) {
   const params = (await searchParams) ?? {};
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+  const siteUrl = SITE_URL;
   const intent = params.intent?.toLowerCase();
   const source = params.source?.toLowerCase();
   const prefillQuote = intent === 'quote';

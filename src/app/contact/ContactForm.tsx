@@ -1,17 +1,18 @@
 'use client';
 
+import { SHOWROOM_ADDRESS, SHOWROOM_HOURS_SHORT, SHOWROOM_MAPS_URL } from '@/lib/siteFacts';
 import { useState } from 'react';
+import HoneypotField, { HONEYPOT_NAME, honeypotValue } from '@/components/HoneypotField';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import { FaWhatsapp } from 'react-icons/fa';
 import { HiPhone, HiMail, HiLocationMarker } from 'react-icons/hi';
-import { motion } from 'framer-motion';
-import { createLead } from '@/lib/firestore';
+import { CONTACT_EMAIL } from '@/lib/seo/config';
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '18686204109';
+import { WHATSAPP_NUMBER } from '@/lib/contact';
 const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
-const MAPS_URL = process.env.NEXT_PUBLIC_MAPS_URL ?? 'https://maps.app.goo.gl/8q9uzZbqeAodc49x9';
+const MAPS_URL = SHOWROOM_MAPS_URL;
 const MAPS_EMBED_URL = process.env.NEXT_PUBLIC_MAPS_EMBED_URL ?? 'https://maps.google.com/maps?q=10.5712466,-61.4061419&z=17&output=embed';
 
 interface FormState {
@@ -53,19 +54,8 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
     e.preventDefault();
     setStatus('sending');
 
-    // Save lead to Firestore (fire-and-forget — don't block WhatsApp open)
-    createLead({
-      clientName: form.name,
-      clientPhone: form.phone,
-      clientEmail: form.email || undefined,
-      productIds: [],
-      materialTypes: [],
-      categories: [],
-      source: 'contact-form',
-      status: 'new',
-      notes: `Subject: ${form.subject}\n\n${form.message}`,
-      tags: [],
-    }).catch((err) => console.error('Failed to save lead:', err));
+    // Saved in the background; keepalive lets it finish while WhatsApp opens.
+    fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, [HONEYPOT_NAME]: honeypotValue(e.currentTarget as HTMLFormElement) }), keepalive: true }).catch(() => {});
 
     // Build pre-filled WhatsApp message and open it directly
     const waText = encodeURIComponent(
@@ -83,7 +73,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
   return (
     <>
       <Navbar />
-      <motion.main className='min-h-screen pt-24' initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: 'easeOut' }}>
+      <main id='main-content' tabIndex={-1} className='page-enter focus:outline-none min-h-screen pt-24'>
         {/* Header */}
         <div className='border-b border-border bg-surface'>
           <div className='max-w-7xl mx-auto px-6 lg:px-8 py-16'>
@@ -99,7 +89,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
         <div className='max-w-7xl mx-auto px-6 lg:px-8 py-16'>
           <div className='grid grid-cols-1 lg:grid-cols-5 gap-16'>
             {/* Contact info */}
-            <motion.div className='lg:col-span-2 flex flex-col gap-8' initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5, delay: 0.1, ease: 'easeOut' }}>
+            <div className='page-enter-late lg:col-span-2 flex flex-col gap-8'>
               <div>
                 <h2 className='font-display text-2xl font-semibold mb-6'>Reach Us Directly</h2>
 
@@ -133,17 +123,19 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                     </div>
                   </div>
 
+                  {CONTACT_EMAIL && (
                   <div className='flex items-start gap-3'>
                     <div className='w-8 h-8 border border-border flex items-center justify-center shrink-0 mt-0.5'>
                       <HiMail size={14} className='text-gold' />
                     </div>
                     <div>
                       <p className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-0.5'>Email</p>
-                      <a href='mailto:info@worldofstone.co.za' className='text-sm hover:text-gold transition-colors'>
-                        info@worldofstone.co.za
+                      <a href={`mailto:${CONTACT_EMAIL}`} className='text-sm hover:text-gold transition-colors'>
+                        {CONTACT_EMAIL}
                       </a>
                     </div>
                   </div>
+                  )}
 
                   <div className='flex items-start gap-3'>
                     <div className='w-8 h-8 border border-border flex items-center justify-center shrink-0 mt-0.5'>
@@ -152,9 +144,9 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                     <div>
                       <p className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-0.5'>Location</p>
                       <a href={MAPS_URL} target='_blank' rel='noopener noreferrer' className='text-sm hover:text-gold transition-colors'>
-                        106 Bejucal Road, Cunupia, Trinidad
+                        {SHOWROOM_ADDRESS}
                       </a>
-                      <p className='text-xs text-foreground-muted mt-0.5'>Mon–Fri 8am–5pm · Sat 9am–1pm</p>
+                      <p className='text-xs text-foreground-muted mt-0.5'>{SHOWROOM_HOURS_SHORT}</p>
                     </div>
                   </div>
 
@@ -183,19 +175,21 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                   title='World of Stone location'
                 />
               </div>
-            </motion.div>
+            </div>
 
             {/* Form */}
-            <motion.div className='lg:col-span-3' initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5, delay: 0.15, ease: 'easeOut' }}>
+            <div className='page-enter-late lg:col-span-3'>
               <h2 className='font-display text-2xl font-semibold mb-6'>Send a Message</h2>
 
-              <form onSubmit={handleSubmit} className='space-y-5'>
+              <form onSubmit={handleSubmit} className='relative space-y-5'>
+                <HoneypotField />
                 <div className='grid grid-cols-1 sm:grid-cols-2 gap-5'>
                   <div>
-                    <label className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Your Name *</label>
+                    <label htmlFor='contact-name' className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Your Name *</label>
                     <input
                       type='text'
-                      name='name'
+                      id='contact-name'
+                      name='name' autoComplete='name'
                       value={form.name}
                       onChange={handleChange}
                       required
@@ -204,10 +198,11 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                     />
                   </div>
                   <div>
-                    <label className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Phone Number *</label>
+                    <label htmlFor='contact-phone' className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Phone Number *</label>
                     <input
                       type='tel'
-                      name='phone'
+                      id='contact-phone'
+                      name='phone' autoComplete='tel' inputMode='tel'
                       value={form.phone}
                       onChange={handleChange}
                       required
@@ -218,10 +213,11 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                 </div>
 
                 <div>
-                  <label className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Email Address</label>
+                  <label htmlFor='contact-email' className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Email Address</label>
                   <input
                     type='email'
-                    name='email'
+                    id='contact-email'
+                      name='email' autoComplete='email'
                     value={form.email}
                     onChange={handleChange}
                     placeholder='john@example.com'
@@ -230,9 +226,10 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                 </div>
 
                 <div>
-                  <label className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Subject</label>
+                  <label htmlFor='contact-subject' className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Subject</label>
                   <select
-                    name='subject'
+                    id='contact-subject'
+                      name='subject'
                     value={form.subject}
                     onChange={handleChange}
                     className='w-full bg-surface border border-border text-foreground text-sm px-4 py-3 focus:outline-none focus:border-gold transition-colors'
@@ -247,9 +244,10 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                 </div>
 
                 <div>
-                  <label className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Message *</label>
+                  <label htmlFor='contact-message' className='text-xs font-semibold uppercase tracking-wider text-foreground-muted mb-2 block'>Message *</label>
                   <textarea
-                    name='message'
+                    id='contact-message'
+                      name='message'
                     value={form.message}
                     onChange={handleChange}
                     required
@@ -281,10 +279,10 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
 
                 <p className='text-[11px] text-foreground-muted text-center'>Your details will open WhatsApp pre-filled — just hit send for instant delivery.</p>
               </form>
-            </motion.div>
+            </div>
           </div>
         </div>
-      </motion.main>
+      </main>
       <Footer />
       <WhatsAppButton variant='floating' />
     </>

@@ -5,8 +5,9 @@ import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import TestimonialForm from '@/components/TestimonialForm';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
+import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 
-const SITE_URL = 'https://worldofstone.co.za';
+const SITE_URL = getSiteUrl();
 
 export const metadata: Metadata = {
   title: 'Share Your Testimonial | World of Stone',
@@ -18,11 +19,12 @@ export const metadata: Metadata = {
     title: 'Share Your Testimonial | World of Stone',
     description: "Share your experience with World of Stone. We'd love to hear about your stone project!",
     url: `${SITE_URL}/testimonials`,
+    images: [SHARE_IMAGE],
   },
 };
 
 export default function TestimonialsPage() {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || SITE_URL;
+  const siteUrl = SITE_URL;
 
   return (
     <>
@@ -34,7 +36,7 @@ export default function TestimonialsPage() {
         ]}
       />
       <Navbar />
-      <main className='min-h-screen pt-24 pb-16'>
+      <main id='main-content' className='min-h-screen pt-24 pb-16'>
         <div className='max-w-2xl mx-auto px-6 lg:px-8'>
           <Suspense fallback={<div className='text-sm text-foreground-muted py-10'>Loading testimonial form...</div>}>
             <TestimonialForm />

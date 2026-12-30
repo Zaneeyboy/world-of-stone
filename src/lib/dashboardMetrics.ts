@@ -5,13 +5,13 @@
 
 import { getAllProductsAdmin, getProductEventTrend, getProducts } from './firestore';
 import { getLeads, getLeadConversionStats } from './firestore';
-import { getInvoices, getInvoiceStats } from './firestore';
-import type { Lead, Invoice } from '@/types';
+import { getInvoices } from './firestore';
+import { invoicedUnpaidTTD, paymentsReceived, sumReceivedRevenue } from './revenue';
 
 export interface DashboardMetrics {
   revenue: {
     total: number;
-    trend: number;
+    trend: number | null;
     currencyTTD: number;
     currencyUSD: number;
   };
@@ -19,13 +19,14 @@ export interface DashboardMetrics {
     total: number;
     newCount: number;
     conversionRate: number;
-    trend: number;
+    trend: number | null;
   };
   invoices: {
     pendingCount: number;
     totalValue: number;
     overdueValue: number;
-    trend: number;
+    invoicedUnpaidTTD: number;
+    trend: number | null;
   };
   products: {
     mostViewedName: string;
@@ -46,36 +47,20 @@ export interface LeadFunnelData {
   value: number;
 }
 
-/**
- * Calculate revenue trend (compares revenue vs previous period)
- * For now, returns a static percentage. In production, track monthly data.
- */
-function calculateRevenueTrend(): number {
-  // TODO: Compare current month vs previous month
-  return 12;
-}
+const DAY = 86_400_000;
 
-/**
- * Calculate lead trend
- */
-function calculateLeadTrend(totalLeads: number): number {
-  // TODO: Compare current week vs previous week
-  return 5;
-}
-
-/**
- * Calculate invoice trend
- */
-function calculateInvoiceTrend(): number {
-  // TODO: Compare current month vs previous month
-  return -3; // Fewer invoices (negative trend)
+/** Percent change between the last `days` and the same stretch before it. Null when there is nothing to compare with. */
+export function percentChange(items: { at?: number; value: number }[], days: number, now = Date.now()): number | null {
+  const total = (from: number, to: number) => items.reduce((sum, { at, value }) => (at && at > from && at <= to ? sum + value : sum), 0);
+  const before = total(now - 2 * days * DAY, now - days * DAY);
+  return before ? ((total(now - days * DAY, now) - before) / before) * 100 : null;
 }
 
 /**
  * Get main dashboard metrics
  */
 export async function getDashboardMetrics(): Promise<DashboardMetrics> {
-  const [products, leads, invoices, leadsStats, invoicesStats] = await Promise.all([getAllProductsAdmin(), getLeads(), getInvoices(), getLeadConversionStats(), getInvoiceStats()]);
+  const [products, leads, invoices, leadsStats] = await Promise.all([getAllProductsAdmin(), getLeads(), getInvoices(), getLeadConversionStats()]);
 
   // Calculate product insights
   const sortedByViews = [...products].sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0));
@@ -84,8 +69,9 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
   const mostViewed = sortedByViews[0];
   const highestInterest = sortedByInquiries[0];
 
-  // Calculate revenue from paid invoices
-  const totalRevenueTTD = invoicesStats?.totalPaid ?? 0;
+  // Revenue is money actually received, including part payments.
+  const totalRevenueTTD = sumReceivedRevenue(invoices);
+  const unpaidInvoicedTTD = invoicedUnpaidTTD(invoices);
   const exchangeRate = parseFloat(process.env.NEXT_PUBLIC_TTD_USD_RATE || '6.78');
   const totalRevenueUSD = totalRevenueTTD / exchangeRate;
 
@@ -108,7 +94,11 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
   return {
     revenue: {
       total: totalRevenueTTD,
-      trend: calculateRevenueTrend(),
+      trend: percentChange(
+        invoices.flatMap((invoice) => paymentsReceived(invoice).map((payment) => ({ at: payment.paidAt, value: payment.amountTTD }))),
+        30,
+        now,
+      ),
       currencyTTD: totalRevenueTTD,
       currencyUSD: totalRevenueUSD,
     },
@@ -116,13 +106,14 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
       total: leads.length,
       newCount: newLeads,
       conversionRate: leadsStats?.conversionRate ?? 0,
-      trend: calculateLeadTrend(leads.length),
+      trend: percentChange(leads.map((l) => ({ at: l.createdAt, value: 1 })), 7, now),
     },
     invoices: {
       pendingCount: pendingInvoices.length,
       totalValue: pendingValue,
       overdueValue: overdueValue,
-      trend: calculateInvoiceTrend(),
+      invoicedUnpaidTTD: unpaidInvoicedTTD,
+      trend: percentChange(invoices.map((i) => ({ at: i.issuedAt, value: 1 })), 30, now),
     },
     products: {
       mostViewedName: mostViewed?.name ?? 'N/A',
@@ -146,7 +137,6 @@ export async function getProductTrendData(limit = 5): Promise<ProductTrendData[]
  */
 export async function getLeadFunnelData(): Promise<LeadFunnelData[]> {
   const leads = await getLeads();
-  const stats = await getLeadConversionStats();
 
   const statusCounts = {
     new: leads.filter((l) => l.status === 'new').length,
@@ -222,23 +212,25 @@ export async function getRevenueHeatmapData(): Promise<Array<{ product: string; 
   });
 
   // Group invoices by material name and date
-  invoices
-    .filter((inv) => inv.status === 'paid')
-    .forEach((invoice) => {
-      invoice.lineItems?.forEach((item) => {
-        const materialName = item.materialName || item.description;
-        if (materialMap.has(materialName)) {
-          const dateStr = new Date(invoice.paidAt || invoice.issuedAt).toISOString().split('T')[0];
-          const dateMap = materialMap.get(materialName)!;
-          if (!dateMap.has(dateStr)) {
-            dateMap.set(dateStr, { count: 0, revenue: 0 });
-          }
-          const entry = dateMap.get(dateStr)!;
-          entry.count += 1;
-          entry.revenue += item.unitPrice * item.quantity;
+  invoices.forEach((invoice) => {
+    const received = paymentsReceived(invoice).reduce((sum, payment) => sum + payment.amountTTD, 0);
+    if (received <= 0) return;
+    const paidAt = paymentsReceived(invoice).at(-1)?.paidAt || invoice.paidAt || invoice.issuedAt;
+    invoice.lineItems?.forEach((item) => {
+      const materialName = item.materialName || item.description;
+      if (materialMap.has(materialName)) {
+        const dateStr = new Date(paidAt).toISOString().split('T')[0];
+        const dateMap = materialMap.get(materialName)!;
+        if (!dateMap.has(dateStr)) {
+          dateMap.set(dateStr, { count: 0, revenue: 0 });
         }
-      });
+        const entry = dateMap.get(dateStr)!;
+        entry.count += 1;
+        const lineShare = invoice.totalTTD > 0 ? received * ((item.lineTotal || item.unitPrice * item.quantity) / invoice.totalTTD) : 0;
+        entry.revenue += lineShare;
+      }
     });
+  });
 
   // Convert to heatmap format
   materialMap.forEach((dateMap, materialName) => {
@@ -261,7 +253,7 @@ export async function getRevenueHeatmapData(): Promise<Array<{ product: string; 
  */
 export async function getSourceAttributionData(): Promise<Array<{ source: string; totalLeads: number; converted: number; revenue: number }>> {
   const leads = await getLeads();
-  const invoices = await getInvoices().then((invs) => invs.filter((inv) => inv.status === 'paid'));
+  const invoices = await getInvoices();
 
   const sourceMap = new Map<string, { totalLeads: number; converted: number; revenue: number }>();
 
@@ -286,13 +278,13 @@ export async function getSourceAttributionData(): Promise<Array<{ source: string
   // Attribute revenue to sources based on leads
   invoices.forEach((invoice) => {
     // Find the lead that generated this invoice
-    const leadId = leads.find((l) => l.id === invoice.linkedJobId || l.clientEmail === invoice.clientEmail)?.id;
+    const leadId = leads.find((l) => l.id === invoice.linkedJobId || (l.clientEmail && l.clientEmail === invoice.clientEmail))?.id;
     if (leadId) {
       const lead = leads.find((l) => l.id === leadId);
       if (lead) {
         const sourceData = sourceMap.get(lead.source);
         if (sourceData) {
-          sourceData.revenue += invoice.totalTTD || 0;
+          sourceData.revenue += paymentsReceived(invoice).reduce((sum, payment) => sum + payment.amountTTD, 0);
         }
       }
     }

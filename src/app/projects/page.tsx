@@ -4,10 +4,11 @@ import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import PageWrapper from '@/components/PageWrapper';
 import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
-import { getProjects } from '@/lib/firestore';
+import { getPublicProjects } from '@/lib/publicData';
 import ProjectsClient from './ProjectsClient';
+import { absoluteUrl, getSiteUrl } from '@/lib/seo/config';
 
-const SITE_URL = 'https://worldofstone.co.za';
+const SITE_URL = getSiteUrl();
 
 export const metadata: Metadata = {
   title: 'Our Projects',
@@ -19,14 +20,15 @@ export const metadata: Metadata = {
     title: 'Our Projects | World of Stone',
     description: 'Browse completed stone installation projects across residential and commercial spaces.',
     url: `${SITE_URL}/projects`,
+    images: [{ url: absoluteUrl('/og/projects'), width: 1200, height: 630, alt: 'Finished kitchens and spaces by World of Stone', type: 'image/png' }],
   },
 };
 
-export const revalidate = 60;
+export const revalidate = 86400;
 
 export default async function ProjectsPage() {
-  const projects = await getProjects().catch(() => []);
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://worldofstone.co.za';
+  const projects = await getPublicProjects();
+  const siteUrl = getSiteUrl();
   const projectsJsonLd = {
     '@context': 'https://schema.org',
     '@graph': [

@@ -3,7 +3,7 @@ import Image from 'next/image';
 import type { Product, Promotion } from '@/types';
 import { motion } from 'framer-motion';
 import cfImageLoader from '@/lib/cfImageLoader';
-import { trackEvent } from '@/lib/firestore';
+import { trackEvent } from '@/lib/track';
 
 const availabilityLabel: Record<Product['availability'], string> = {
   in_stock: 'In Stock',
@@ -137,8 +137,8 @@ export default function ProductCard({ product, promotions = [], eager = false }:
               <div className='pointer-events-none absolute inset-0 bg-linear-to-t from-black/72 via-black/24 to-transparent' />
             </motion.div>
           ) : (
-            <div className='absolute inset-0 flex items-center justify-center bg-surface-2 stone-texture'>
-              <span className='text-xs uppercase tracking-widest text-foreground-muted'>No image</span>
+            <div className='absolute inset-0 flex items-center justify-center bg-stone-700'>
+              <span className='text-sm text-white/80'>Photo coming soon</span>
             </div>
           )}
 
