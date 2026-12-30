@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
-import { Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { logServerEvent } from '@/lib/serverObservability';
 import { isAuthorizedCronRequest } from '@/lib/cronAuth';
@@ -8,8 +7,10 @@ import { isAuthorizedCronRequest } from '@/lib/cronAuth';
 export const runtime = 'nodejs';
 
 async function publishDueScheduledPosts(nowMs: number): Promise<number> {
-  const dueTimestamp = Timestamp.fromMillis(nowMs);
-  const snap = await adminDb.collection('blog_posts').where('status', '==', 'scheduled').where('scheduledFor', '<=', dueTimestamp).get();
+  // The admin blog page saves scheduledFor as epoch milliseconds (a number), so
+  // compare against a number: Firestore never matches a number against a Timestamp.
+  // This query needs the blog_posts (status, scheduledFor) index in firestore.indexes.json.
+  const snap = await adminDb.collection('blog_posts').where('status', '==', 'scheduled').where('scheduledFor', '<=', nowMs).get();
 
   if (snap.empty) return 0;
 
