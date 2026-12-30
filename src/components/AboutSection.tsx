@@ -23,7 +23,7 @@ const pillars = [
 
 export default function AboutSection() {
   return (
-    <section className='py-32 md:py-40 px-6 lg:px-8 bg-surface'>
+    <section className='py-32 md:py-40 px-6 lg:px-8 bg-surface overflow-hidden'>
       <div className='max-w-7xl mx-auto'>
         <div className='grid grid-cols-1 lg:grid-cols-2 gap-16 lg:gap-32 items-center'>
           {/* Left — Content */}
