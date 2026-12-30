@@ -10,13 +10,13 @@ import { getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 const SITE_URL = getSiteUrl();
 
 export const metadata: Metadata = {
-  title: 'Share Your Testimonial | World of Stone',
+  title: 'Share Your Testimonial',
   description: "Share your experience with World of Stone. We'd love to hear about your stone project!",
   alternates: {
     canonical: `${SITE_URL}/testimonials`,
   },
   openGraph: {
-    title: 'Share Your Testimonial | World of Stone',
+    title: 'Share Your Testimonial',
     description: "Share your experience with World of Stone. We'd love to hear about your stone project!",
     url: `${SITE_URL}/testimonials`,
     images: [SHARE_IMAGE],
@@ -36,7 +36,7 @@ export default function TestimonialsPage() {
         ]}
       />
       <Navbar />
-      <main id='main-content' className='min-h-screen pt-24 pb-16'>
+      <main id='main-content' tabIndex={-1} className='min-h-screen pt-24 pb-16 focus:outline-none'>
         <div className='max-w-2xl mx-auto px-6 lg:px-8'>
           <Suspense fallback={<div className='text-sm text-foreground-muted py-10'>Loading testimonial form...</div>}>
             <TestimonialForm />

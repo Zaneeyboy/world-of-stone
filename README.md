@@ -1,3 +1,7 @@
+World of Stone — public site and admin for the Cunupia workshop.
+
+Agents start at [`AGENTS.md`](AGENTS.md), then [`DESIGN.md`](DESIGN.md) and [`ROADMAP.md`](ROADMAP.md).
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

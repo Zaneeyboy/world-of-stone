@@ -35,7 +35,7 @@ export default async function SupportPage() {
   return (
     <>
       <Navbar />
-      <main id='main-content' className='bg-background'>
+      <main id='main-content' tabIndex={-1} className='bg-background focus:outline-none'>
         {faqJsonLd && <script type='application/ld+json' dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
         <section className='pt-36 pb-16 px-6'>
           <div className='max-w-2xl mx-auto text-center'>

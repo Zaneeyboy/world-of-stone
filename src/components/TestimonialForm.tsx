@@ -93,7 +93,8 @@ export default function TestimonialForm() {
       for (const file of allowed) {
         const initRes = await fetch('/api/testimonial-upload', { method: 'POST' });
         if (!initRes.ok) {
-          throw new Error('Failed to initialize upload');
+          const { error } = (await initRes.json().catch(() => ({}))) as { error?: string };
+          throw new Error(error || 'Failed to initialize upload');
         }
 
         const { uploadURL, id } = (await initRes.json()) as { uploadURL: string; id: string };
@@ -116,7 +117,7 @@ export default function TestimonialForm() {
       toast.success(`${uploaded.length} image(s) uploaded.`);
     } catch (error) {
       console.error(error);
-      toast.error('Some images failed to upload. Please try again.');
+      toast.error(error instanceof Error && error.message ? error.message : 'Some images failed to upload. Please try again.');
     } finally {
       setUploadingImages(false);
     }
@@ -197,7 +198,7 @@ export default function TestimonialForm() {
     <form onSubmit={handleSubmit} className='space-y-6'>
       {/* Header */}
       <div className='mb-8'>
-        <h2 className='text-3xl font-bold text-foreground mb-2'>Share Your Experience</h2>
+        <h1 className='font-display text-3xl font-semibold text-foreground mb-2'>Share Your Experience</h1>
         <p className='text-foreground-muted'>We&apos;d love to hear about your experience with World of Stone</p>
       </div>
 

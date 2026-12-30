@@ -72,7 +72,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps) {
         </div>
       </header>
 
-      <main id='main-content' className='max-w-2xl mx-auto px-6 py-12'>
+      <main id='main-content' tabIndex={-1} className='max-w-2xl mx-auto px-6 py-12 focus:outline-none'>
         {error && (
           <div className='flex flex-col items-center py-24 text-center gap-4'>
             <HiExclamationCircle size={40} className='text-foreground-muted' />

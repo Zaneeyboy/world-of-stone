@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { SHOWROOM_ADDRESS, SHOWROOM_HOURS_SHORT, SHOWROOM_LOCALITY, SHOWROOM_MAPS_URL, SHOWROOM_STREET, YEARS_IN_BUSINESS } from '@/lib/siteFacts';
 import Image from 'next/image';
-import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import WhatsAppButton from '@/components/WhatsAppButton';

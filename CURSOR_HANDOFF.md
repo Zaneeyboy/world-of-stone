@@ -1,5 +1,7 @@
 # Cursor handoff — World of Stone (2026-12-28)
 
+> Historical. PRs #1–#14 merged to `main` on 30 Dec 2026. Current tracker: [`ROADMAP.md`](ROADMAP.md). Agent entry: [`AGENTS.md`](AGENTS.md). Design: [`DESIGN.md`](DESIGN.md).
+
 ## Where it stands
 - PRs #1 to #12 are open, stacked in order (#1 into `revamp`, each next one on the one before). #13 adds this file. Merge order: #1 → #13.
 - **Waits on Zane:** approve the privacy page wording (PR #4; suggested: add one line that new enquiries are emailed through Resend, PR #5 uses it). Until then nothing merges.

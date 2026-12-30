@@ -46,12 +46,12 @@ export default function BlogShareActions({ title, excerpt, url }: Props) {
       className='rounded-2xl border border-gold/35 bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.25),transparent_48%),linear-gradient(135deg,rgba(250,246,233,0.95),rgba(255,255,255,0.98))] p-5 sm:p-6 shadow-[0_12px_30px_rgba(139,91,16,0.12)]'
       aria-label='Share this article'
     >
-      <p className='text-[11px] uppercase tracking-[0.18em] text-[#8b5b10] mb-2'>Share This Article</p>
+      <p className='text-[11px] uppercase tracking-[0.18em] text-gold mb-2'>Share This Article</p>
       <p className='text-sm text-foreground-muted mb-4'>Help others discover this guide by sharing it across your networks.</p>
       <div className='flex flex-wrap gap-2.5'>
         <Dialog.Root open={open} onOpenChange={setOpen}>
           <Dialog.Trigger asChild>
-            <button type='button' className='inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#8b5b10] text-white text-sm font-semibold hover:bg-[#734a0d] transition-colors'>
+            <button type='button' className='inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-gold text-white text-sm font-semibold hover:bg-gold-light transition-colors'>
               Share
             </button>
           </Dialog.Trigger>
@@ -106,7 +106,7 @@ export default function BlogShareActions({ title, excerpt, url }: Props) {
                 </a>
                 <a
                   href={links.email}
-                  className='inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#8b5b10]/35 bg-[#8b5b10]/10 text-sm text-[#6e470d] hover:bg-[#8b5b10]/18 transition-all duration-300 opacity-0 translate-y-2 group-data-[state=open]:opacity-100 group-data-[state=open]:translate-y-0 delay-[250ms]'
+                  className='inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gold/35 bg-gold/10 text-sm text-gold hover:bg-gold/20 transition-all duration-300 opacity-0 translate-y-2 group-data-[state=open]:opacity-100 group-data-[state=open]:translate-y-0 delay-[250ms]'
                 >
                   <HiOutlineMail size={14} />
                   Email
@@ -136,7 +136,7 @@ export default function BlogShareActions({ title, excerpt, url }: Props) {
         <button
           type='button'
           onClick={copyLink}
-          className='inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg border border-[#d4af37]/60 bg-white/75 text-sm text-foreground hover:border-[#b88d20] transition-colors'
+          className='inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg border border-gold/60 bg-white/75 text-sm text-foreground hover:border-gold transition-colors'
         >
           <HiLink size={14} />
           {copied ? 'Copied' : 'Copy Link'}

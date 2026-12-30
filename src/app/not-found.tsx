@@ -15,7 +15,7 @@ export default function NotFound() {
   return (
     <>
       <Navbar />
-      <main id='main-content' className='relative flex min-h-[70vh] items-center overflow-hidden bg-background px-6 pt-32 pb-20'>
+      <main id='main-content' tabIndex={-1} className='relative flex min-h-[70vh] items-center overflow-hidden bg-background px-6 pt-32 pb-20 focus:outline-none'>
         <div className='pointer-events-none absolute inset-0 opacity-25' aria-hidden>
           <StoneSurface kind='calacatta' id='nf-stone' className='h-full w-full' />
         </div>

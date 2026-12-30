@@ -78,7 +78,7 @@ export default function BlogContentRenderer({ body }: Props) {
                 {items.map((item, idx) => (
                   <li key={`${block.id}-source-${idx}`}>
                     {isHttpUrl(item) ? (
-                      <a href={item} target='_blank' rel='noopener noreferrer' className='text-[#8b5b10] hover:text-[#734a0d] underline underline-offset-2 break-all'>
+                      <a href={item} target='_blank' rel='noopener noreferrer' className='text-gold hover:text-gold-light underline underline-offset-2 break-all'>
                         {item}
                       </a>
                     ) : (

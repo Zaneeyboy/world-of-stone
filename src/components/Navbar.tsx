@@ -78,19 +78,28 @@ export default function Navbar() {
           <Link href='/admin/login' className='p-2 transition-colors text-foreground-muted hover:text-foreground' aria-label='Admin'>
             <HiLockClosed size={16} />
           </Link>
-          <Link href='/contact' className='px-6 py-2.5 text-sm font-semibold rounded-lg bg-[#c7691f] hover:bg-[#b95f1d] text-white transition-all duration-200 shadow-md hover:shadow-lg'>
+          <Link href='/contact' className='px-6 py-2.5 text-sm font-semibold rounded-lg bg-gold hover:bg-gold-light text-white transition-all duration-200 shadow-md hover:shadow-lg'>
             Get Quote
           </Link>
         </div>
 
         {/* Mobile toggle */}
-        <button suppressHydrationWarning onClick={() => setOpen(!open)} className='lg:hidden p-2 transition-colors text-foreground hover:text-gold' aria-label='Toggle menu'>
+        <button
+          type='button'
+          suppressHydrationWarning
+          onClick={() => setOpen(!open)}
+          className='lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center p-2 transition-colors text-foreground hover:text-gold'
+          aria-label={open ? 'Close menu' : 'Open menu'}
+          aria-expanded={open}
+          aria-controls='mobile-nav'
+        >
           {open ? <HiX size={24} /> : <HiMenu size={24} />}
         </button>
       </nav>
       <AnimatePresence>
         {open && (
           <motion.div
+            id='mobile-nav'
             className='lg:hidden overflow-hidden bg-white/95 backdrop-blur-md border-t border-border'
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}

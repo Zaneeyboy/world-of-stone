@@ -127,7 +127,7 @@ export default function ShowroomClient({ stones }: { stones: ShowroomStone[] }) 
         </div>
       </header>
 
-      <main id='main-content' className='max-w-6xl mx-auto px-4 py-5'>
+      <main id='main-content' tabIndex={-1} className='max-w-6xl mx-auto px-4 py-5 focus:outline-none'>
         {stones.length === 0 ? (
           <p className='py-20 text-center text-white/60'>No materials yet. Add stones with photos in the admin and they will show here.</p>
         ) : shown.length === 0 ? (

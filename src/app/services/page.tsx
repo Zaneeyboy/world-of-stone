@@ -210,7 +210,7 @@ export default function ServicesPage() {
             </div>
             <h1 className='font-display text-5xl md:text-6xl font-semibold leading-tight max-w-2xl text-foreground'>
               Stone, Supplied &<br />
-              <span className='font-semibold text-[#8b5b10] [text-shadow:0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(0,0,0,0.16)]'>Expertly Installed.</span>
+              <span className='font-semibold text-gold [text-shadow:0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(0,0,0,0.16)]'>Expertly Installed.</span>
             </h1>
             <p className='mt-6 text-foreground/85 text-base leading-relaxed max-w-xl'>
               From a single kitchen countertop to complete project fit-outs, World of Stone supplies, fabricates, and installs the materials we stock for residential and commercial clients across
@@ -341,7 +341,7 @@ export default function ServicesPage() {
             <h2 className='font-display text-4xl md:text-5xl font-light text-foreground mb-6 leading-tight'>
               Ready to Start
               <br />
-              <span className='italic text-[#8b5b10] [text-shadow:0_1px_0_rgba(255,255,255,0.55),0_2px_8px_rgba(0,0,0,0.1)]'>Your Project?</span>
+              <span className='italic text-gold [text-shadow:0_1px_0_rgba(255,255,255,0.55),0_2px_8px_rgba(0,0,0,0.1)]'>Your Project?</span>
             </h2>
             <p className='text-foreground-muted text-sm leading-relaxed max-w-md mx-auto mb-4'>
               Contact us to discuss your project, request a quote, or visit our showroom. We work with clients across Trinidad & Tobago.

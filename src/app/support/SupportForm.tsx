@@ -37,16 +37,31 @@ export default function SupportForm() {
     <form onSubmit={submit} className='relative space-y-3'>
       <HoneypotField />
       <div className='grid gap-3 sm:grid-cols-2'>
-        <input required aria-label='Your name' placeholder='Your name' autoComplete='name' value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputClass} />
-        <input required aria-label='Phone number' placeholder='Phone number' autoComplete='tel' inputMode='tel' value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputClass} />
+        <div>
+          <label htmlFor='support-name' className='mb-2 block text-xs font-semibold uppercase tracking-wider text-foreground-muted'>
+            Your name
+          </label>
+          <input id='support-name' required placeholder='Your name' autoComplete='name' value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputClass} />
+        </div>
+        <div>
+          <label htmlFor='support-phone' className='mb-2 block text-xs font-semibold uppercase tracking-wider text-foreground-muted'>
+            Phone number
+          </label>
+          <input id='support-phone' required placeholder='Phone number' autoComplete='tel' inputMode='tel' value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputClass} />
+        </div>
       </div>
-      <textarea required aria-label='How can we help?' placeholder='How can we help?' rows={4} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className={inputClass} />
+      <div>
+        <label htmlFor='support-message' className='mb-2 block text-xs font-semibold uppercase tracking-wider text-foreground-muted'>
+          How can we help?
+        </label>
+        <textarea id='support-message' required placeholder='How can we help?' rows={4} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className={inputClass} />
+      </div>
       {error && (
         <p role='alert' className='text-sm text-red-700'>
           {error}
         </p>
       )}
-      <button type='submit' disabled={state === 'sending'} className='rounded-lg border border-foreground px-6 py-3 font-semibold text-foreground hover:bg-foreground hover:text-white disabled:opacity-60 transition-colors'>
+      <button type='submit' disabled={state === 'sending'} className='w-full rounded-lg bg-gold px-6 py-3 font-semibold text-white hover:bg-gold-light disabled:opacity-60 transition-colors'>
         {state === 'sending' ? 'Sending…' : 'Send message'}
       </button>
     </form>
