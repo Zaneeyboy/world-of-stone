@@ -1,20 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
-import { Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { logServerEvent } from '@/lib/serverObservability';
 import { isAuthorizedCronRequest } from '@/lib/cronAuth';
+import { isScheduledPostDue } from '@/lib/scheduledPosts';
 
 export const runtime = 'nodejs';
 
 async function publishDueScheduledPosts(nowMs: number): Promise<number> {
-  const dueTimestamp = Timestamp.fromMillis(nowMs);
-  const snap = await adminDb.collection('blog_posts').where('status', '==', 'scheduled').where('scheduledFor', '<=', dueTimestamp).get();
+  // Filter on status only and check the time here, so the query needs no
+  // composite Firestore index (there are only ever a handful of scheduled posts).
+  const snap = await adminDb.collection('blog_posts').where('status', '==', 'scheduled').get();
+  const due = snap.docs.filter((docSnap) => isScheduledPostDue(docSnap.get('scheduledFor'), nowMs));
 
-  if (snap.empty) return 0;
+  if (due.length === 0) return 0;
 
   const batch = adminDb.batch();
-  snap.docs.forEach((docSnap) => {
+  due.forEach((docSnap) => {
     batch.update(docSnap.ref, {
       status: 'published',
       publishedAt: nowMs,
@@ -22,7 +24,7 @@ async function publishDueScheduledPosts(nowMs: number): Promise<number> {
     });
   });
   await batch.commit();
-  return snap.size;
+  return due.length;
 }
 
 export async function GET(request: NextRequest) {
