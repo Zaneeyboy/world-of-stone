@@ -34,13 +34,13 @@ vi.mock('firebase/firestore', () => {
 
 describe('blog public visibility', () => {
   it('returns true for published posts', async () => {
-    const { isBlogPostPubliclyVisible } = await import('@/lib/firestore');
+    const { isBlogPostPubliclyVisible } = await import('@/lib/firestoreShared');
 
     expect(isBlogPostPubliclyVisible({ status: 'published' })).toBe(true);
   });
 
   it('returns true for scheduled posts at or before current time', async () => {
-    const { isBlogPostPubliclyVisible } = await import('@/lib/firestore');
+    const { isBlogPostPubliclyVisible } = await import('@/lib/firestoreShared');
 
     const now = Date.now();
     expect(isBlogPostPubliclyVisible({ status: 'scheduled', scheduledFor: now - 1 }, now)).toBe(true);
@@ -48,7 +48,7 @@ describe('blog public visibility', () => {
   });
 
   it('returns false for future scheduled posts and non-public statuses', async () => {
-    const { isBlogPostPubliclyVisible } = await import('@/lib/firestore');
+    const { isBlogPostPubliclyVisible } = await import('@/lib/firestoreShared');
 
     const now = Date.now();
     expect(isBlogPostPubliclyVisible({ status: 'scheduled', scheduledFor: now + 60_000 }, now)).toBe(false);

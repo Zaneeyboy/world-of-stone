@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mockRunTransaction = vi.fn();
 const mockDoc = vi.fn();
 
-vi.mock('firebase/firestore', () => ({
+vi.mock('@/lib/server/firestoreCompat', () => ({
+  db: { __mock: true },
   collection: vi.fn(),
   doc: (...args: unknown[]) => mockDoc(...args),
   getDoc: vi.fn(),
@@ -21,8 +22,12 @@ vi.mock('firebase/firestore', () => ({
   runTransaction: (...args: unknown[]) => mockRunTransaction(...args),
 }));
 
-vi.mock('@/lib/firebase', () => ({
-  db: { __mock: true },
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/server/siteRefresh', () => ({ refreshSite: async () => {} }));
+vi.mock('@/lib/server/imageCleanupServer', () => ({
+  cleanupBlogPostImages: async () => {},
+  cleanupOrphanedImages: async () => {},
+  cleanupProductImages: async () => {},
 }));
 
 describe('quote and invoice numbering', () => {
@@ -41,7 +46,7 @@ describe('quote and invoice numbering', () => {
       return cb(tx);
     });
 
-    const { getNextJobNumber } = await import('@/lib/firestore');
+    const { getNextJobNumber } = await import('@/lib/server/adminData');
     await expect(getNextJobNumber()).resolves.toBe('000000');
   });
 
@@ -55,7 +60,7 @@ describe('quote and invoice numbering', () => {
       return cb(tx);
     });
 
-    const { getNextJobNumber } = await import('@/lib/firestore');
+    const { getNextJobNumber } = await import('@/lib/server/adminData');
     await expect(getNextJobNumber()).resolves.toBe('000042');
   });
 
@@ -72,7 +77,7 @@ describe('quote and invoice numbering', () => {
       return cb(tx);
     });
 
-    const { getNextInvoiceNumber } = await import('@/lib/firestore');
+    const { getNextInvoiceNumber } = await import('@/lib/server/adminData');
     await expect(getNextInvoiceNumber()).resolves.toBe('INV-2026-009');
 
     vi.useRealTimers();
@@ -91,7 +96,7 @@ describe('quote and invoice numbering', () => {
       return cb(tx);
     });
 
-    const { getNextInvoiceNumber } = await import('@/lib/firestore');
+    const { getNextInvoiceNumber } = await import('@/lib/server/adminData');
     await expect(getNextInvoiceNumber()).resolves.toBe('INV-2026-001');
 
     vi.useRealTimers();
