@@ -4,7 +4,7 @@ import { createElement, type ReactElement } from 'react';
 import type { DocumentProps } from '@react-pdf/renderer';
 import { verifyAdminRequest } from '@/lib/serverAdminAuth';
 import { adminDb } from '@/lib/firebaseAdmin';
-import { mapInvoice } from '@/lib/firestore';
+import { mapInvoice } from '@/lib/firestoreShared';
 import { attachmentHeader } from '@/lib/contentDisposition';
 import { buildPocketCardQrDataUrl } from '@/lib/pdfQr';
 import { InvoiceDocument } from '@/lib/invoicePdf';

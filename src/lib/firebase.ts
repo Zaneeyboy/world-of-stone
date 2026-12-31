@@ -1,7 +1,5 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { browserLocalPersistence, connectAuthEmulator, getAuth, inMemoryPersistence, initializeAuth } from 'firebase/auth';
-import { getStorage } from 'firebase/storage';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -14,8 +12,8 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
-export const db = getFirestore(app);
-export const storage = getStorage(app);
+// Only Firebase Auth runs in the browser. All Firestore reads and writes go
+// through server code (src/lib/adminActions.ts and src/lib/publicData.ts).
 
 // Guard auth initialization — getAuth() throws at module-eval time when the
 // API key is absent (e.g. Vercel build without env vars). Auth is only used
@@ -38,7 +36,6 @@ export const auth: ReturnType<typeof getAuth> = (authInstance as any) ?? (null a
 
 // Local testing against the Firebase emulators, never the live data.
 if (process.env.NEXT_PUBLIC_USE_EMULATORS === '1' && typeof window !== 'undefined') {
-  connectFirestoreEmulator(db, '127.0.0.1', 8086);
   if (authInstance) connectAuthEmulator(authInstance, 'http://127.0.0.1:9099', { disableWarnings: true });
 }
 

@@ -1,8 +1,7 @@
 'use client';
 
 import { useAuth } from '@/lib/auth-context';
-import { db } from '@/lib/firebase';
-import { doc, getDoc } from 'firebase/firestore';
+import { checkAdminAccess } from '@/lib/adminActions';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -41,15 +40,14 @@ export default function AdminGuard({ children }: { children: ReactNode }) {
         }
 
         try {
-          const adminDoc = await getDoc(doc(db, 'admins', user.uid));
+          // The admins/{uid} check runs on the server, never from the browser.
+          const isAdmin = await checkAdminAccess(tokenResult.token);
           if (!cancelled) {
-            setHasAdminAccess(adminDoc.exists());
+            setHasAdminAccess(isAdmin);
           }
-        } catch (err) {
-          // When rules deny reading admins/{uid}, treat as non-admin.
+        } catch {
           if (!cancelled) {
-            const code = (err as { code?: string })?.code;
-            setHasAdminAccess(code !== 'permission-denied' ? false : false);
+            setHasAdminAccess(false);
           }
         }
       } finally {

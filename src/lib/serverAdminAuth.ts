@@ -1,3 +1,4 @@
+import 'server-only';
 import { NextRequest } from 'next/server';
 import { adminAuth, adminDb } from '@/lib/firebaseAdmin';
 
@@ -18,8 +19,8 @@ function getBearerToken(request: NextRequest): string | null {
   return token;
 }
 
-export async function verifyAdminRequest(request: NextRequest): Promise<AdminAuthResult> {
-  const token = getBearerToken(request);
+/** Checks a Firebase ID token and confirms the user is an admin (custom claim or admins/{uid} doc). */
+export async function verifyAdminToken(token: string | null | undefined): Promise<AdminAuthResult> {
   if (!token) {
     return { ok: false, status: 401, error: 'Missing bearer token' };
   }
@@ -47,4 +48,8 @@ export async function verifyAdminRequest(request: NextRequest): Promise<AdminAut
   } catch {
     return { ok: false, status: 401, error: 'Invalid or expired token' };
   }
+}
+
+export async function verifyAdminRequest(request: NextRequest): Promise<AdminAuthResult> {
+  return verifyAdminToken(getBearerToken(request));
 }

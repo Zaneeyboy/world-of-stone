@@ -5,12 +5,17 @@ import { paymentsReceived, revenueByMonth } from '@/lib/revenue';
 import { localDateTimeInput, ttDateInput, ttDateInputToMs } from '@/lib/ttDates';
 import type { Invoice, InvoiceStatus } from '@/types';
 
-// A small stand-in for the browser database, so the real save functions run.
+// A small stand-in for the server database, so the real save functions run.
 const GONE = Symbol('deleteField');
 const { store } = vi.hoisted(() => ({ store: new Map<string, Record<string, unknown>>() }));
-vi.mock('@/lib/firebase', () => ({ db: {}, auth: {} }));
-vi.mock('@/lib/refreshSite', () => ({ refreshSite: async () => {} }));
-vi.mock('firebase/firestore', async (original) => {
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/server/siteRefresh', () => ({ refreshSite: async () => {} }));
+vi.mock('@/lib/server/imageCleanupServer', () => ({
+  cleanupBlogPostImages: async () => {},
+  cleanupOrphanedImages: async () => {},
+  cleanupProductImages: async () => {},
+}));
+vi.mock('@/lib/server/firestoreCompat', () => {
   type Ref = { path: string; id: string };
   let auto = 0;
   const ref = (path: string): Ref => ({ path, id: path.split('/').pop()! });
@@ -27,7 +32,12 @@ vi.mock('firebase/firestore', async (original) => {
   };
   type Query = { name: string; filters: Array<[string, unknown]> };
   return {
-    ...(await original<object>()),
+    db: {},
+    Timestamp: class {},
+    limit: () => null,
+    increment: (n: number) => n,
+    addDoc: async () => ({ id: `auto${++auto}` }),
+    setDoc: async () => {},
     collection: (_db: unknown, name: string) => ({ name, filters: [] }),
     doc: (a: Query, ...rest: string[]) => ref(rest.length ? rest.join('/') : `${a.name}/auto${++auto}`),
     where: (field: string, _op: string, value: unknown) => [field, value],
@@ -126,7 +136,7 @@ describe('PDF names', () => {
 describe('invoices and their job stay in step', () => {
   const day = ttDateInputToMs('2027-01-04');
   const make = async (paymentNowAmountTTD = 0, status: InvoiceStatus = 'issued') => {
-    const { createInvoiceFromJob } = await import('@/lib/firestore');
+    const { createInvoiceFromJob } = await import('@/lib/server/adminData');
     return createInvoiceFromJob({ linkedJobId: 'job', status, issuedAt: day, dueAt: day, paymentNowAmountTTD } as Parameters<typeof createInvoiceFromJob>[0]);
   };
   const job = () => store.get('jobs/job')!;
@@ -142,7 +152,7 @@ describe('invoices and their job stay in step', () => {
   });
 
   it('deleting the only invoice clears its number from the job', async () => {
-    const { deleteInvoice } = await import('@/lib/firestore');
+    const { deleteInvoice } = await import('@/lib/server/adminData');
     const id = await make();
     expect(job()).toMatchObject({ status: 'invoiced' });
     expect(job().invoiceNumber).toMatch(/^INV-/);
@@ -153,7 +163,7 @@ describe('invoices and their job stay in step', () => {
   });
 
   it('a cancelled invoice frees the job to be invoiced again and stays cancelled', async () => {
-    const { cancelInvoice, saveInvoiceDetails } = await import('@/lib/firestore');
+    const { cancelInvoice, saveInvoiceDetails } = await import('@/lib/server/adminData');
     const id = await make();
     await cancelInvoice(id);
     expect(job().status).toBe('completed');
@@ -163,14 +173,14 @@ describe('invoices and their job stay in step', () => {
   });
 
   it('a job with an invoice can’t be deleted', async () => {
-    const { deleteJob } = await import('@/lib/firestore');
+    const { deleteJob } = await import('@/lib/server/adminData');
     await make(100);
     await expect(deleteJob('job')).rejects.toThrow(/has invoices/);
     expect(store.has('jobs/job')).toBe(true);
   });
 
   it('details can be emptied', async () => {
-    const { saveInvoiceDetails } = await import('@/lib/firestore');
+    const { saveInvoiceDetails } = await import('@/lib/server/adminData');
     const id = await make();
     await saveInvoiceDetails(id, { notes: 'Call first' });
     await saveInvoiceDetails(id, { notes: '' });

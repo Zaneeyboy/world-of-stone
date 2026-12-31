@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { unstable_cache } from 'next/cache';
 import { cache } from 'react';
 import { adminDb } from './firebaseAdmin';
-import { isBlogPostPubliclyVisible, mapBlogPost, mapInvoice, mapJob, mapProduct, mapProject, mapPromotion, mapTestimonial } from './firestore';
+import { isBlogPostPubliclyVisible, mapBlogPost, mapInvoice, mapJob, mapProduct, mapProject, mapPromotion, mapTestimonial } from './firestoreShared';
 import { invoiceForCustomer } from './jobBilling';
 import { cleanSettings, EMPTY_SETTINGS, type SiteSettings } from './siteSettings';
 import type { BlogPost, Invoice, Job, Product, Project, Promotion, Testimonial } from '@/types';
