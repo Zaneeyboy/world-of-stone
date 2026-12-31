@@ -128,7 +128,7 @@ body {
   background: var(--background);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(201, 168, 76, 0.3);
+  background: rgba(199, 105, 31, 0.3);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
@@ -142,7 +142,7 @@ body {
 
 /* Gold shimmer text */
 .text-gold-gradient {
-  background: linear-gradient(135deg, #c9a84c 0%, #e2c97e 40%, #f0dfa0 60%, #c9a84c 100%);
+  background: linear-gradient(135deg, #c7691f 0%, #d27b39 40%, #e8a36a 60%, #c7691f 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;

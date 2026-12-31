@@ -54,7 +54,7 @@ export default function ProductShareActions({ productId, title, description, url
         <Dialog.Trigger asChild>
           <button
             type='button'
-            className='inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#8b5b10]/50 bg-[#8b5b10] text-white text-sm font-semibold hover:bg-[#734a0d] transition-colors'
+            className='inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-gold/50 bg-gold text-white text-sm font-semibold hover:bg-gold-light transition-colors'
           >
             Share
           </button>
@@ -115,7 +115,7 @@ export default function ProductShareActions({ productId, title, description, url
               <a
                 href={links.email}
                 onClick={() => markShare('email')}
-                className='inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#8b5b10]/35 bg-[#8b5b10]/10 text-sm text-[#6e470d] hover:bg-[#8b5b10]/18 transition-all duration-300 opacity-0 translate-y-2 group-data-[state=open]:opacity-100 group-data-[state=open]:translate-y-0 delay-[250ms]'
+                className='inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gold/35 bg-gold/10 text-sm text-gold hover:bg-gold/20 transition-all duration-300 opacity-0 translate-y-2 group-data-[state=open]:opacity-100 group-data-[state=open]:translate-y-0 delay-[250ms]'
               >
                 <HiOutlineMail size={14} />
                 Email

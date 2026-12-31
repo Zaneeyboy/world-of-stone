@@ -23,7 +23,7 @@ const SLABS: Array<{ kind: StoneKind; name: string; href: string }> = [
 ];
 
 const chip =
-  'inline-flex items-center gap-2 rounded-full border border-foreground/15 bg-white/75 backdrop-blur-sm px-3 py-1.5 text-xs font-medium text-foreground hover:border-gold/55 hover:bg-white transition-colors';
+  'inline-flex min-h-11 items-center gap-2 rounded-full border border-foreground/15 bg-white/75 backdrop-blur-sm px-3 py-1.5 text-xs font-medium text-foreground hover:border-gold/55 hover:bg-white transition-colors';
 
 export default function HeroSection() {
   return (
@@ -47,7 +47,7 @@ export default function HeroSection() {
             Imported slabs and countertops for kitchens, bathrooms and commercial spaces across Trinidad &amp; Tobago, chosen with you in our Cunupia showroom, then cut and installed by our own team.
           </p>
 
-          <div className='hero-rise flex flex-col sm:flex-row gap-3' style={{ animationDelay: '240ms' }}>
+          <div className='hero-rise flex flex-col sm:flex-row gap-3 pr-20 sm:pr-0' style={{ animationDelay: '240ms' }}>
             <Link
               href='#visit'
               className='inline-flex items-center justify-center gap-2 px-7 py-4 bg-gold hover:bg-[#b95f1d] text-white font-semibold rounded-lg transition-colors duration-300 shadow-lg shadow-gold/20'

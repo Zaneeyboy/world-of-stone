@@ -72,7 +72,7 @@ export default function PromotionPopup({ promotions }: PromotionPopupProps) {
               <h2 className='font-display text-2xl font-semibold mb-3 mt-1'>{current.title}</h2>
               <p className='text-sm text-foreground-muted leading-relaxed'>{current.message}</p>
 
-              <button onClick={close} className='mt-6 w-full py-3 bg-gold hover:bg-gold-light text-background text-sm font-semibold uppercase tracking-wider transition-colors duration-200'>
+              <button onClick={close} className='mt-6 w-full rounded-lg py-3 bg-gold hover:bg-gold-light text-white text-sm font-semibold uppercase tracking-wider transition-colors duration-200'>
                 Learn More
               </button>
             </div>

@@ -338,7 +338,7 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
         <div className='absolute inset-0 bg-[radial-gradient(circle_at_80%_10%,rgba(212,175,55,0.18),transparent_40%),radial-gradient(circle_at_15%_85%,rgba(255,255,255,0.08),transparent_35%)]' />
         <div className='relative px-5 sm:px-6 lg:px-8 py-8 sm:py-10'>
           <p className='text-[11px] font-semibold tracking-[0.24em] uppercase text-gold mb-3'>Our Work</p>
-          <h2 className='font-display text-3xl sm:text-4xl lg:text-5xl font-semibold leading-[0.98] text-foreground'>Client Projects</h2>
+          <h1 className='font-display text-3xl sm:text-4xl lg:text-5xl font-semibold leading-[0.98] text-foreground'>Client Projects</h1>
           <p className='mt-3 max-w-2xl text-sm sm:text-base leading-relaxed text-foreground-muted'>
             Explore completed installations by location, material, and application. Search projects and refine quickly.
           </p>
@@ -352,10 +352,10 @@ export default function ProjectsClient({ projects }: { projects: Project[] }) {
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder='Search by project name, location, material, or use...'
-              className='w-full rounded-2xl bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(246,242,234,0.88))] border border-border text-foreground text-sm pl-10 pr-11 py-3.5 focus:outline-none focus:border-gold placeholder-foreground-muted/55 transition-colors'
+              className='w-full rounded-2xl bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(246,242,234,0.88))] border border-border text-foreground text-base pl-10 pr-11 py-3.5 focus:outline-none focus:border-gold placeholder-foreground-muted/55 transition-colors'
             />
             {searchInput && (
-              <button onClick={() => setSearchInput('')} className='absolute right-4 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground'>
+              <button type='button' aria-label='Clear search' onClick={() => setSearchInput('')} className='absolute right-3 top-1/2 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center text-foreground-muted hover:text-foreground'>
                 <HiX size={14} />
               </button>
             )}

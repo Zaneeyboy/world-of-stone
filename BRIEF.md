@@ -1,5 +1,7 @@
 # World of Stone — Comprehensive Project Brief
 
+> Historical snapshot from July 2026. Current design: [`DESIGN.md`](DESIGN.md). Current tracker: [`ROADMAP.md`](ROADMAP.md). Agents start at [`AGENTS.md`](AGENTS.md).
+
 **Last Updated**: 2026-07-02  
 **Project Location**: `C:\Users\zanem\OneDrive\Desktop\world-of-stone`  
 **Build Status**: ✅ Compiling successfully (14.5s, 0 TypeScript errors)

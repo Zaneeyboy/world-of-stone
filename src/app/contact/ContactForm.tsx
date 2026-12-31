@@ -45,6 +45,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
 
   const [form, setForm] = useState<FormState>(getInitialForm);
   const [status, setStatus] = useState<'idle' | 'sending' | 'success'>('idle');
+  const [error, setError] = useState('');
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -52,22 +53,34 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
     setStatus('sending');
 
-    // Saved in the background; keepalive lets it finish while WhatsApp opens.
-    fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, [HONEYPOT_NAME]: honeypotValue(e.currentTarget as HTMLFormElement) }), keepalive: true }).catch(() => {});
-
-    // Build pre-filled WhatsApp message and open it directly
+    // Open WhatsApp in the same click, then wait for the lead save so a blocked
+    // or failed request is not shown as sent.
     const waText = encodeURIComponent(
       `*New Inquiry — World of Stone*\n\nName: ${form.name}\nPhone: ${form.phone}\nEmail: ${form.email || '—'}\nSubject: ${form.subject}\n\n*Message:*\n${form.message}`,
     );
     window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${waText}`, '_blank', 'noopener,noreferrer');
 
-    setStatus('success');
-    setTimeout(() => {
-      setForm(getInitialForm());
+    try {
+      const res = await fetch('/api/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...form, [HONEYPOT_NAME]: honeypotValue(e.currentTarget as HTMLFormElement) }),
+        keepalive: true,
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'The website could not keep a copy of that message. Please send it on WhatsApp.');
+      setStatus('success');
+      setTimeout(() => {
+        setForm(getInitialForm());
+        setStatus('idle');
+      }, 3500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The website could not keep a copy of that message. Please send it on WhatsApp.');
       setStatus('idle');
-    }, 3500);
+    }
   };
 
   return (
@@ -181,7 +194,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
             <div className='page-enter-late lg:col-span-3'>
               <h2 className='font-display text-2xl font-semibold mb-6'>Send a Message</h2>
 
-              <form onSubmit={handleSubmit} className='relative space-y-5'>
+              <form onSubmit={handleSubmit} className='relative space-y-5 pr-16 sm:pr-0'>
                 <HoneypotField />
                 <div className='grid grid-cols-1 sm:grid-cols-2 gap-5'>
                   <div>
@@ -194,7 +207,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                       onChange={handleChange}
                       required
                       placeholder='John Smith'
-                      className='w-full bg-surface border border-border text-foreground text-sm px-4 py-3 focus:outline-none focus:border-gold placeholder-foreground-muted/50 transition-colors'
+                      className='w-full rounded-lg border border-border bg-white px-4 py-3 text-foreground placeholder:text-foreground-muted/60 focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/20'
                     />
                   </div>
                   <div>
@@ -207,7 +220,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                       onChange={handleChange}
                       required
                       placeholder='+1 868 000 0000'
-                      className='w-full bg-surface border border-border text-foreground text-sm px-4 py-3 focus:outline-none focus:border-gold placeholder-foreground-muted/50 transition-colors'
+                      className='w-full rounded-lg border border-border bg-white px-4 py-3 text-foreground placeholder:text-foreground-muted/60 focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/20'
                     />
                   </div>
                 </div>
@@ -221,7 +234,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                     value={form.email}
                     onChange={handleChange}
                     placeholder='john@example.com'
-                    className='w-full bg-surface border border-border text-foreground text-sm px-4 py-3 focus:outline-none focus:border-gold placeholder-foreground-muted/50 transition-colors'
+                    className='w-full rounded-lg border border-border bg-white px-4 py-3 text-foreground placeholder:text-foreground-muted/60 focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/20'
                   />
                 </div>
 
@@ -232,7 +245,7 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                       name='subject'
                     value={form.subject}
                     onChange={handleChange}
-                    className='w-full bg-surface border border-border text-foreground text-sm px-4 py-3 focus:outline-none focus:border-gold transition-colors'
+                    className='w-full rounded-lg border border-border bg-white px-4 py-3 text-foreground focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/20'
                   >
                     <option>General Inquiry</option>
                     <option>Request a Quote</option>
@@ -253,18 +266,18 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                     required
                     rows={5}
                     placeholder='Describe your project or inquiry...'
-                    className='w-full bg-surface border border-border text-foreground text-sm px-4 py-3 focus:outline-none focus:border-gold placeholder-foreground-muted/50 transition-colors resize-none'
+                    className='w-full rounded-lg border border-border bg-white px-4 py-3 text-foreground placeholder:text-foreground-muted/60 focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/20 resize-none'
                   />
                 </div>
 
                 <button
                   type='submit'
                   disabled={status === 'sending'}
-                  className='w-full flex items-center justify-center gap-3 px-8 py-4 bg-gold hover:bg-gold-light text-background font-semibold transition-colors duration-200 text-sm tracking-wider uppercase disabled:opacity-60'
+                  className='w-full flex items-center justify-center gap-3 rounded-lg px-8 py-4 bg-gold hover:bg-gold-light text-white font-semibold transition-colors duration-200 text-sm tracking-wider uppercase disabled:opacity-60'
                 >
                   {status === 'sending' ? (
                     <span className='flex items-center gap-2'>
-                      <span className='w-4 h-4 border-2 border-background/40 border-t-background rounded-full animate-spin' />
+                      <span className='w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin' />
                       Sending...
                     </span>
                   ) : status === 'success' ? (
@@ -276,6 +289,12 @@ export default function ContactForm({ initialSubject, initialMessage }: ContactF
                     </>
                   )}
                 </button>
+
+                {error && (
+                  <p role='alert' className='text-sm text-red-700 text-center'>
+                    {error}
+                  </p>
+                )}
 
                 <p className='text-[11px] text-foreground-muted text-center'>Your details will open WhatsApp pre-filled — just hit send for instant delivery.</p>
               </form>
