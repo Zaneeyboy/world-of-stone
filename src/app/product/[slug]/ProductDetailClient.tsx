@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { AnimatePresence, motion } from 'framer-motion';
+import { EASE, motionVars, useSwapAfterExit } from '@/lib/motion';
 import { HiChevronLeft, HiChevronRight, HiEye } from 'react-icons/hi';
 import type { Product } from '@/types';
 import { trackEvent } from '@/lib/track';
@@ -48,6 +48,9 @@ interface ProductDetailClientProps {
 
 export default function ProductDetailClient({ product }: ProductDetailClientProps) {
   const [activeImage, setActiveImage] = useState(0);
+  // The old photo fades out before the new one fades in; no fade on first load.
+  const gallery = useSwapAfterExit(activeImage, 320);
+  const shownImage = gallery.shown;
   const productImages = Array.isArray(product.images) ? product.images : [];
   const productColorTags = Array.isArray(product.colorTags) ? product.colorTags : [];
   const productUses = Array.isArray(product.categories) ? product.categories : [];
@@ -115,27 +118,22 @@ export default function ProductDetailClient({ product }: ProductDetailClientProp
             <div className='relative aspect-3/4 md:aspect-[5/6] lg:aspect-3/4 overflow-hidden rounded-2xl bg-surface border border-border mb-3 md:max-h-[32rem] lg:max-h-none'>
               {productImages.length > 0 ? (
                 <>
-                  <AnimatePresence mode='wait' initial={false}>
-                    <motion.div
-                      key={`${product.id}-${activeImage}`}
-                      initial={{ opacity: 0, scale: 1.01 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 1.01 }}
-                      transition={{ duration: 0.32, ease: 'easeOut' }}
-                      className='absolute inset-0'
-                    >
-                      <Image
-                        src={productImages[activeImage]}
-                        alt={`${product.name} — image ${activeImage + 1}`}
-                        fill
-                        loader={cfImageLoader}
-                        quality={96}
-                        sizes='(max-width: 768px) 100vw, (max-width: 1020px) 46vw, 50vw'
-                        className='object-cover'
-                        priority
-                      />
-                    </motion.div>
-                  </AnimatePresence>
+                  <div
+                    key={`${product.id}-${shownImage}`}
+                    className={`absolute inset-0 ${gallery.leaving ? 'wos-exit' : gallery.entering ? 'wos-enter' : ''}`}
+                    style={motionVars({ scale: 1.01, exitScale: 1.01, duration: 320, ease: EASE.out })}
+                  >
+                    <Image
+                      src={productImages[shownImage]}
+                      alt={`${product.name} — image ${shownImage + 1}`}
+                      fill
+                      loader={cfImageLoader}
+                      quality={96}
+                      sizes='(max-width: 768px) 100vw, (max-width: 1020px) 46vw, 50vw'
+                      className='object-cover'
+                      priority
+                    />
+                  </div>
                   <div className='pointer-events-none absolute inset-0 bg-linear-to-t from-black/30 via-transparent to-transparent' />
                   {productImages.length > 1 && (
                     <>

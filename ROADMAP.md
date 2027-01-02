@@ -10,7 +10,6 @@ Short tracker for agents. Seeded from `CURSOR_HANDOFF.md`, `REVIEW.md`, `BRIEF.m
 ## Next
 
 - Drive `npx eslint src` to 0 errors without disable comments (old hook and `any` issues).
-- Replace remaining public `framer-motion` with CSS, keeping the same look and `prefers-reduced-motion`.
 - Recolour leftover cyan in admin CSS onto the terracotta accent.
 - Align remaining admin pages that still mix public `bg-surface` with `--admin-*` tokens.
 - Raise remaining small tap targets in the footer and inline text links.
@@ -46,3 +45,4 @@ Short tracker for agents. Seeded from `CURSOR_HANDOFF.md`, `REVIEW.md`, `BRIEF.m
 - Blog pagination, lighter admin reads, cache headers (PR #11).
 - Stack merged to `main` (PR #13, PR #14). Live: https://world-of-stone.vercel.app
 - Contact and review-photo saves now show a failure (ported from `5c050a1` on `claude/botid`).
+- Public motion moved from `framer-motion` to CSS; the package is removed (`claude/public-css-motion`).

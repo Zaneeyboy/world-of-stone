@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import StoneSurface, { stoneKindFor } from './StoneSurface';
 import PhotoOverStone from './PhotoOverStone';
-import { motion } from 'framer-motion';
+import Reveal from './Reveal';
+import { EASE } from '@/lib/motion';
 import type { MaterialType } from '@/types';
 
 interface CategoryCard {
@@ -64,13 +65,7 @@ export default function MaterialCategories({ categories }: MaterialCategoriesPro
       {/* Category grid */}
       <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'>
         {categories.map((cat, i) => (
-          <motion.div
-            key={cat.slug}
-            initial={{ opacity: 0, y: 24 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-60px' }}
-            transition={{ duration: 0.45, delay: i * 0.08, ease: 'easeOut' }}
-          >
+          <Reveal key={cat.slug} y={24} margin='-60px' duration={450} delay={i * 80} ease={EASE.out}>
             <Link href={`/catalog?material=${cat.slug}`} className='group relative flex flex-col justify-end h-72 lg:h-96 overflow-hidden border-r border-t border-border last:border-r-0'>
               {/* Stone image */}
               <StoneSurface kind={stoneKindFor(cat.slug)} id={`cat-${cat.slug}`} className='absolute inset-0 h-full w-full transition-transform duration-700 group-hover:scale-105' />
@@ -107,7 +102,7 @@ export default function MaterialCategories({ categories }: MaterialCategoriesPro
               {/* Bottom border accent */}
               <div className='absolute bottom-0 left-0 right-0 h-0.5 bg-gold/0 group-hover:bg-gold/60 transition-colors duration-500' />
             </Link>
-          </motion.div>
+          </Reveal>
         ))}
       </div>
 

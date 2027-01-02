@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import type { Product, Promotion } from '@/types';
-import { motion } from 'framer-motion';
 import cfImageLoader from '@/lib/cfImageLoader';
 import { trackEvent } from '@/lib/track';
 
@@ -115,14 +114,10 @@ export default function ProductCard({ product, promotions = [], eager = false }:
 
   return (
     <Link href={productPath} className='block' onClick={() => trackEvent('product_click', product.id, { source: 'product-card' })}>
-      <motion.article
-        className='group relative overflow-hidden rounded-xl border border-border bg-surface'
-        whileHover={{ y: -5, boxShadow: '0 22px 44px rgba(0,0,0,0.16)', borderColor: 'rgba(199,105,31,0.34)' }}
-        transition={{ duration: 0.2 }}
-      >
+      <article className='group relative overflow-hidden rounded-xl border border-border bg-surface transition-[translate,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.42,0,0.58,1)] hover:border-[rgba(199,105,31,0.34)] hover:shadow-[0_22px_44px_rgba(0,0,0,0.16)] motion-safe:hover:-translate-y-[5px]'>
         <div className='relative aspect-4/5.5 overflow-hidden bg-surface-2'>
           {safeImage ? (
-            <motion.div className='relative h-full w-full transform-gpu'>
+            <div className='relative h-full w-full transform-gpu'>
               <Image
                 src={safeImage}
                 alt={product.name}
@@ -135,7 +130,7 @@ export default function ProductCard({ product, promotions = [], eager = false }:
                 className='object-cover [image-rendering:auto]'
               />
               <div className='pointer-events-none absolute inset-0 bg-linear-to-t from-black/72 via-black/24 to-transparent' />
-            </motion.div>
+            </div>
           ) : (
             <div className='absolute inset-0 flex items-center justify-center bg-stone-700'>
               <span className='text-sm text-white/80'>Photo coming soon</span>
@@ -178,7 +173,7 @@ export default function ProductCard({ product, promotions = [], eager = false }:
             </div>
           </div>
         </div>
-      </motion.article>
+      </article>
     </Link>
   );
 }

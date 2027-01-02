@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, useEffect, useRef } from 'react';
 import { HiMenu, HiX, HiLockClosed } from 'react-icons/hi';
-import { motion, AnimatePresence } from 'framer-motion';
+import { EASE, motionVars, usePresence } from '@/lib/motion';
 
 const navLinks = [
   { href: '/', label: 'Home' },
@@ -22,6 +22,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const navContainerRef = useRef<HTMLElement | null>(null);
+  const menu = usePresence(open, 250);
 
   useEffect(() => {
     setOpen(false);
@@ -67,7 +68,6 @@ export default function Navbar() {
             <li key={link.href}>
               <Link href={link.href} className={`text-sm font-medium transition-colors duration-200 relative ${pathname === link.href ? 'text-gold' : 'text-foreground-muted hover:text-foreground'}`}>
                 {link.label}
-                {pathname === link.href && <motion.div className='absolute -bottom-1 left-0 h-0.5 bg-gold' layoutId='navbar-indicator' transition={{ type: 'spring', stiffness: 500, damping: 30 }} />}
               </Link>
             </li>
           ))}
@@ -96,16 +96,13 @@ export default function Navbar() {
           {open ? <HiX size={24} /> : <HiMenu size={24} />}
         </button>
       </nav>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            id='mobile-nav'
-            className='lg:hidden overflow-hidden bg-white/95 backdrop-blur-md border-t border-border'
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.25, ease: 'easeInOut' }}
-          >
+      {menu.present && (
+        <div
+          id='mobile-nav'
+          className={`lg:hidden overflow-hidden bg-white/95 backdrop-blur-md border-t border-border ${menu.exiting ? 'wos-collapse' : 'wos-expand'}`}
+          style={motionVars({ duration: 250, ease: EASE.inOut })}
+        >
+          <div className='min-h-0 overflow-hidden'>
             <ul className='px-6 py-6 flex flex-col gap-5'>
               {navLinks.map((link) => (
                 <li key={link.href}>
@@ -126,9 +123,9 @@ export default function Navbar() {
                 </Link>
               </li>
             </ul>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

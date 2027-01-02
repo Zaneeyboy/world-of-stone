@@ -8,7 +8,7 @@ import SeoBreadcrumbJsonLd from '@/components/SeoBreadcrumbJsonLd';
 import ProductCard from '@/components/ProductCard';
 import type { Product, MaterialType, FilterState, SortOption, Promotion } from '@/types';
 import { HiAdjustments, HiX, HiSearch, HiChevronDown } from 'react-icons/hi';
-import { motion, AnimatePresence } from 'framer-motion';
+import { EASE, motionVars, usePresence } from '@/lib/motion';
 import { getSiteUrl } from '@/lib/seo/config';
 
 const MATERIAL_LABELS: Record<MaterialType, string> = {
@@ -79,6 +79,7 @@ function AnimatedSelect<T extends string | number>({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const menu = usePresence(open, 160);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -111,11 +112,10 @@ function AnimatedSelect<T extends string | number>({
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <span className='sr-only'>{label}</span>
-      <motion.button
+      <button
         type='button'
         onClick={() => setOpen((prev) => !prev)}
-        whileTap={{ scale: 0.985 }}
-        className={`w-full border border-border bg-surface px-3 py-2 text-left text-sm text-foreground transition-colors focus:outline-none focus:border-gold ${open ? 'border-gold shadow-[0_0_0_1px_rgba(199,105,31,0.35)]' : 'hover:border-gold/50'}`}
+        className={`w-full border border-border bg-surface px-3 py-2 text-left text-sm text-foreground transition-[color,background-color,border-color,scale] duration-150 motion-safe:active:scale-[0.985] focus:outline-none focus:border-gold ${open ? 'border-gold shadow-[0_0_0_1px_rgba(199,105,31,0.35)]' : 'hover:border-gold/50'}`}
         aria-haspopup='listbox'
         aria-expanded={open}
       >
@@ -123,46 +123,40 @@ function AnimatedSelect<T extends string | number>({
           <span className='truncate'>{selected?.label}</span>
           <HiChevronDown className={`text-foreground-muted transition-transform duration-200 ${open ? 'rotate-180 text-gold' : ''}`} size={16} />
         </div>
-      </motion.button>
+      </button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: -8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.985 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            className='absolute right-0 mt-2 z-30 w-full min-w-44 overflow-hidden border border-gold/30 bg-surface shadow-[0_14px_34px_rgba(0,0,0,0.18)]'
-          >
-            <ul role='listbox' aria-label={label} className='max-h-64 overflow-auto p-1'>
-              {options.map((option, index) => {
-                const active = option.value === value;
-                return (
-                  <motion.li
-                    key={String(option.value)}
-                    role='option'
-                    aria-selected={active}
-                    initial={{ opacity: 0, x: -6 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.12, delay: index * 0.02 }}
+      {menu.present && (
+        <div
+          className={`absolute right-0 mt-2 z-30 w-full min-w-44 overflow-hidden border border-gold/30 bg-surface shadow-[0_14px_34px_rgba(0,0,0,0.18)] ${menu.exiting ? 'wos-exit' : 'wos-enter'}`}
+          style={motionVars({ y: -8, scale: 0.98, exitY: -6, exitScale: 0.985, duration: 160, ease: EASE.out })}
+        >
+          <ul role='listbox' aria-label={label} className='max-h-64 overflow-auto p-1'>
+            {options.map((option, index) => {
+              const active = option.value === value;
+              return (
+                <li
+                  key={String(option.value)}
+                  role='option'
+                  aria-selected={active}
+                  className='wos-enter'
+                  style={motionVars({ x: -6, duration: 120, delay: index * 20 })}
+                >
+                  <button
+                    type='button'
+                    onClick={() => {
+                      onChange(option.value);
+                      setOpen(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left text-sm transition-colors ${active ? 'bg-gold/15 text-gold' : 'text-foreground-muted hover:bg-gold/10 hover:text-foreground'}`}
                   >
-                    <button
-                      type='button'
-                      onClick={() => {
-                        onChange(option.value);
-                        setOpen(false);
-                      }}
-                      className={`w-full px-3 py-2 text-left text-sm transition-colors ${active ? 'bg-gold/15 text-gold' : 'text-foreground-muted hover:bg-gold/10 hover:text-foreground'}`}
-                    >
-                      {option.label}
-                    </button>
-                  </motion.li>
-                );
-              })}
-            </ul>
-          </motion.div>
-        )}
-      </AnimatePresence>
+                    {option.label}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -186,6 +180,7 @@ const SORTERS: Record<SortOption, (a: Product, b: Product) => number> = {
 
 export default function CatalogClient({ allProducts, promotions, material, initialSort }: CatalogProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterPanel = usePresence(filtersOpen, 240);
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -550,15 +545,12 @@ export default function CatalogClient({ allProducts, promotions, material, initi
           </div>
 
           {/* Filter panel */}
-          <AnimatePresence initial={false}>
-            {filtersOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: -10, height: 0 }}
-                animate={{ opacity: 1, y: 0, height: 'auto' }}
-                exit={{ opacity: 0, y: -8, height: 0 }}
-                transition={{ duration: 0.24, ease: 'easeOut' }}
-                className='mb-8 overflow-hidden'
-              >
+          {filterPanel.present && (
+            <div
+              className={`mb-8 overflow-hidden ${filterPanel.exiting ? 'wos-collapse' : 'wos-expand'}`}
+              style={motionVars({ y: -10, exitY: -8, duration: 240, ease: EASE.out })}
+            >
+              <div className='min-h-0 overflow-hidden'>
                 <div className='p-6 border border-border bg-surface grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'>
                   {/* Material type */}
                   <div>
@@ -705,25 +697,20 @@ export default function CatalogClient({ allProducts, promotions, material, initi
                     </div>
                   </div>
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+              </div>
+            </div>
+          )}
 
           {/* Products grid */}
           {filteredProducts.length > 0 ? (
             <>
-              <motion.div
-                className='grid grid-cols-1 min-[680px]:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6 xl:gap-7'
-                variants={{ visible: { transition: { staggerChildren: 0.06 } } }}
-                initial='hidden'
-                animate='visible'
-              >
+              <div className='grid grid-cols-1 min-[680px]:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6 xl:gap-7'>
                 {paginatedProducts.map((product, index) => (
-                  <motion.div key={product.id} variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.35 } } }}>
+                  <div key={product.id} className='wos-enter' style={motionVars({ y: 20, duration: 350, delay: index * 60 })}>
                     <ProductCard product={product} promotions={promotions} eager={index < 3} />
-                  </motion.div>
+                  </div>
                 ))}
-              </motion.div>
+              </div>
 
               {totalPages > 1 && (
                 <div className='mt-8 sm:mt-10 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 border-t border-border pt-5 sm:pt-6'>

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import Reveal from './Reveal';
 
 type SectionRevealProps = {
   children: ReactNode;
@@ -11,42 +12,12 @@ type SectionRevealProps = {
 
 /**
  * Fades a section in as it scrolls into view. People whose device is set to reduce
- * motion see it straight away, handled in CSS so nothing waits on JavaScript.
+ * motion see it straight away, and it never stays hidden if JavaScript fails.
  */
 export default function SectionReveal({ children, className = '', delayMs = 0, yOffset = 20 }: SectionRevealProps) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [isVisible, setIsVisible] = useState(false);
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          setIsVisible(true);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.15, rootMargin: '0px 0px -10% 0px' },
-    );
-
-    observer.observe(node);
-
-    return () => observer.disconnect();
-  }, []);
-
   return (
-    <div
-      ref={ref}
-      style={{
-        transitionDelay: `${delayMs}ms`,
-        transform: isVisible ? 'translateY(0px)' : `translateY(${yOffset}px)`,
-        opacity: isVisible ? 1 : 0,
-      }}
-      className={`section-reveal transition-[opacity,transform] duration-700 ease-out will-change-transform ${className}`}
-    >
+    <Reveal className={className} y={yOffset} delay={delayMs} duration={700} ease='cubic-bezier(0, 0, 0.2, 1)' margin='0px 0px -10% 0px' threshold={0.15}>
       {children}
-    </div>
+    </Reveal>
   );
 }

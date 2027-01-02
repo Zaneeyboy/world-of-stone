@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { motion } from 'framer-motion';
+import Reveal from './Reveal';
 import { HiArrowRight, HiCheckCircle } from 'react-icons/hi';
 import { YEARS_IN_BUSINESS } from '@/lib/siteFacts';
 
@@ -27,7 +27,7 @@ export default function AboutSection() {
       <div className='max-w-7xl mx-auto'>
         <div className='grid grid-cols-1 lg:grid-cols-2 gap-16 lg:gap-32 items-center'>
           {/* Left — Content */}
-          <motion.div initial={{ opacity: 0, x: -40 }} whileInView={{ opacity: 1, x: 0 }} transition={{ duration: 0.7 }} viewport={{ once: true }}>
+          <Reveal x={-40} duration={700}>
             <div className='inline-flex items-center gap-3 mb-6'>
               <div className='w-2 h-2 rounded-full bg-gold' />
               <span className='text-xs font-semibold tracking-widest uppercase text-stone'>About Us</span>
@@ -47,24 +47,17 @@ export default function AboutSection() {
             {/* Features */}
             <div className='space-y-4 mb-12'>
               {pillars.map((pillar, idx) => (
-                <motion.div
-                  key={idx}
-                  initial={{ opacity: 0, y: 10 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: idx * 0.1 }}
-                  viewport={{ once: true }}
-                  className='flex gap-4'
-                >
+                <Reveal key={idx} y={10} duration={500} delay={idx * 100} className='flex gap-4'>
                   <HiCheckCircle size={24} className='text-gold shrink-0 mt-1' />
                   <div>
                     <h3 className='font-semibold text-foreground mb-1'>{pillar.title}</h3>
                     <p className='text-foreground-muted'>{pillar.desc}</p>
                   </div>
-                </motion.div>
+                </Reveal>
               ))}
             </div>
 
-            <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.3 }} viewport={{ once: true }}>
+            <Reveal y={20} duration={600} delay={300}>
               <Link
                 href='/projects'
                 className='inline-flex items-center gap-2 px-8 py-4 bg-gold hover:bg-gold-light text-white font-semibold rounded-lg transition-all duration-300 shadow-md hover:shadow-lg'
@@ -72,15 +65,13 @@ export default function AboutSection() {
                 View Our Projects
                 <HiArrowRight size={18} />
               </Link>
-            </motion.div>
-          </motion.div>
+            </Reveal>
+          </Reveal>
 
           {/* Right — Image showcase */}
-          <motion.div
-            initial={{ opacity: 0, x: 40 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.7 }}
-            viewport={{ once: true }}
+          <Reveal
+            x={40}
+            duration={700}
             className='relative h-112 md:h-168 bg-linear-to-br from-stone-light to-stone rounded-2xl overflow-hidden shadow-2xl'
           >
             <Image
@@ -98,7 +89,7 @@ export default function AboutSection() {
                 From consultation to final polish, we shape each installation to elevate how your space looks, feels, and performs.
               </p>
             </div>
-          </motion.div>
+          </Reveal>
         </div>
       </div>
     </section>

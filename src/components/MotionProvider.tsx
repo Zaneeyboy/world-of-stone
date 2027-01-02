@@ -1,12 +1,18 @@
 'use client';
 
-import { MotionConfig } from 'framer-motion';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { markMotionReady } from '@/lib/motion';
 
 /**
- * Makes every framer-motion animation on the site follow the phone or computer's
- * "reduce motion" setting: things still fade, but nothing slides, zooms or flies in.
+ * Tells the motion boot script in layout.tsx that the app has started, so
+ * reveal-on-scroll content may stay hidden until it scrolls into view. Motion itself
+ * is plain CSS (see "CSS motion" in globals.css) and follows the device's
+ * "reduce motion" setting.
  */
 export default function MotionProvider({ children }: { children: ReactNode }) {
-  return <MotionConfig reducedMotion='user'>{children}</MotionConfig>;
+  useEffect(() => {
+    markMotionReady();
+  }, []);
+
+  return children;
 }
