@@ -1,6 +1,7 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import Reveal from './Reveal';
+import { EASE } from '@/lib/motion';
 
 const reasons = [
   {
@@ -52,13 +53,14 @@ export default function WhyChooseUs() {
       {/* Grid */}
       <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8'>
         {reasons.map((reason, i) => (
-          <motion.div
+          <Reveal
             key={reason.number}
             className='group relative flex flex-col gap-4 p-6 border border-border hover:border-gold/30 transition-all duration-300'
-            initial={{ opacity: 0, y: 32 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-60px' }}
-            transition={{ duration: 0.45, delay: i * 0.07, ease: 'easeOut' }}
+            y={32}
+            margin='-60px'
+            duration={450}
+            delay={i * 70}
+            ease={EASE.out}
           >
             {/* Number */}
             <span className='font-display text-5xl font-semibold text-gold/15 group-hover:text-gold/25 transition-colors duration-300 leading-none select-none'>{reason.number}</span>
@@ -70,7 +72,7 @@ export default function WhyChooseUs() {
 
             {/* Top-left gold corner */}
             <div className='absolute top-0 left-0 w-6 h-6 border-t border-l border-transparent group-hover:border-gold/40 transition-all duration-300' />
-          </motion.div>
+          </Reveal>
         ))}
       </div>
     </section>

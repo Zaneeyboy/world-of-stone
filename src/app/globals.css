@@ -1290,6 +1290,99 @@ body {
   .page-enter, .page-enter-late { animation: none; }
   .skip-link { transition: none; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .section-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+/* ── CSS motion (replaces framer-motion on the public site) ─────────────
+   Settings come from CSS custom properties set by motionVars() in src/lib/motion.ts:
+   --wos-x/-y (px), --wos-scale, --wos-duration, --wos-delay, --wos-ease, and
+   --wos-exit-* for exits. Everything here sits inside a no-preference query, so people
+   who ask to reduce motion get content straight away with no movement.
+
+   Reveal on scroll (<Reveal>): content is only hidden while html.js-motion is set. The
+   boot script in layout.tsx adds that class before first paint and removes it again if
+   the app has not started in 3 seconds, so content never stays invisible. Hidden opacity
+   is 0.001, not 0, so the page still counts as painted (see page-enter above). */
+@keyframes wos-rise {
+  from {
+    opacity: 0.001;
+    transform: translate3d(var(--wos-x, 0px), var(--wos-y, 0px), 0) scale(var(--wos-scale, 1));
+  }
+}
+@keyframes wos-fall {
+  to {
+    opacity: 0;
+    transform: translate3d(var(--wos-exit-x, 0px), var(--wos-exit-y, 0px), 0) scale(var(--wos-exit-scale, 1));
+  }
+}
+@keyframes wos-pop {
+  0% { transform: scale(0.92); }
+  50% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+@keyframes wos-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.015); }
+}
+/* Height 0 -> auto: the element is a one-row grid whose only child has min-height: 0. */
+@keyframes wos-expand {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translate3d(0, var(--wos-y, 0px), 0);
+  }
+  to { grid-template-rows: 1fr; }
+}
+@keyframes wos-collapse {
+  from { grid-template-rows: 1fr; }
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translate3d(0, var(--wos-exit-y, 0px), 0);
+  }
+}
+/* In the components layer so utilities such as lg:hidden still win. */
+@layer components {
+  .wos-expand,
+  .wos-collapse {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+  .wos-collapse {
+    grid-template-rows: 0fr;
+  }
+}
+
+/* screen only, so printing always shows everything. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  html.js-motion [data-reveal='rise']:not([data-revealed]),
+  html.js-motion [data-reveal-group]:not([data-revealed]) > [data-reveal-item] {
+    opacity: 0.001;
+  }
+
+  /* `backwards` holds the start frame during the delay, then hands back to the element's
+     own styles, so hover transforms and transitions keep working afterwards. */
+  html.js-motion [data-reveal='rise'][data-revealed],
+  html.js-motion [data-reveal-group][data-revealed] > [data-reveal-item],
+  .wos-enter {
+    animation: wos-rise var(--wos-duration, 300ms) var(--wos-ease, cubic-bezier(0.42, 0, 0.58, 1)) var(--wos-delay, 0ms) backwards;
+  }
+
+  html.js-motion [data-reveal='pop'][data-revealed] {
+    animation: wos-pop var(--wos-duration, 450ms) var(--wos-ease, cubic-bezier(0.42, 0, 0.58, 1)) var(--wos-delay, 0ms) backwards;
+  }
+
+  .wos-exit {
+    animation: wos-fall var(--wos-exit-duration, var(--wos-duration, 300ms)) var(--wos-ease, cubic-bezier(0.42, 0, 0.58, 1)) forwards;
+    pointer-events: none;
+  }
+
+  .wos-breathe {
+    animation: wos-breathe 2.8s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+  }
+
+  .wos-expand {
+    animation: wos-expand var(--wos-duration, 250ms) var(--wos-ease, cubic-bezier(0.42, 0, 0.58, 1)) backwards;
+  }
+  .wos-collapse {
+    animation: wos-collapse var(--wos-exit-duration, var(--wos-duration, 250ms)) var(--wos-ease, cubic-bezier(0.42, 0, 0.58, 1)) forwards;
+    pointer-events: none;
+  }
 }

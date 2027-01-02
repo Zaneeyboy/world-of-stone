@@ -91,9 +91,11 @@ On coarse pointers, `globals.css` sets form text to `1rem` so iOS does not zoom.
 
 ## Motion
 
-- Public entrances: `.page-enter`, `.hero-rise`, `.section-reveal`.
-- Some older public components still use Framer Motion. `MotionProvider` sets `reducedMotion='user'`.
-- Honour `prefers-reduced-motion`. Content must stay visible if motion is off.
+- Public entrances: `.page-enter`, `.hero-rise`.
+- Reveal on scroll: `<Reveal>` (`src/components/Reveal.tsx`, with `y`, `x`, `scale`, `delay`, `duration`, `ease`, `margin`) or `SectionReveal`. `effect='group'` with `data-reveal-item` children staggers a grid; `effect='pop'` bounces content that is already visible.
+- Enter and exit (menus, popups, carousels): `usePresence` / `useSwapAfterExit` in `src/lib/motion.ts` with the `.wos-enter`, `.wos-exit`, `.wos-expand` (height 0 to auto) and `.wos-collapse` classes. Settings go in through `motionVars()`.
+- All of it is CSS in the "CSS motion" block of `globals.css`. There is no Framer Motion.
+- Honour `prefers-reduced-motion`. Content must stay visible if motion is off or JavaScript fails: reveal content is only hidden while `html.js-motion` is set, and the boot script in `layout.tsx` removes that class if the app has not started within 3 seconds.
 
 ## Accessibility
 

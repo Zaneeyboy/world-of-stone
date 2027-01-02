@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import Reveal from './Reveal';
 import { HiCheck } from 'react-icons/hi';
 import { getSiteUrl } from '@/lib/seo/config';
 
@@ -60,7 +60,7 @@ export default function ProcessSection() {
 
       <div className='relative max-w-7xl mx-auto'>
         {/* Header */}
-        <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} transition={{ duration: 0.65 }} viewport={{ once: true }} className='mb-14 max-w-3xl'>
+        <Reveal y={24} duration={650} className='mb-14 max-w-3xl'>
           <div className='inline-flex items-center gap-3 mb-6'>
             <div className='w-2 h-2 rounded-full bg-gold' />
             <span className='text-xs font-semibold tracking-widest uppercase text-stone'>Our Process</span>
@@ -69,7 +69,7 @@ export default function ProcessSection() {
           <p className='text-base sm:text-lg text-foreground/85'>
             A refined, end-to-end journey where every stage is coordinated by one expert team for consistency, accuracy, and exceptional finish quality.
           </p>
-        </motion.div>
+        </Reveal>
 
         {/* Process Timeline */}
         <div className='relative'>
@@ -78,43 +78,29 @@ export default function ProcessSection() {
 
           <div className='grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 md:gap-6'>
             {steps.map((step, idx) => (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, y: 24 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.55, delay: idx * 0.08 }}
-                viewport={{ once: true }}
-                className='relative h-full pl-12 md:pl-0'
-                id={`process-step-${idx + 1}`}
-              >
+              <Reveal key={idx} y={24} duration={550} delay={idx * 80} className='relative h-full pl-12 md:pl-0' id={`process-step-${idx + 1}`}>
                 <div className='absolute left-0 top-2 md:left-5 md:top-3 xl:left-1/2 xl:-translate-x-1/2 xl:-top-1 z-10'>
-                  <motion.div
+                  <Reveal
+                    effect='pop'
+                    duration={450}
+                    delay={idx * 60}
                     className='w-10 h-10 rounded-full border border-gold/45 bg-linear-to-br from-gold to-gold-light text-white flex items-center justify-center font-semibold text-sm shadow-lg shrink-0'
-                    whileInView={{ scale: [0.92, 1.04, 1] }}
-                    transition={{ duration: 0.45, delay: idx * 0.06 }}
-                    viewport={{ once: true }}
                   >
                     {idx + 1}
-                  </motion.div>
+                  </Reveal>
                 </div>
 
                 <div className='h-full min-h-52 rounded-2xl border border-border bg-linear-to-b from-surface to-surface-2 p-5 pt-6 md:p-6 md:pt-14 xl:pt-16 shadow-[0_8px_30px_rgba(45,36,22,0.06)] hover:shadow-[0_18px_38px_rgba(45,36,22,0.10)] hover:border-gold/45 transition-all duration-300 flex flex-col'>
                   <h3 className='text-lg md:text-xl font-semibold text-foreground mb-3 leading-snug'>{step.title}</h3>
                   <p className='text-sm md:text-[15px] text-foreground/85 leading-relaxed flex-1'>{step.desc}</p>
 
-                  <motion.div
-                    className='mt-4 inline-flex'
-                    initial={{ opacity: 0, scale: 0.8 }}
-                    whileInView={{ opacity: 1, scale: 1 }}
-                    transition={{ duration: 0.3, delay: idx * 0.05 + 0.15 }}
-                    viewport={{ once: true }}
-                  >
+                  <Reveal className='mt-4 inline-flex' scale={0.8} duration={300} delay={idx * 50 + 150}>
                     <div className='inline-flex items-center justify-center rounded-full border border-gold/30 bg-gold/10 p-1.5 text-gold'>
                       <HiCheck size={18} />
                     </div>
-                  </motion.div>
+                  </Reveal>
                 </div>
-              </motion.div>
+              </Reveal>
             ))}
           </div>
         </div>

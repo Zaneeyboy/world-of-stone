@@ -5,7 +5,6 @@ import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { HiCheckCircle, HiExclamationCircle, HiPhotograph, HiStar, HiX } from 'react-icons/hi';
-import { motion } from 'framer-motion';
 
 const TESTIMONIAL_RATE_LIMIT = {
   maxSubmissions: 2,
@@ -268,12 +267,9 @@ export default function TestimonialForm() {
               const value = idx + 1;
               const active = (hoverRating ?? form.rating) >= value;
               return (
-                <motion.button
+                <button
                   key={value}
                   type='button'
-                  whileHover={{ scale: 1.14, rotate: -6 }}
-                  whileTap={{ scale: 0.9 }}
-                  transition={{ type: 'spring', stiffness: 350, damping: 18 }}
                   onMouseEnter={() => setHoverRating(value)}
                   onMouseLeave={() => setHoverRating(null)}
                   onFocus={() => setHoverRating(value)}
@@ -281,10 +277,10 @@ export default function TestimonialForm() {
                   onClick={() => setForm((prev) => ({ ...prev, rating: value }))}
                   disabled={loading}
                   aria-label={`Rate ${value} out of 5`}
-                  className={`rounded-md p-1.5 transition-colors ${active ? 'text-gold' : 'text-foreground-muted/45 hover:text-gold/70'}`}
+                  className={`rounded-md p-1.5 transition-[color,scale,rotate] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-safe:hover:scale-[1.14] motion-safe:hover:-rotate-6 motion-safe:active:scale-90 ${active ? 'text-gold' : 'text-foreground-muted/45 hover:text-gold/70'}`}
                 >
                   <HiStar size={30} className={active ? 'drop-shadow-[0_0_10px_rgba(199,105,31,0.35)]' : ''} />
-                </motion.button>
+                </button>
               );
             })}
           </div>

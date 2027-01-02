@@ -4,7 +4,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { HiArrowRight } from 'react-icons/hi';
 import type { Project } from '@/types';
-import { motion } from 'framer-motion';
+import Reveal from './Reveal';
+import { EASE } from '@/lib/motion';
 
 const categoryLabel: Record<Project['category'], string> = {
   kitchen: 'Kitchen',
@@ -42,13 +43,15 @@ export default function RecentProjects({ projects }: RecentProjectsProps) {
         {projects.length > 0 ? (
           <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'>
             {projects.map((project, i) => (
-              <motion.article
+              <Reveal
+                as='article'
                 key={project.id}
                 className='group relative overflow-hidden border border-border hover:border-gold/40 transition-all duration-300'
-                initial={{ opacity: 0, y: 32 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-60px' }}
-                transition={{ duration: 0.45, delay: i * 0.08, ease: 'easeOut' }}
+                y={32}
+                margin='-60px'
+                duration={450}
+                delay={i * 80}
+                ease={EASE.out}
               >
                 <Link href={`/projects/${project.id}`} className='absolute inset-0 z-20' aria-label={`Open ${project.title}`} />
                 {/* Image */}
@@ -75,7 +78,7 @@ export default function RecentProjects({ projects }: RecentProjectsProps) {
                   <h3 className='font-display text-xl font-semibold mb-2 group-hover:text-gold transition-colors duration-200'>{project.title}</h3>
                   <p className='text-sm text-foreground-muted line-clamp-2'>{project.description}</p>
                 </div>
-              </motion.article>
+              </Reveal>
             ))}
           </div>
         ) : (

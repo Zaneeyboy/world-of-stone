@@ -51,7 +51,7 @@ Done means typecheck, tests, and build pass, lint is no worse than the current b
 - Admin forms: `.admin-input`, `.admin-select`, `.admin-button`, `.admin-label`, `.admin-card`.
 - Do not invent years in business, project counts, prices, reviews, FAQ answers, or craft claims. Empty placeholders in `siteFacts.ts` stay empty until the owner supplies the facts.
 - Do not change payments, VAT, invoicing, Firestore rules, env files, or Vercel config unless the owner asks.
-- Public motion is CSS (`page-enter`, `hero-rise`, `SectionReveal`) plus remaining `framer-motion` on some older components. Respect `prefers-reduced-motion`.
+- Public motion is CSS only (`page-enter`, `hero-rise`, `<Reveal>` / `SectionReveal`, and the `wos-*` classes in `globals.css` driven by `src/lib/motion.ts`). There is no `framer-motion`. Respect `prefers-reduced-motion`, and never leave content hidden unless `html.js-motion` is set.
 - UI work: load [`.agents/skills/ui-stress-test/SKILL.md`](.agents/skills/ui-stress-test/SKILL.md) and check phone (320 / 390) and desktop (1280) widths.
 
 ## Verification

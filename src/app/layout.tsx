@@ -8,6 +8,7 @@ import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import { getPublicPromotions } from '@/lib/publicData';
 import PublicMobileBottomNav from '@/components/PublicMobileBottomNav';
 import MotionProvider from '@/components/MotionProvider';
+import { MOTION_BOOT_SCRIPT } from '@/lib/motionBoot';
 import { absoluteUrl, getSiteUrl, SHARE_IMAGE } from '@/lib/seo/config';
 import { buildLocalBusinessJsonLd, buildOrganizationJsonLd, buildWebsiteJsonLd } from '@/lib/seo/knowledgeGraph';
 import type { Promotion } from '@/types';
@@ -75,7 +76,11 @@ export default async function RootLayout({
   const websiteJsonLd = buildWebsiteJsonLd();
 
   return (
-    <html lang='en' className={`${inter.variable} ${cormorant.variable} h-full`}>
+    // suppressHydrationWarning: the motion boot script adds a class to <html> before React starts.
+    <html lang='en' className={`${inter.variable} ${cormorant.variable} h-full`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: MOTION_BOOT_SCRIPT }} />
+      </head>
       <body className='min-h-full flex flex-col bg-background text-foreground antialiased pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0'>
         <a href='#main-content' className='skip-link'>
           Skip to main content
