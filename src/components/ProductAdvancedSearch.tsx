@@ -170,7 +170,7 @@ export function ProductAdvancedSearch({ products, onFiltersChange, initialFilter
         <div className='flex items-center justify-between mb-6'>
           <h2 className='text-xl font-semibold text-slate-900'>Search & Filter</h2>
           {hasActiveFilters && (
-            <button onClick={clearAllFilters} className='text-sm text-cyan-600 hover:text-cyan-700 font-medium flex items-center gap-1'>
+            <button onClick={clearAllFilters} className='text-sm text-gold hover:text-stone font-medium flex items-center gap-1'>
               <HiX size={16} />
               Clear All
             </button>
@@ -188,7 +188,7 @@ export function ProductAdvancedSearch({ products, onFiltersChange, initialFilter
               <div className='border-t border-slate-200 p-4 bg-slate-50 space-y-2'>
                 {MATERIAL_TYPES.map(({ value, label }) => (
                   <label key={value} className='flex items-center gap-3 cursor-pointer'>
-                    <input type='checkbox' checked={filters.materialTypes.includes(value)} onChange={() => toggleMaterial(value)} className='accent-cyan-600 rounded' />
+                    <input type='checkbox' checked={filters.materialTypes.includes(value)} onChange={() => toggleMaterial(value)} className='accent-gold rounded' />
                     <span className='text-sm text-slate-700'>{label}</span>
                   </label>
                 ))}
@@ -206,7 +206,7 @@ export function ProductAdvancedSearch({ products, onFiltersChange, initialFilter
               <div className='border-t border-slate-200 p-4 bg-slate-50 space-y-2'>
                 {FINISHES.map(({ value, label }) => (
                   <label key={value} className='flex items-center gap-3 cursor-pointer'>
-                    <input type='checkbox' checked={filters.finishes.includes(value)} onChange={() => toggleFinish(value)} className='accent-cyan-600 rounded' />
+                    <input type='checkbox' checked={filters.finishes.includes(value)} onChange={() => toggleFinish(value)} className='accent-gold rounded' />
                     <span className='text-sm text-slate-700'>{label}</span>
                   </label>
                 ))}
@@ -218,14 +218,14 @@ export function ProductAdvancedSearch({ products, onFiltersChange, initialFilter
           <div className='border border-slate-200 rounded-lg overflow-hidden'>
             <button onClick={() => toggleSection('characteristics')} className='w-full flex items-center justify-between p-4 hover:bg-slate-50 transition-colors'>
               <h3 className='font-semibold text-slate-900'>Surface Characteristics</h3>
-              {filters.characteristics.length > 0 && <span className='text-xs font-semibold bg-cyan-100 text-cyan-700 px-2 py-1 rounded-full'>{filters.characteristics.length}</span>}
+              {filters.characteristics.length > 0 && <span className='text-xs font-semibold bg-gold/10 text-gold px-2 py-1 rounded-full'>{filters.characteristics.length}</span>}
               <HiChevronDown size={18} className={`transition-transform ${expandedSections.characteristics ? '' : '-rotate-90'}`} />
             </button>
             {expandedSections.characteristics && (
               <div className='border-t border-slate-200 p-4 bg-slate-50 grid grid-cols-1 sm:grid-cols-2 gap-3'>
                 {CHARACTERISTICS.map(({ key, label }) => (
                   <label key={key} className='flex items-center gap-3 cursor-pointer'>
-                    <input type='checkbox' checked={filters.characteristics.includes(key)} onChange={() => toggleCharacteristic(key)} className='accent-cyan-600 rounded' />
+                    <input type='checkbox' checked={filters.characteristics.includes(key)} onChange={() => toggleCharacteristic(key)} className='accent-gold rounded' />
                     <span className='text-sm text-slate-700'>{label}</span>
                   </label>
                 ))}
@@ -248,7 +248,7 @@ export function ProductAdvancedSearch({ products, onFiltersChange, initialFilter
                     value={filters.minPrice ?? ''}
                     onChange={(e) => updateFilters({ minPrice: e.target.value ? parseInt(e.target.value) : null })}
                     placeholder='0'
-                    className='w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-cyan-500 outline-none'
+                    className='w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-gold outline-none'
                   />
                 </div>
                 <div>
@@ -258,7 +258,7 @@ export function ProductAdvancedSearch({ products, onFiltersChange, initialFilter
                     value={filters.maxPrice ?? ''}
                     onChange={(e) => updateFilters({ maxPrice: e.target.value ? parseInt(e.target.value) : null })}
                     placeholder='5000'
-                    className='w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-cyan-500 outline-none'
+                    className='w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-gold outline-none'
                   />
                 </div>
               </div>
@@ -278,7 +278,7 @@ export function ProductAdvancedSearch({ products, onFiltersChange, initialFilter
                   value={filters.colorKeyword}
                   onChange={(e) => updateFilters({ colorKeyword: e.target.value })}
                   placeholder='e.g., black, gold, veined, speckled...'
-                  className='w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-cyan-500 outline-none text-sm'
+                  className='w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-gold outline-none text-sm'
                 />
               </div>
             )}
@@ -309,11 +309,11 @@ export function ProductAdvancedSearch({ products, onFiltersChange, initialFilter
                     <h4 className='font-semibold text-slate-900 mb-1'>{product.name}</h4>
                     <p className='text-sm text-slate-600 mb-3'>{product.color}</p>
                     <div className='flex items-center justify-between'>
-                      {product.pricePerSqFt && <span className='font-bold text-cyan-600'>TTD {product.pricePerSqFt}/sq ft</span>}
+                      {product.pricePerSqFt && <span className='font-bold text-gold'>TTD {product.pricePerSqFt}/sq ft</span>}
                       <a
                         onClick={() => trackEvent('product_click', product.id, { source: 'advanced-search' })}
                         href={`/product/${typeof product.slug === 'string' && product.slug.trim().length > 0 && product.slug !== 'undefined' && product.slug !== 'null' ? product.slug : product.id}`}
-                        className='text-sm text-cyan-600 hover:text-cyan-700 font-medium'
+                        className='text-sm text-gold hover:text-stone font-medium'
                       >
                         View →
                       </a>

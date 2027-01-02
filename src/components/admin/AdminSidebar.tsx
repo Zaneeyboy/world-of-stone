@@ -98,7 +98,7 @@ export default function AdminSidebar({ open, onClose }: Props) {
         {/* Brand */}
         <div className='h-16 flex items-center justify-between px-5 border-b border-admin-border-subtle bg-white shrink-0'>
           <Link href='/' className='flex items-center gap-2.5 group'>
-            <span className='w-7 h-7 rounded-lg bg-linear-to-br from-admin-accent-primary to-cyan-600 flex items-center justify-center text-white font-bold text-xs font-display shadow-[0_2px_6px_rgba(8,145,178,0.4)] group-hover:shadow-[0_4px_10px_rgba(8,145,178,0.5)] transition-all duration-200'>
+            <span className='w-7 h-7 rounded-lg bg-linear-to-br from-admin-accent-primary to-admin-accent-primary-dark flex items-center justify-center text-white font-bold text-xs font-display shadow-[0_2px_6px_rgba(199,105,31,0.4)] group-hover:shadow-[0_4px_10px_rgba(199,105,31,0.5)] transition-all duration-200'>
               W
             </span>
             <span className='font-semibold text-sm text-admin-text-primary group-hover:text-admin-accent-primary transition-colors duration-150'>World of Stone</span>

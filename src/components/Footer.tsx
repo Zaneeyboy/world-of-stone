@@ -12,8 +12,20 @@ const MAPS_URL = SHOWROOM_MAPS_URL;
 const POCKETCARD_URL = process.env.NEXT_PUBLIC_POCKETCARD_URL ?? '#';
 const XENOVIA_LINK_URL = process.env.NEXT_PUBLIC_XENOVIA_LINK_URL ?? 'https://xenoviatech.com';
 
+/** A link whose address was never set (still `#`) would only reopen this page in a new tab, so it is left out. */
+function isSet(url: string): boolean {
+  return url.trim() !== '' && url.trim() !== '#';
+}
+
 export default function Footer() {
   const normalizedCallLink = `tel:${CALL_NUMBER.replace(/[^+\d]/g, '')}`;
+  const socialLinks = [
+    { label: 'WhatsApp', href: `https://wa.me/${WHATSAPP_NUMBER}`, icon: <FaWhatsapp size={18} aria-hidden /> },
+    { label: 'Instagram', href: INSTAGRAM_URL, icon: <FaInstagram size={18} aria-hidden /> },
+    { label: 'TikTok', href: TIKTOK_URL, icon: <SiTiktok size={16} aria-hidden /> },
+    { label: 'Location map', href: MAPS_URL, icon: <HiLocationMarker size={17} aria-hidden /> },
+    { label: 'PocketCard', href: POCKETCARD_URL, icon: <span className='text-[11px] font-bold tracking-tight'>PC</span> },
+  ].filter((link) => isSet(link.href));
 
   return (
     <footer id='site-footer' className='mt-auto border-t border-border bg-surface'>
@@ -34,58 +46,25 @@ export default function Footer() {
               </a>
             </div>
             <div className='flex items-center gap-3 mt-6'>
-              <a
-                href={`https://wa.me/${WHATSAPP_NUMBER}`}
-                target='_blank'
-                rel='noopener noreferrer'
-                className='w-10 h-10 rounded-full border border-border flex items-center justify-center text-foreground-muted hover:text-gold hover:border-gold transition-colors'
-                aria-label='WhatsApp'
-              >
-                <FaWhatsapp size={18} />
-              </a>
-              <a
-                href={INSTAGRAM_URL}
-                target='_blank'
-                rel='noopener noreferrer'
-                className='w-10 h-10 rounded-full border border-border flex items-center justify-center text-foreground-muted hover:text-gold hover:border-gold transition-colors'
-                aria-label='Instagram'
-              >
-                <FaInstagram size={18} />
-              </a>
-              <a
-                href={TIKTOK_URL}
-                target='_blank'
-                rel='noopener noreferrer'
-                className='w-10 h-10 rounded-full border border-border flex items-center justify-center text-foreground-muted hover:text-gold hover:border-gold transition-colors'
-                aria-label='TikTok'
-              >
-                <SiTiktok size={16} />
-              </a>
-              <a
-                href={MAPS_URL}
-                target='_blank'
-                rel='noopener noreferrer'
-                className='w-10 h-10 rounded-full border border-border flex items-center justify-center text-foreground-muted hover:text-gold hover:border-gold transition-colors'
-                aria-label='Location map'
-              >
-                <HiLocationMarker size={17} />
-              </a>
-              <a
-                href={POCKETCARD_URL}
-                target='_blank'
-                rel='noopener noreferrer'
-                className='w-10 h-10 rounded-full border border-border flex items-center justify-center text-[11px] font-bold tracking-tight text-foreground-muted hover:text-gold hover:border-gold transition-colors'
-                aria-label='PocketCard'
-                title='PocketCard'
-              >
-                PC
-              </a>
+              {socialLinks.map((link) => (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  className='w-11 h-11 rounded-full border border-border flex items-center justify-center text-foreground-muted hover:text-gold hover:border-gold transition-colors'
+                  aria-label={link.label}
+                  title={link.label}
+                >
+                  {link.icon}
+                </a>
+              ))}
             </div>
           </div>
 
           <div className='lg:col-span-3'>
             <h3 className='text-xs font-semibold uppercase tracking-[0.18em] text-foreground-muted mb-4'>Explore</h3>
-            <ul className='space-y-2.5'>
+            <ul className='space-y-0.5'>
               {[
                 { href: '/', label: 'Home' },
                 { href: '/catalog', label: 'Materials' },
@@ -95,7 +74,7 @@ export default function Footer() {
                 { href: '/support', label: 'Help' },
               ].map((link) => (
                 <li key={link.href}>
-                  <Link href={link.href} className='text-sm text-foreground-muted hover:text-foreground transition-colors'>
+                  <Link href={link.href} className='inline-flex min-h-11 items-center text-sm text-foreground-muted hover:text-foreground transition-colors'>
                     {link.label}
                   </Link>
                 </li>
@@ -105,7 +84,7 @@ export default function Footer() {
 
           <div className='lg:col-span-4'>
             <h3 className='text-xs font-semibold uppercase tracking-[0.18em] text-foreground-muted mb-4'>Top Materials</h3>
-            <ul className='space-y-2.5'>
+            <ul className='space-y-0.5'>
               {[
                 { label: 'Granite', value: 'granite' },
                 { label: 'Quartz', value: 'quartz' },
@@ -115,7 +94,7 @@ export default function Footer() {
                 { label: 'Sandstone', value: 'sandstone' },
               ].map((mat) => (
                 <li key={mat.value}>
-                  <Link href={`/catalog?material=${mat.value}`} className='text-sm text-foreground-muted hover:text-foreground transition-colors'>
+                  <Link href={`/catalog?material=${mat.value}`} className='inline-flex min-h-11 items-center text-sm text-foreground-muted hover:text-foreground transition-colors'>
                     {mat.label}
                   </Link>
                 </li>
@@ -126,16 +105,16 @@ export default function Footer() {
 
         <div className='mt-12 pt-6 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3'>
           <p className='text-xs text-foreground-muted/70'>&copy; {new Date().getFullYear()} World of Stone. All rights reserved.</p>
-          <div className='flex items-center gap-4 text-xs text-foreground-muted/70'>
-            <Link href='/contact' className='hover:text-foreground transition-colors'>
+          <div className='flex flex-wrap items-center justify-center gap-x-4 text-xs text-foreground-muted/70'>
+            <Link href='/contact' className='inline-flex min-h-11 items-center hover:text-foreground transition-colors'>
               Contact
             </Link>
-            <span className='text-border'>|</span>
-            <Link href='/privacy' className='hover:text-foreground transition-colors'>
+            <span className='text-border' aria-hidden='true'>|</span>
+            <Link href='/privacy' className='inline-flex min-h-11 items-center hover:text-foreground transition-colors'>
               Privacy
             </Link>
-            <span className='text-border'>|</span>
-            <a href={XENOVIA_LINK_URL} target='_blank' rel='noopener noreferrer' className='hover:text-foreground transition-colors'>
+            <span className='text-border' aria-hidden='true'>|</span>
+            <a href={XENOVIA_LINK_URL} target='_blank' rel='noopener noreferrer' className='inline-flex min-h-11 items-center hover:text-foreground transition-colors'>
               Built by Xenovia Tech
             </a>
           </div>
